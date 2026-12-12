@@ -166,6 +166,7 @@ Several AI brains work this repo beside the operator: Claude Code, Muse, Dot and
 - Leak scan: reads the diff and the PR title and body, and a scan that cannot run is red. It has 9 rules: tailnet hosts, tailnet IPs, private-range IPs, server names, node names, user paths, MAC addresses, the stray mention, and cross-repo refs. A ref of the form `name#N` or `owner/name#N` to any other repo fails, public or not, unless the leak scan's `allowed-repo-refs` input lists that repo. Bare `#N` means this repo. A line with `leak-guard-allow` is exempt and visible in review; use it only for a real false positive.
 - Leak scan commit history: `leak-scan` inspects individual commit patches and messages as well as the PR diff, so clearing a hit introduced in an earlier commit requires amending or rebasing that commit rather than adding a follow-up fix commit.
 - Bare stdlib CI tests: repos with bare stdlib `python3 -m unittest` CI jobs run without third-party virtualenv packages (such as `PyYAML` or `urllib3`), so test stdlib automation modules with bare `python3 -m unittest` before pushing.
+- Runners: this repo is public, so its Actions minutes on GitHub-hosted runners are free, and the self-hosted pools are shared capacity that private repos depend on. Every job runs on a hosted label (`ubuntu-latest`, `ubuntu-24.04-arm`, a hosted macOS or Windows label) unless it needs a private network or cluster, a real device, a secret that must not leave owned machines, or a signing identity held on one. Checks, lint, tests and debug builds never take a self-hosted label here, and a reusable's `runner` input keeps its hosted default.
 - Trust gate: a job on self-hosted workflows that admits collaborators only and can reject an App token. A repo with no self-hosted jobs has none.
 - Other guards, where a repo calls them: workflow hygiene, size ratchet, CI config freshness, and close completeness, which reopens an issue closed with unticked boxes.
 - Agent Apps cannot push `.github/workflows` changes.
@@ -208,9 +209,9 @@ Every agent writes PRs that pass `Grug - Chief` and `Grug - Elder` on the first 
 Every Kubernetes workload that a change adds or alters ships highly available from its first commit. The bar:
 
 - `replicas` of 2 or more.
-- Required pod anti-affinity on `kubernetes.io/hostname`, or a topology spread on that key with `whenUnsatisfiable: DoNotSchedule`.
+- Required pod anti-affinity on the node hostname topology key, or a topology spread on that key with `whenUnsatisfiable: DoNotSchedule`.
 - A PodDisruptionBudget.
-- No hostname pin and no node-local state. State lives in a CNPG cluster or on replicated storage.
+- No hostname pin and no node-local state. State lives in a replicated database cluster or on replicated storage.
 - A single writer runs behind a leader lease, so a second replica waits instead of writing.
 - Acceptance includes a pod-delete continuity probe that sees zero failed requests, and the cluster continuity check (`make continuity-check NODE=<node>` in the infrastructure repo) does not list the workload.
 
@@ -225,9 +226,6 @@ This repo follows the fleet rules, version 1.4.0. Sessions with the fleet plugin
 
 When a pitfall costs a retry or a wrong turn, add one line under `## Pitfalls` below in the same PR, plus a regression test or check where code can catch it. When this file or `README.md` is wrong, stale or missing a needed step (a wrong name, a dead path, a command that fails, a status no longer true), fix it in the same PR and update its "Last checked against the code" date when it has one. File an improvement outside the task as a ticket under the repo's epic.
 <!-- END fleet-rules -->
-
-
-# AGENTS.md
 
 For anyone changing this code, human or model. Conducted is a train-collecting browser RPG in plain JavaScript and Canvas. It has no framework, no dependencies and no build step, and the repo root is the published site.
 
@@ -258,17 +256,15 @@ npm test
 npm test -- smoke                  # suites by name
 node tests/dispatch-logic.test.js  # one suite
 
-# The other step in node-tests. Needs the scanner from quadseven/infra-public.
-CONDUCTED_LEAK_SCANNER=<path>/check_private_leaks.py python3 tools/test_leak_scan_seeded_negative.py
+# The other step in node-tests. Needs a checkout of quadseven/infra-public.
+CONDUCTED_LEAK_SCANNER=<infra-public>/.github/scripts/check_private_leaks.py python3 tools/test_leak_scan_seeded_negative.py
 ```
 
 Node 18 or newer, nothing to install. `npm test` needs no network and takes seconds. There is no lint, format or type gate. `tools/run-tests.js` finds every `*.test.js` in `copper/tests` and `tests`, and fails on a failed suite or one over two minutes. Its `NOT_HEADLESS` list names 3 suites it leaves out, each with the reason; add to that list rather than delete a suite.
 
-## Checks and shipping
+## Checks
 
 Required on `main`: a PR, `node-tests` and `Grug - Chief`. The leak scan, `Grug - Elder` and CodeQL also run. `guard.issue-close-completeness.yml` is the one extra guard. This repo calls no workflow hygiene, size ratchet or CI config freshness guard.
-
-**A merge to `main` publishes.** `deploy.yml` serves the whole repo root through GitHub Pages at https://quadseven.github.io/conducted/, so every committed file is public at a URL. The workflow also triggers on `master` and `claude/*` pushes, but the `github-pages` environment admits only `main` and one old branch. Do not name a branch `claude/*`: its deploy job fails.
 
 ## Traps
 
@@ -276,6 +272,18 @@ Required on `main`: a PR, `node-tests` and `Grug - Chief`. The leak scan, `Grug 
 - The current game lives in `copper/src`. A fix in `js/` reaches Grand Transit and the old test pages, not Conducted.
 - `index.html` and `copper/index.html` each list the scripts by hand. A new module goes into both.
 - Saves live in browser local storage. `deserialize` in `copper/src/game/save.js` upgrades old saves field by field, so a new state field needs a default there or existing saves break.
+
+## Deploy
+
+**A merge to `main` publishes.** `deploy.yml` serves the whole repo root through GitHub Pages at https://quadseven.github.io/conducted/, so every committed file is public at a URL. The workflow also triggers on `master` and `claude/*` pushes, but the `github-pages` environment admits only `main` and one old branch. Do not name a branch `claude/*`: its deploy job fails.
+
+`sync.public-repo-docs.yml` opens a PR when the text above the marker in `AGENTS.md` or `CLAUDE.md` drifts from the shared template; it never touches text below the marker.
+
+## Ownership
+
+- The operator owns the repo, the game design and the published site.
+- No epic is open here; the last one, #115, is closed. File new work as an issue in this repo.
+- Agents claim a ticket and its PR with their own `claim:<name>` label and merge only through the gated merge path.
 
 ## Notes on the shared section
 
@@ -287,3 +295,7 @@ The section `How work moves here` above is synced. These lines are where this re
 ## Pitfalls
 
 One line per trap that cost an agent a retry or a wrong turn: the trap, the symptom, the fix. Add a regression test or check where code can catch it.
+- Hand edits above `<!-- repo-specific below -->`: the next sync PR replaces them and the change silently disappears. Change the shared template in infra-public, or write below the marker.
+- `python3 main.py` as a way to play: it stops with `ModuleNotFoundError: No module named 'pygame'`, and past that it imports a `game.game_manager` that no longer exists. Serve the root with `python3 -m http.server 8765` instead.
+- `python3 tools/test_leak_scan_seeded_negative.py` with no scanner set: it exits 1 with `CONDUCTED_LEAK_SCANNER must name the fetched scanner file`. Point the variable at `.github/scripts/check_private_leaks.py` in an infra-public checkout.
+- `Fixes #N` copied from `.claude/CLAUDE.md` into a PR body: merging closes the ticket before its boxes are proven. Write `Refs #N`.
