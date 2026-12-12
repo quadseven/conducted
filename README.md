@@ -45,11 +45,11 @@ No configuration or external infrastructure is required. Saves use browser local
 
 ## Status
 
-Open work is tracked in the [project goal](https://github.com/quadseven/conducted/issues/115).
+Open work is tracked in this repository's issues. The earlier project goal, [#115](https://github.com/quadseven/conducted/issues/115), is closed.
 
 ## Contributing
 
-Changes land through pull requests. The Node syntax and test checks and the leak scan must pass. Read [AGENTS.md](AGENTS.md) before contributing.
+Changes land through pull requests. The `node-tests` job (syntax checks, the Node suites and a leak-scanner self-test) and the review bot's readiness check must pass; the leak scan also runs. Read [AGENTS.md](AGENTS.md) before contributing.
 
 ## Other games
 
