@@ -27,7 +27,7 @@ function testNoCommandLines() {
 
 testNoCommandLines();
 
-const { discover, NOT_HEADLESS, SUITE_DIRS, run } = require(RUNNER);
+const { discover, NOT_HEADLESS, SUITE_DIRS, run, runAll } = require(RUNNER);
 
 // Every suite the runner finds is a plain file in a suite directory. Nothing
 // outside those directories is ever run, and no name can point elsewhere.
@@ -62,10 +62,117 @@ async function testRunningASuite() {
     assert.match(outcome.output, /smoke\.test/, 'its output is captured, so a failure can show it');
 }
 
+// runAll runs suites concurrently up to the configured limit and never exceeds it.
+async function testRunAllConcurrencyLimit() {
+    const suites = ['s1', 's2', 's3', 's4', 's5', 's6'];
+    let inFlight = 0;
+    let maxInFlight = 0;
+
+    const results = await runAll(suites, {
+        concurrency: 2,
+        runSuite: async suite => {
+            inFlight++;
+            if (inFlight > maxInFlight) maxInFlight = inFlight;
+            await new Promise(resolve => setTimeout(resolve, 20));
+            inFlight--;
+            return { ok: true, output: suite + '\n' };
+        },
+    });
+
+    assert.equal(results.length, suites.length, 'every suite produces a result');
+    assert.equal(maxInFlight, 2, 'concurrency reaches the configured limit and never exceeds it');
+    assert.equal(inFlight, 0, 'all in-flight suites finish before runAll resolves');
+}
+
+// runAll preserves exact input order even when earlier suites finish after later ones.
+async function testRunAllPreservesOrder() {
+    const suites = ['slow-first', 'fast-second', 'medium-third', 'fastest-fourth'];
+    const delays = { 'slow-first': 45, 'fast-second': 15, 'medium-third': 30, 'fastest-fourth': 5 };
+    const completionOrder = [];
+
+    const results = await runAll(suites, {
+        concurrency: 4,
+        runSuite: async suite => {
+            await new Promise(resolve => setTimeout(resolve, delays[suite]));
+            completionOrder.push(suite);
+            return { ok: true, output: 'done:' + suite + '\n' };
+        },
+    });
+
+    assert.notDeepEqual(completionOrder, suites, 'later suites actually finish before earlier ones');
+    assert.deepEqual(results.map(r => r.suite), suites, 'returned results stay in exact input order');
+    assert.deepEqual(
+        results.map(r => r.outcome.output),
+        suites.map(s => 'done:' + s + '\n'),
+        'each outcome stays paired with its own suite'
+    );
+}
+
+// Failing suite outcomes are preserved accurately alongside passing suites.
+async function testRunAllPreservesFailures() {
+    const suites = ['pass-1', 'fail-2', 'pass-3', 'fail-4'];
+    const results = await runAll(suites, {
+        concurrency: 2,
+        runSuite: async suite => {
+            const ok = !suite.startsWith('fail-');
+            return { ok, output: (ok ? 'passed ' : 'assertion failed in ') + suite + '\n' };
+        },
+    });
+
+    assert.deepEqual(
+        results.map(r => ({ suite: r.suite, ok: r.outcome.ok })),
+        [
+            { suite: 'pass-1', ok: true },
+            { suite: 'fail-2', ok: false },
+            { suite: 'pass-3', ok: true },
+            { suite: 'fail-4', ok: false },
+        ],
+        'passing and failing outcomes are preserved accurately in input order'
+    );
+    assert.match(results[1].outcome.output, /assertion failed in fail-2/);
+    assert.match(results[3].outcome.output, /assertion failed in fail-4/);
+}
+
+// TEST_CONCURRENCY overrides concurrency when valid and falls back to default when invalid.
+async function testRunAllEnvConcurrency() {
+    const prev = process.env.TEST_CONCURRENCY;
+    try {
+        process.env.TEST_CONCURRENCY = '1';
+        let inFlight = 0;
+        let maxInFlight = 0;
+        await runAll(['a', 'b', 'c'], {
+            runSuite: async suite => {
+                inFlight++;
+                if (inFlight > maxInFlight) maxInFlight = inFlight;
+                await new Promise(resolve => setTimeout(resolve, 10));
+                inFlight--;
+                return { ok: true, output: suite };
+            },
+        });
+        assert.equal(maxInFlight, 1, 'TEST_CONCURRENCY=1 runs suites one at a time');
+
+        for (const invalid of ['0', '-2', 'abc', '2.5', '']) {
+            process.env.TEST_CONCURRENCY = invalid;
+            const res = await runAll(['x', 'y'], {
+                runSuite: async suite => ({ ok: true, output: suite }),
+            });
+            assert.deepEqual(res.map(r => r.suite), ['x', 'y'],
+                'invalid TEST_CONCURRENCY (' + JSON.stringify(invalid) + ') falls back safely');
+        }
+    } finally {
+        if (prev === undefined) delete process.env.TEST_CONCURRENCY;
+        else process.env.TEST_CONCURRENCY = prev;
+    }
+}
+
 (async () => {
     testDiscovery();
     testSkippedSuitesAreExplained();
     await testRunningASuite();
+    await testRunAllConcurrencyLimit();
+    await testRunAllPreservesOrder();
+    await testRunAllPreservesFailures();
+    await testRunAllEnvConcurrency();
     console.log('Test runner integrity tests passed');
 })().catch(err => {
     console.error(err.stack || err);
