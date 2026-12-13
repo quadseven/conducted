@@ -313,11 +313,14 @@ test('drive buttons match visible labels without mismatched aria-label', () => {
     assert.ok(driveMatch, 'drive button container exists in runaway.html');
     const buttons = [...driveMatch[1].matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];
     assert.equal(buttons.length, 4, 'four primary drive buttons');
+    const labels = [];
     for (const [full, attrs, inner] of buttons) {
         assert.doesNotMatch(attrs, /\baria-label\s*=/i, 'drive button omits aria-label: ' + full);
         assert.match(inner, /\s<small>/i, 'drive button includes whitespace before <small>: ' + full);
+        const parts = inner.trim().match(/^([^<]+)<small>([^<]+)<\/small>$/i);
+        assert.ok(parts, 'drive button contains label text and <small> hint: ' + full);
+        labels.push(`${parts[1].trim()} ${parts[2].trim()}`);
     }
-    const labels = buttons.map(([, , inner]) => inner.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
     assert.deepEqual(labels, ['BRAKE hold', 'POWER hold', 'POINTS next ahead', 'REVERSE when stopped']);
 });
 
