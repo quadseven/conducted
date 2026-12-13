@@ -307,6 +307,23 @@ test('the game ships no image or audio files', () => {
     }
 });
 
+test('drive buttons match visible labels without mismatched aria-label', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'runaway.html'), 'utf8');
+    const driveMatch = html.match(/<div\s+class="drive">([\s\S]*?)<\/div>/);
+    assert.ok(driveMatch, 'drive button container exists in runaway.html');
+    const buttons = [...driveMatch[1].matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];
+    assert.equal(buttons.length, 4, 'four primary drive buttons');
+    const labels = [];
+    for (const [full, attrs, inner] of buttons) {
+        assert.doesNotMatch(attrs, /\baria-label\s*=/i, 'drive button omits aria-label: ' + full);
+        assert.match(inner, /\s<small>/i, 'drive button includes whitespace before <small>: ' + full);
+        const parts = inner.trim().match(/^([^<]+)<small>([^<]+)<\/small>$/i);
+        assert.ok(parts, 'drive button contains label text and <small> hint: ' + full);
+        labels.push(`${parts[1].trim()} ${parts[2].trim()}`);
+    }
+    assert.deepEqual(labels, ['BRAKE hold', 'POWER hold', 'POINTS next ahead', 'REVERSE when stopped']);
+});
+
 test('the music composer is deterministic and stays in range', () => {
     const a = S.compose(11, 'major'), b = S.compose(11, 'major');
     assert.deepEqual(a, b);
