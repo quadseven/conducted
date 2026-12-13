@@ -72,7 +72,7 @@
       { species: 95, minLevel: 23, maxLevel: 25, weight: 25 }, // ONIX (Rock)
       { species: 83, minLevel: 23, maxLevel: 25, weight: 20 }, // FARFETCHD (Duck)
       { species: 133, minLevel: 24, maxLevel: 26, weight: 15 }, // EEVEE (Evolution)
-      { species: 203, minLevel: 25, maxLevel: 27, weight: 10 }, // GIRAFARIG (Giraffe)
+      { species: 143, minLevel: 25, maxLevel: 27, weight: 10 }, // BRONZEBOLT (Freight/Diesel)
     ],
 
     // Late game routes - powerful species
@@ -81,15 +81,15 @@
       { species: 134, minLevel: 36, maxLevel: 38, weight: 20 }, // VADER (Water)
       { species: 143, minLevel: 35, maxLevel: 37, weight: 18 }, // ZUBAT (Bat)
       { species: 150, minLevel: 40, maxLevel: 42, weight: 12 }, // LARVITAR (Rock)
-      { species: 248, minLevel: 45, maxLevel: 47, weight: 8 }, // TYRANITAR (Rock)
+      { species: 146, minLevel: 45, maxLevel: 47, weight: 8 }, // PLATINUMLINE (Monorail/Maglev)
     ],
 
     // Elite Four and Champion -顶级 species
     ELITE_FOUR: [
       { species: 150, minLevel: 55, maxLevel: 57, weight: 20 }, // CHARIZARD (Fire)
       { species: 151, minLevel: 56, maxLevel: 58, weight: 20 }, // BLASTOISE (Water)
-      { species: 152, minLevel: 55, maxLevel: 57, weight: 18 }, // VENUSAUR (Grass)
-      { species: 248, minLevel: 58, maxLevel: 60, weight: 15 }, // TYRANITAR (Rock)
+      { species: 148, minLevel: 55, maxLevel: 57, weight: 18 }, // CRYSTALLINE (Monorail/Maglev)
+      { species: 149, minLevel: 58, maxLevel: 60, weight: 15 }, // MYTHRILWAY (Maglev/Nuclear)
       { species: 130, minLevel: 57, maxLevel: 59, weight: 12 }, // Gyarados (Water)
       { species: 142, minLevel: 56, maxLevel: 58, weight: 10 }, // AERODACTYL (Rock)
       { species: 144, minLevel: 58, maxLevel: 60, weight: 5 }, // Articuno (Ice)
@@ -266,6 +266,7 @@
     scaleSpeciesByTier,
     calculatePrize,
     buildScaledParty,
+    validateConfig,
   };
 
   // Validation: check that all required fields are present
@@ -280,9 +281,15 @@
     });
 
     // Check encounter tables have valid species IDs
+    const hasSpeciesRegistry = CD.species && typeof CD.species.get === 'function';
     Object.entries(ENCOUNTER_TABLES).forEach(([name, slots]) => {
       slots.forEach((slot, i) => {
-        if (slot.species < 0) {
+        if (
+          typeof slot.species !== 'number' ||
+          !Number.isInteger(slot.species) ||
+          slot.species < 1 ||
+          (hasSpeciesRegistry && CD.species.get(slot.species) === undefined)
+        ) {
           issues.push(`${name}[${i}]: invalid species ID ${slot.species}`);
         }
         if (slot.minLevel > slot.maxLevel) {

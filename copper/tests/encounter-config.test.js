@@ -31,8 +31,12 @@ function testEncounterConfigStructure() {
     const table = config.ENCOUNTER_TABLES[tableName];
     assert(table, `Encounter table ${tableName} should exist`);
     assert(Array.isArray(table), `${tableName} should be an array`);
+    const seenSpecies = new Set();
     table.forEach((slot, i) => {
-      assert(slot.species >= 0, `${tableName}[${i}]: species ID should be >= 0`);
+      assert(slot.species >= 1, `${tableName}[${i}]: species ID should be >= 1`);
+      assert(CD.species.get(slot.species), `${tableName}[${i}]: species ID ${slot.species} should be registered in CD.species`);
+      assert(!seenSpecies.has(slot.species), `${tableName}[${i}]: duplicate species ID ${slot.species}`);
+      seenSpecies.add(slot.species);
       assert(slot.minLevel <= slot.maxLevel, `${tableName}[${i}]: minLevel (${slot.minLevel}) should be <= maxLevel (${slot.maxLevel})`);
       assert(slot.weight > 0, `${tableName}[${i}]: weight (${slot.weight}) should be > 0`);
     });
@@ -124,6 +128,85 @@ function testEncounterConfigStructure() {
     Object.entries(mapEncounters).forEach(([env, config]) => {
       assert(config.table, `${mapName}.${env} should have table reference`);
       assert(config.rate, `${mapName}.${env} should have encounter rate`);
+    });
+  });
+
+  // Test 9: validateConfig accepts valid config and rejects invalid species IDs
+  console.log('Testing validateConfig...');
+  assert.strictEqual(typeof config.validateConfig, 'function', 'validateConfig should be exported on CD.encounterConfig');
+  assert.strictEqual(config.validateConfig(), true, 'validateConfig should return true for valid config');
+
+  const sampleSlot = config.ENCOUNTER_TABLES.LATE_GAME[0];
+  const originalSpecies = sampleSlot.species;
+  const origConsoleError = h.ctx.console.error;
+  try {
+    h.ctx.console.error = () => {};
+    [0, -1, 152, 203, 248].forEach(badId => {
+      sampleSlot.species = badId;
+      assert.strictEqual(
+        config.validateConfig(),
+        false,
+        `validateConfig should reject invalid species ID ${badId}`
+      );
+    });
+
+    // Fallback check when CD.species is unavailable in an isolated load
+    const originalSpeciesRegistry = CD.species;
+    try {
+      CD.species = undefined;
+      sampleSlot.species = originalSpecies;
+      assert.strictEqual(
+        config.validateConfig(),
+        true,
+        'validateConfig should pass with valid positive species IDs when CD.species is unavailable'
+      );
+      sampleSlot.species = 0;
+      assert.strictEqual(
+        config.validateConfig(),
+        false,
+        'validateConfig should reject species ID < 1 when CD.species is unavailable'
+      );
+    } finally {
+      CD.species = originalSpeciesRegistry;
+    }
+  } finally {
+    sampleSlot.species = originalSpecies;
+    h.ctx.console.error = origConsoleError;
+  }
+  assert.strictEqual(config.validateConfig(), true, 'validateConfig should pass after restoring valid species ID');
+
+  // Test 10: CD.train.make succeeds for every encounter slot across all maps and tables
+  console.log('Testing CD.train.make across all map and table encounter slots...');
+  assert(CD.world.maps.Route6 && CD.world.maps.Route6.encounters, 'Route6 should have encounters');
+  assert(CD.world.maps.Route7 && CD.world.maps.Route7.encounters, 'Route7 should have encounters');
+
+  let checkedMapSlots = 0;
+  Object.entries(CD.world.maps).forEach(([mapName, mapData]) => {
+    if (!mapData || !mapData.encounters) return;
+    Object.entries(mapData.encounters).forEach(([terrain, enc]) => {
+      if (!enc || !Array.isArray(enc.slots)) return;
+      enc.slots.forEach((slot, i) => {
+        const [speciesId, minLevel, maxLevel, weight] = slot;
+        assert(CD.species.get(speciesId), `${mapName}.${terrain}[${i}]: species ${speciesId} should exist`);
+        assert(weight > 0, `${mapName}.${terrain}[${i}]: weight should be > 0`);
+        const minTrain = CD.train.make(speciesId, minLevel);
+        assert.strictEqual(minTrain.id, speciesId, `${mapName}.${terrain}[${i}]: minLevel train id should match`);
+        assert.strictEqual(minTrain.level, minLevel, `${mapName}.${terrain}[${i}]: minLevel train level should match`);
+        assert(minTrain.stats.hp > 0, `${mapName}.${terrain}[${i}]: minLevel train should have positive HP`);
+        const maxTrain = CD.train.make(speciesId, maxLevel);
+        assert.strictEqual(maxTrain.id, speciesId, `${mapName}.${terrain}[${i}]: maxLevel train id should match`);
+        assert.strictEqual(maxTrain.level, maxLevel, `${mapName}.${terrain}[${i}]: maxLevel train level should match`);
+        checkedMapSlots++;
+      });
+    });
+  });
+  assert(checkedMapSlots > 0, 'Should have verified at least one map encounter slot');
+
+  Object.entries(config.ENCOUNTER_TABLES).forEach(([tableName, slots]) => {
+    slots.forEach((slot, i) => {
+      const train = CD.train.make(slot.species, slot.minLevel);
+      assert.strictEqual(train.id, slot.species, `${tableName}[${i}]: CD.train.make should succeed`);
+      assert(train.stats.hp > 0, `${tableName}[${i}]: generated train should have positive HP`);
     });
   });
 
