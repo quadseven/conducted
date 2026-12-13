@@ -6,6 +6,7 @@ const h = H.load({ seed: 7 });
 const CD = h.CD;
 const I = CD.input;
 const P = CD.pal;
+const W = CD.world;
 
 function boot(map, x, y, dir) {
   CD.newState();
@@ -62,7 +63,10 @@ function boot(map, x, y, dir) {
   for (let i = 0; i < 32; i++) {
     CD.ow.particles.push({ x: i, y: i, vx: 0, vy: 0, life: 50, maxLife: 50, color: P.pathL, size: 1 });
   }
-  CD.ow.trainState.x = 40;
+  const capMapWidthPx = W.size(CD.overworld.map()).w * 16;
+  const capTrainX = Math.floor(capMapWidthPx / 2);
+  assert(capTrainX >= 0 && capTrainX < capMapWidthPx, 'train start x is within map bounds');
+  CD.ow.trainState.x = capTrainX;
   I.script('b', true);
   I.script('right', true);
   for (let i = 0; i < 20; i++) {
@@ -78,6 +82,7 @@ function boot(map, x, y, dir) {
   boot('Route1', 2, 2, 'right');
   const p = CD.ow.player;
   const leafCols = new Set([P.tallL, P.tallLL, P.leafL]);
+  assert.strictEqual(W.cellAt(CD.overworld.map(), 3, 2).cell.g, 'tall', 'Route1 (3, 2) is tall grass');
 
   // Step right onto tall grass cell (3, 2)
   I.script('right', true);
@@ -106,6 +111,8 @@ function boot(map, x, y, dir) {
   // Route1 (4, 5) is grass above ledge row y=6 ('L'), landing on grass (4, 7)
   boot('Route1', 4, 5, 'down');
   const p = CD.ow.player;
+  assert.strictEqual(W.cellAt(CD.overworld.map(), 4, 6).cell.ledge, 'down', 'Route1 (4, 6) is a south ledge');
+  assert(!W.cellAt(CD.overworld.map(), 4, 7).cell.solid, 'Route1 (4, 7) is a walkable landing tile');
 
   I.script('down', true);
   h.step(1);
@@ -129,6 +136,7 @@ function boot(map, x, y, dir) {
   // Route1 (2, 2) has a solid tree at (1, 2)
   boot('Route1', 2, 2, 'left');
   const p = CD.ow.player;
+  assert(W.cellAt(CD.overworld.map(), 1, 2).cell.solid, 'Route1 (1, 2) is solid');
 
   // Baseline render before bump
   h.draw();
@@ -180,14 +188,19 @@ function boot(map, x, y, dir) {
   const at = CD.overworld.map().ambientTrain;
   assert(at, 'Route1 has an ambient train');
 
-  // Place ambient train on the tracks moving across the map
-  CD.ow.trainState.x = 40;
+  // Place ambient train on the tracks within map pixel bounds
+  const mapWidthPx = W.size(CD.overworld.map()).w * 16;
+  const startX = Math.floor(mapWidthPx / 2);
+  assert(startX >= 0 && startX < mapWidthPx, `train start x (${startX}) is within map width (${mapWidthPx})`);
+  CD.ow.trainState.x = startX;
   CD.ow.particles = [];
 
   let sawSpark = false;
+  const trace = [];
   for (let i = 0; i < 20; i++) {
     h.step(1);
     const sparks = CD.ow.particles.filter(pt => sparkCols.has(pt.color));
+    trace.push(`f${i}:x=${CD.ow.trainState.x},sparks=${sparks.length}`);
     if (sparks.length > 0) {
       const sp = sparks[0];
       assert(Math.abs(sp.y - (at.row * 16 + 11)) < 8, 'spark spawns near locomotive wheels/rail row');
@@ -195,7 +208,7 @@ function boot(map, x, y, dir) {
       break;
     }
   }
-  assert(sawSpark, 'passing ambient train emits warm wheel sparks');
+  assert(sawSpark, `passing ambient train emits warm wheel sparks (trace: ${trace.join('; ')})`);
   h.draw();
 })();
 
