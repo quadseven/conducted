@@ -33,9 +33,21 @@ function toPosixRel(absPath) {
     return path.relative(ROOT, absPath).split(path.sep).join('/');
 }
 
+function stripHtmlComments(source) {
+    let current = source;
+    while (true) {
+        const start = current.indexOf('<!--');
+        if (start === -1) return current;
+        const end = current.indexOf('-->', start + 4);
+        current = end === -1
+            ? current.slice(0, start)
+            : current.slice(0, start) + current.slice(end + 3);
+    }
+}
+
 function stripComments(source, ext) {
     if (ext === '.html') {
-        return source.replace(/<!--[\s\S]*?-->/g, '');
+        return stripHtmlComments(source);
     }
     if (ext === '.css') {
         return source.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -107,6 +119,20 @@ function collectPreloadedAssets() {
     Game.prototype.preloadAssets.call(stubGame);
     return loaded;
 }
+
+// 0. Verify HTML comment stripping leaves no residual comment markers.
+assert.equal(
+    stripComments('<div><!-- <img src="assets/unused.png"> --><img src="assets/active.png"></div>', '.html'),
+    '<div><img src="assets/active.png"></div>'
+);
+assert.equal(
+    stripComments('<!<!-- -->-- <img src="assets/unused.png"> -->', '.html'),
+    ''
+);
+assert.equal(
+    stripComments('<div><!-- unclosed comment', '.html'),
+    '<div>'
+);
 
 // 1. No tracked files in Git should match .gitignore rules.
 const trackedIgnored = execFileSync(
