@@ -323,6 +323,49 @@ test('extractScripts handles whitespace in closing script tags', () => {
     assert.deepEqual(parsed.inline, ['window.__ok = true;']);
 });
 
+test('getEvolutionChain normalizes mixed string and numeric species IDs', () => {
+    const { sandbox } = runTraindexPage({ includeTrainData: false });
+    vm.runInContext(`
+        TRAIN_SPECIES = {
+            '101': { id: '101', name: 'BabyLoco', types: ['STEAM'], evolution: { evolvesTo: '102', level: 12 } },
+            102: { id: 102, name: 'TeenLoco', types: ['STEAM'], evolution: { choices: [{ evolvesTo: '103' }, { evolvesTo: 104 }, { evolvesTo: 'bad' }] } },
+            '103': { id: '103', name: 'AdultAlpha', types: ['STEAM'], evolution: null },
+            104: { id: 104, name: 'AdultBeta', types: ['STEAM'], evolution: null }
+        };
+    `, sandbox);
+
+    const fromAdult = vm.runInContext('getEvolutionChain(TRAIN_SPECIES["103"])', sandbox);
+    assert.deepEqual(
+        Array.from(fromAdult, entry => ({ id: entry.id, name: entry.name, stage: entry.stage })),
+        [
+            { id: 101, name: 'BabyLoco', stage: 'Baby' },
+            { id: 102, name: 'TeenLoco', stage: 'Teen' },
+            { id: 103, name: 'AdultAlpha', stage: 'Adult' },
+            { id: 104, name: 'AdultBeta', stage: 'Adult' }
+        ],
+        'traces backward from string-ID adult to string-ID baby and builds full normalized chain'
+    );
+
+    const fromNumericAdult = vm.runInContext('getEvolutionChain(TRAIN_SPECIES[104])', sandbox);
+    assert.deepEqual(
+        Array.from(fromNumericAdult, entry => entry.id),
+        [101, 102, 103, 104],
+        'traces backward from numeric-ID adult through mixed string/number IDs'
+    );
+
+    const card = vm.runInContext(`
+        createTrainCard({
+            id: '103',
+            name: 'AdultAlpha',
+            types: undefined,
+            baseStats: { hp: 50, attack: 50, defense: 50, speed: 50, special: 50 },
+            evolution: null
+        })
+    `, sandbox);
+    assert.match(card.innerHTML, /Evolved form of TeenLoco/, 'formatEvolutionText matches string IDs');
+    assert.match(card.innerHTML, /class="train-types"><\/div>/, 'createTrainCard guards missing species.types');
+});
+
 test('missing TRAIN_SPECIES shows a fallback status message without throwing', () => {
     const { elements } = runTraindexPage({ includeTrainData: false });
     assert.equal(elements.trainGrid.children.length, 0, 'no cards rendered when data is missing');

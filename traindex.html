@@ -385,21 +385,28 @@
             return dataUrl;
         }
 
-        // Extract target species IDs for linear, branching, and form-based evolutions
+        // Extract normalized numeric target species IDs for linear, branching, and form-based evolutions
         function getEvolutionTargets(evolution) {
             if (!evolution) return [];
-            if (evolution.evolvesTo != null) return [evolution.evolvesTo];
-            if (Array.isArray(evolution.choices)) {
-                return evolution.choices
-                    .map(choice => choice && choice.evolvesTo)
-                    .filter(id => id != null);
+            const rawIds = [];
+            if (evolution.evolvesTo != null && evolution.evolvesTo !== '') {
+                rawIds.push(evolution.evolvesTo);
+            } else if (Array.isArray(evolution.choices)) {
+                for (const choice of evolution.choices) {
+                    if (choice && choice.evolvesTo != null && choice.evolvesTo !== '') {
+                        rawIds.push(choice.evolvesTo);
+                    }
+                }
+            } else if (Array.isArray(evolution.forms)) {
+                for (const form of evolution.forms) {
+                    if (form && form.evolvesTo != null && form.evolvesTo !== '') {
+                        rawIds.push(form.evolvesTo);
+                    }
+                }
             }
-            if (Array.isArray(evolution.forms)) {
-                return evolution.forms
-                    .map(form => form && form.evolvesTo)
-                    .filter(id => id != null);
-            }
-            return [];
+            return rawIds
+                .map(id => Number(id))
+                .filter(id => !Number.isNaN(id));
         }
 
         // Find the complete evolution chain for a species
@@ -407,18 +414,21 @@
             const chain = [];
 
             // Step 1: Find the baby (base) form by tracing backwards
-            let currentId = species.id;
+            let currentId = Number(species.id);
             let baseForm = species;
-            const seenBack = new Set([currentId]);
+            const seenBack = new Set(Number.isNaN(currentId) ? [] : [currentId]);
 
-            let foundPre = true;
+            let foundPre = !Number.isNaN(currentId);
             while (foundPre) {
                 foundPre = false;
                 for (const id in TRAIN_SPECIES) {
                     const s = TRAIN_SPECIES[id];
-                    if (s && !seenBack.has(s.id) && getEvolutionTargets(s.evolution).includes(currentId)) {
+                    if (!s) continue;
+                    const sId = Number(s.id);
+                    if (Number.isNaN(sId) || seenBack.has(sId)) continue;
+                    if (getEvolutionTargets(s.evolution).includes(currentId)) {
                         baseForm = s;
-                        currentId = s.id;
+                        currentId = sId;
                         seenBack.add(currentId);
                         foundPre = true;
                         break;
@@ -427,13 +437,18 @@
             }
 
             // Step 2: Build the chain forward from baby
-            const seenForward = new Set([baseForm.id]);
-            chain.push({ id: baseForm.id, name: baseForm.name, stage: 'Baby', level: 5 });
+            const baseId = Number(baseForm.id);
+            const resolvedBaseId = Number.isNaN(baseId) ? baseForm.id : baseId;
+            const seenForward = new Set(Number.isNaN(baseId) ? [] : [baseId]);
+            chain.push({ id: resolvedBaseId, name: baseForm.name, stage: 'Baby', level: 5 });
 
             let current = baseForm;
             while (current && current.evolution) {
-                if (current.evolution.evolvesTo != null) {
-                    const nextId = current.evolution.evolvesTo;
+                if (current.evolution.evolvesTo != null && current.evolution.evolvesTo !== '') {
+                    const nextId = Number(current.evolution.evolvesTo);
+                    if (Number.isNaN(nextId)) {
+                        break;
+                    }
                     const nextSpecies = TRAIN_SPECIES[nextId];
                     if (!nextSpecies || seenForward.has(nextId)) {
                         break;
@@ -521,10 +536,13 @@
             }
 
             // Check if this is an evolved form
-            for (const id in TRAIN_SPECIES) {
-                const s = TRAIN_SPECIES[id];
-                if (s && getEvolutionTargets(s.evolution).includes(species.id)) {
-                    return `Evolved form of ${s.name}`;
+            const speciesId = Number(species.id);
+            if (!Number.isNaN(speciesId)) {
+                for (const id in TRAIN_SPECIES) {
+                    const s = TRAIN_SPECIES[id];
+                    if (s && getEvolutionTargets(s.evolution).includes(speciesId)) {
+                        return `Evolved form of ${s.name}`;
+                    }
                 }
             }
             return 'Does not evolve';
@@ -540,7 +558,8 @@
             const evolutionText = formatEvolutionText(species);
 
             // Type badges
-            const typeBadges = species.types.map(type =>
+            const types = Array.isArray(species.types) ? species.types : [];
+            const typeBadges = types.map(type =>
                 `<span class="type-badge type-${type}">${type}</span>`
             ).join('');
 
@@ -550,8 +569,9 @@
 
             // Evolution chain - show complete line with correct labels
             const evolutionChain = getEvolutionChain(species);
+            const currentSpeciesId = Number(species.id);
             const stagesHTML = evolutionChain.map(form => `
-                <div class="evolution-stage ${form.id === species.id ? 'current-stage' : ''}">
+                <div class="evolution-stage ${Number(form.id) === currentSpeciesId ? 'current-stage' : ''}">
                     <div class="evolution-stage-label">${form.stage}</div>
                     <div class="train-sprite">
                         <img src="${renderTrainSprite(form.id, form.level)}" alt="${form.name}">
