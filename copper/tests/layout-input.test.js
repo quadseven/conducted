@@ -230,7 +230,9 @@ function makeEnv(opts) {
   assert.strictEqual(env.toggle.getAttribute('aria-pressed'), 'true', 'toggle aria-pressed syncs to true');
 
   // Hold button A via touch, then press keyboard key -> switches back to desktop, hides pad, clears stuck touch input
-  env.docEmitter.emit('pointerdown', { pointerId: 10, pointerType: 'touch', target: env.btnA, preventDefault() {} });
+  let btnAPrevented = false;
+  env.docEmitter.emit('pointerdown', { pointerId: 10, pointerType: 'touch', target: env.btnA, preventDefault: () => { btnAPrevented = true; } });
+  assert.strictEqual(btnAPrevented, true, 'touch pointerdown on button A calls preventDefault');
   env.CD.input.update();
   assert.strictEqual(env.CD.input.held.a, true, 'touch button A is held');
 
@@ -260,27 +262,33 @@ function makeEnv(opts) {
 
   // Desktop mouse click on #screen must not fire A
   let prevented = false;
-  env.docEmitter.emit('pointerdown', { pointerId: 1, pointerType: 'mouse', target: env.canvas, preventDefault() { prevented = true; } });
+  env.docEmitter.emit('pointerdown', { pointerId: 1, pointerType: 'mouse', target: env.canvas, preventDefault: () => { prevented = true; } });
   env.CD.input.update();
   assert.strictEqual(prevented, false, 'mouse click on #screen does not preventDefault');
   assert.strictEqual(env.CD.input.held.a, false, 'mouse click on #screen does not set held.a');
   assert.strictEqual(env.CD.input.pressed.a, false, 'mouse click on #screen does not set pressed.a');
 
   // Touch tap on #screen when touch mode is inactive must not fire A
-  env.docEmitter.emit('pointerdown', { pointerId: 2, pointerType: 'touch', target: env.canvas, preventDefault() {} });
+  prevented = false;
+  env.docEmitter.emit('pointerdown', { pointerId: 2, pointerType: 'touch', target: env.canvas, preventDefault: () => { prevented = true; } });
   env.CD.input.update();
+  assert.strictEqual(prevented, false, 'touch tap on #screen does not preventDefault when touch mode is off');
   assert.strictEqual(env.CD.input.held.a, false, 'touch tap on #screen ignored when touch mode is off');
 
   // Enable touch mode: mouse click still must NOT fire A
   env.doc.documentElement.classList.add('touch');
-  env.docEmitter.emit('pointerdown', { pointerId: 3, pointerType: 'mouse', target: env.canvas, preventDefault() {} });
+  prevented = false;
+  env.docEmitter.emit('pointerdown', { pointerId: 3, pointerType: 'mouse', target: env.canvas, preventDefault: () => { prevented = true; } });
   env.CD.input.update();
+  assert.strictEqual(prevented, false, 'mouse click on #screen does not preventDefault even when touch mode is on');
   assert.strictEqual(env.CD.input.held.a, false, 'mouse click on #screen ignored even when touch mode is on');
   assert.strictEqual(env.CD.input.pressed.a, false, 'mouse click on #screen does not press A in touch mode');
 
   // Touch tap on #screen while touch mode is active fires A
-  env.docEmitter.emit('pointerdown', { pointerId: 4, pointerType: 'touch', target: env.canvas, preventDefault() {} });
+  prevented = false;
+  env.docEmitter.emit('pointerdown', { pointerId: 4, pointerType: 'touch', target: env.canvas, preventDefault: () => { prevented = true; } });
   env.CD.input.update();
+  assert.strictEqual(prevented, true, 'touch tap on #screen calls preventDefault in touch mode');
   assert.strictEqual(env.CD.input.held.a, true, 'touch tap on #screen sets held.a in touch mode');
   assert.strictEqual(env.CD.input.pressed.a, true, 'touch tap on #screen sets pressed.a in touch mode');
   env.docEmitter.emit('pointerup', { pointerId: 4 });
@@ -288,8 +296,10 @@ function makeEnv(opts) {
   assert.strictEqual(env.CD.input.held.a, false, 'pointerup releases screen tap A');
 
   // Pen tap on #screen while touch mode is active also fires A
-  env.docEmitter.emit('pointerdown', { pointerId: 5, pointerType: 'pen', target: env.canvas, preventDefault() {} });
+  prevented = false;
+  env.docEmitter.emit('pointerdown', { pointerId: 5, pointerType: 'pen', target: env.canvas, preventDefault: () => { prevented = true; } });
   env.CD.input.update();
+  assert.strictEqual(prevented, true, 'pen tap on #screen calls preventDefault in touch mode');
   assert.strictEqual(env.CD.input.held.a, true, 'pen tap on #screen sets held.a in touch mode');
   env.docEmitter.emit('pointerup', { pointerId: 5 });
   env.CD.input.update();
@@ -301,7 +311,9 @@ function makeEnv(opts) {
   env.CD.input.bindTouch(env.doc, env.ctx);
 
   // Hold button B on screen, then dispatch window blur
-  env.docEmitter.emit('pointerdown', { pointerId: 21, pointerType: 'touch', target: env.btnB, preventDefault() {} });
+  let prevented = false;
+  env.docEmitter.emit('pointerdown', { pointerId: 21, pointerType: 'touch', target: env.btnB, preventDefault: () => { prevented = true; } });
+  assert.strictEqual(prevented, true, 'touch pointerdown on button B calls preventDefault');
   env.CD.input.update();
   assert.strictEqual(env.CD.input.held.b, true, 'button B is held before blur');
   assert.strictEqual(env.btnB.classList.contains('on'), true, 'button B has .on class before blur');
@@ -313,7 +325,9 @@ function makeEnv(opts) {
   assert.strictEqual(env.CD.input.held.b, false, 'held.b stays false on next frame after blur');
 
   // Hold button A on screen, then dispatch visibilitychange with hidden = true
-  env.docEmitter.emit('pointerdown', { pointerId: 22, pointerType: 'touch', target: env.btnA, preventDefault() {} });
+  prevented = false;
+  env.docEmitter.emit('pointerdown', { pointerId: 22, pointerType: 'touch', target: env.btnA, preventDefault: () => { prevented = true; } });
+  assert.strictEqual(prevented, true, 'touch pointerdown on button A calls preventDefault');
   env.CD.input.update();
   assert.strictEqual(env.CD.input.held.a, true, 'button A is held before visibilitychange');
   env.doc.hidden = true;
