@@ -37,8 +37,9 @@ function reach(g, f, list, sx, sy, opts) {
   const shut = RS.blockedSet(g.puzzle, list);
   const seen = new Set([key(sx, sy)]);
   const queue = [[sx, sy]];
-  while (queue.length) {
-    const [x, y] = queue.shift();
+  let head = 0;
+  while (head < queue.length) {
+    const [x, y] = queue[head++];
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy, k = key(nx, ny);
       if (seen.has(k) || f.solid(nx, ny) || shut.has(k)) continue;
@@ -57,11 +58,14 @@ function stateSearch(g, f, sx, sy, list0, stop) {
   const start = [sx, sy, list0.slice()];
   const id = ([x, y, l]) => key(x, y) + '|' + l.map(b => (b ? 1 : 0)).join('');
   const seen = new Map([[id(start), 0]]);
+  const rev = new Map();
   const queue = [start];
-  while (queue.length) {
-    const cur = queue.shift();
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
     const [x, y, l] = cur;
-    if (stop && stop(x, y, l)) return { found: cur, seen };
+    if (stop && stop(x, y, l)) return { found: cur, seen, rev };
+    const cid = id(cur);
     const shut = RS.blockedSet(g.puzzle, l);
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy, k = key(nx, ny);
@@ -70,12 +74,53 @@ function stateSearch(g, f, sx, sy, list0, stop) {
       if (idx.has(k)) nl[idx.get(k)] = !nl[idx.get(k)];
       const next = [nx, ny, nl];
       const nid = id(next);
+      let preds = rev.get(nid);
+      if (!preds) { preds = []; rev.set(nid, preds); }
+      preds.push(cid);
       if (seen.has(nid)) continue;
-      seen.set(nid, seen.get(id(cur)) + (idx.has(k) ? 1 : 0));
+      seen.set(nid, seen.get(cid) + (idx.has(k) ? 1 : 0));
       queue.push(next);
     }
   }
-  return { found: null, seen };
+  return { found: null, seen, rev };
+}
+
+// Reverse BFS over recorded predecessor edges: returns the Set of states in
+// `all` that have a directed path to at least one state satisfying `isTarget`.
+function reachableBackTo(all, rev, isTarget) {
+  const canReach = new Set();
+  const queue = [];
+  for (const id of all.keys()) {
+    if (isTarget(id)) {
+      canReach.add(id);
+      queue.push(id);
+    }
+  }
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    const preds = rev.get(cur);
+    if (!preds) continue;
+    for (const prev of preds) {
+      if (canReach.has(prev)) continue;
+      canReach.add(prev);
+      queue.push(prev);
+    }
+  }
+  return canReach;
+}
+
+// Self-test: reachableBackTo excludes a synthetic one-way trapped state.
+{
+  const synthAll = new Map([['mat|0', 0], ['mid|0', 0], ['trap|1', 1]]);
+  const synthRev = new Map([
+    ['mat|0', ['mid|0']],
+    ['mid|0', ['mat|0']],
+    ['trap|1', ['mid|0']],
+  ]);
+  const out = reachableBackTo(synthAll, synthRev, id => id.split('|')[0] === 'mat');
+  assert(out.has('mat|0') && out.has('mid|0'), 'reachableBackTo includes states that can return to the doormat');
+  assert(!out.has('trap|1'), 'reachableBackTo excludes a one-way trapped state');
 }
 
 // ---------- every gym has a well-formed puzzle ----------
@@ -140,16 +185,17 @@ for (const g of C.gyms.LIST) {
   const start = g.puzzle.switches.map(() => false);
   const won = stateSearch(g, f, f.mat.x, f.mat.y, start, (x, y) => f.goals.has(key(x, y)));
   assert(won.found, `${g.map}: the puzzle can be solved from the door`);
-  const all = stateSearch(g, f, f.mat.x, f.mat.y, start, null).seen;
+  const { seen: all, rev } = stateSearch(g, f, f.mat.x, f.mat.y, start, null);
   let fewest = Infinity;
   for (const [id, presses] of all) if (f.goals.has(id.split('|')[0])) fewest = Math.min(fewest, presses);
   assert(fewest >= 2, `${g.map}: reaching ${g.leader.name} takes at least two switch throws (took ${fewest})`);
   // from anywhere the player can get to, the way back to the door stays open
+  const matPos = key(f.mat.x, f.mat.y);
+  const canWalkOut = reachableBackTo(all, rev, id => id.split('|')[0] === matPos);
   for (const id of all.keys()) {
+    if (canWalkOut.has(id)) continue;
     const [pos, bits] = id.split('|');
-    const [x, y] = pos.split(',').map(Number);
-    const back = stateSearch(g, f, x, y, bits.split('').map(b => b === '1'), (bx, by) => bx === f.mat.x && by === f.mat.y);
-    assert(back.found, `${g.map}: the player at ${pos} with switches ${bits} can still walk out`);
+    assert(false, `${g.map}: the player at ${pos} with switches ${bits} can still walk out`);
   }
 }
 
