@@ -8,6 +8,7 @@
 // command the way a broken test is supposed to.
 'use strict';
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
 
@@ -64,6 +65,42 @@ function run(suite) {
   });
 }
 
+function defaultConcurrency() {
+  const raw = process.env.TEST_CONCURRENCY;
+  if (typeof raw === 'string' && /^\s*\d+\s*$/.test(raw)) {
+    const parsed = Number(raw.trim());
+    if (Number.isSafeInteger(parsed) && parsed >= 1) return parsed;
+  }
+  return os.availableParallelism ? os.availableParallelism() : os.cpus().length;
+}
+
+// Run a list of suites with a bounded pool of workers, returning { suite, outcome }
+// entries in the exact input order so reporting stays deterministic.
+async function runAll(suites, options = {}) {
+  if (!suites.length) return [];
+  const runSuite = options.runSuite || run;
+  const requested = options.concurrency;
+  const base = Number.isInteger(requested) && requested >= 1 ? requested : defaultConcurrency();
+  const concurrency = Math.max(1, Math.min(suites.length, base || 1));
+
+  const results = new Array(suites.length);
+  let next = 0;
+
+  async function worker() {
+    while (next < suites.length) {
+      const index = next++;
+      const suite = suites[index];
+      const outcome = await runSuite(suite);
+      results[index] = { suite, outcome };
+    }
+  }
+
+  const workers = [];
+  for (let i = 0; i < concurrency; i++) workers.push(worker());
+  await Promise.all(workers);
+  return results;
+}
+
 function report(suite, outcome) {
   if (outcome.ok) {
     console.log('  ok    ' + suite);
@@ -94,8 +131,9 @@ async function main() {
     ' headlessly on ' + process.version + '\n');
 
   const started = process.hrtime.bigint();
+  const results = await runAll(suites);
   let failed = 0;
-  for (const suite of suites) failed += report(suite, await run(suite));
+  for (const { suite, outcome } of results) failed += report(suite, outcome);
   const seconds = (Number(process.hrtime.bigint() - started) / 1e9).toFixed(1);
 
   console.log('\n' + (suites.length - failed) + ' passed, ' + failed + ' failed in ' + seconds + 's');
@@ -103,7 +141,7 @@ async function main() {
   return failed ? 1 : 0;
 }
 
-module.exports = { discover, NOT_HEADLESS, SUITE_DIRS, run };
+module.exports = { discover, NOT_HEADLESS, SUITE_DIRS, run, runAll };
 
 // Only the `npm test` entry point runs the suites; a test that requires this
 // module gets the functions above and nothing else.
