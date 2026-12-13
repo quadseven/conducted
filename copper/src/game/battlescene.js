@@ -38,14 +38,22 @@
     bgCache[kind] = s;
     return s;
   }
+  const platformCache = {};
   // The stage a train stands on: a round ballast bed with a length of track
   function platform(s, cx, cy, rx, ry, kind) {
-    const top = kind === 'gym' ? '#b88a5a' : kind === 'yard' ? P.ballastL : kind === 'town' ? P.cobbleL : '#98c878';
-    s.ellipse(cx, cy + 2, rx, ry, shade(top, -0.35));
-    s.ellipse(cx, cy, rx, ry, top);
-    s.ellipse(cx, cy - 1, rx - 4, ry - 3, shade(top, 0.08));
-    for (let x = -rx + 8; x < rx - 8; x += 5) s.fill(cx + x, cy - 3, 2, 6, P.sleeper);
-    s.hline(cx - rx + 6, cy - 2, rx * 2 - 12, P.steelL); s.hline(cx - rx + 6, cy + 2, rx * 2 - 12, P.steelL);
+    const key = `${kind}:${rx}:${ry}`;
+    let p = platformCache[key];
+    if (!p) {
+      p = new Surface(rx * 2 + 1, ry * 2 + 3);
+      const top = kind === 'gym' ? '#b88a5a' : kind === 'yard' ? P.ballastL : kind === 'town' ? P.cobbleL : '#98c878';
+      p.ellipse(rx, ry + 2, rx, ry, shade(top, -0.35));
+      p.ellipse(rx, ry, rx, ry, top);
+      p.ellipse(rx, ry - 1, rx - 4, ry - 3, shade(top, 0.08));
+      for (let x = -rx + 8; x < rx - 8; x += 5) p.fill(rx + x, ry - 3, 2, 6, P.sleeper);
+      p.hline(6, ry - 2, rx * 2 - 12, P.steelL); p.hline(6, ry + 2, rx * 2 - 12, P.steelL);
+      platformCache[key] = p;
+    }
+    s.blit(p, cx - rx, cy - ry);
   }
 
   // ---------- HUD ----------
