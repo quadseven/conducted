@@ -93,15 +93,55 @@ function createElementStub(tagName) {
 function extractScripts(source) {
     const external = [];
     const inline = [];
-    const regex = /<script(?:\s+src="([^"]+)")?\s*>([\s\S]*?)<\/script>/gi;
-    let match;
-    while ((match = regex.exec(source)) !== null) {
-        if (match[1]) {
-            external.push(match[1]);
-        } else if (match[2].trim()) {
-            inline.push(match[2]);
+    const lower = source.toLowerCase();
+    const openMarker = '<script';
+    const closeMarker = '</script';
+    let pos = 0;
+
+    while (pos < source.length) {
+        const openStart = lower.indexOf(openMarker, pos);
+        if (openStart === -1) break;
+
+        const afterOpen = lower[openStart + openMarker.length];
+        if (afterOpen && !/[\s/>]/.test(afterOpen)) {
+            pos = openStart + openMarker.length;
+            continue;
         }
+
+        const openEnd = source.indexOf('>', openStart + openMarker.length);
+        if (openEnd === -1) break;
+
+        let searchFrom = openEnd + 1;
+        let closeStart = -1;
+        let closeEnd = -1;
+        while (searchFrom < source.length) {
+            const candidate = lower.indexOf(closeMarker, searchFrom);
+            if (candidate === -1) break;
+            const afterClose = lower[candidate + closeMarker.length];
+            if (!afterClose || /[\s/>]/.test(afterClose)) {
+                const endIdx = source.indexOf('>', candidate + closeMarker.length);
+                if (endIdx !== -1) {
+                    closeStart = candidate;
+                    closeEnd = endIdx;
+                }
+                break;
+            }
+            searchFrom = candidate + closeMarker.length;
+        }
+        if (closeStart === -1 || closeEnd === -1) break;
+
+        const openTag = source.slice(openStart, openEnd + 1);
+        const srcMatch = openTag.match(/\bsrc\s*=\s*"([^"]+)"/i);
+        const body = source.slice(openEnd + 1, closeStart);
+        if (srcMatch) {
+            external.push(srcMatch[1]);
+        } else if (body.trim()) {
+            inline.push(body);
+        }
+
+        pos = closeEnd + 1;
     }
+
     return { external, inline };
 }
 
@@ -274,6 +314,13 @@ test('search and type filters update grid and #catalogStatus including empty sta
     elements.searchBox.dispatchEvent('input');
     assert.equal(elements.trainGrid.children.length, 0, 'empty match clears card grid');
     assert.equal(elements.catalogStatus.textContent, 'No train species found matching your filter.');
+});
+
+test('extractScripts handles whitespace in closing script tags', () => {
+    const sample = '<script src="js/constants.js"></script ><script>window.__ok = true;</script \t>';
+    const parsed = extractScripts(sample);
+    assert.deepEqual(parsed.external, ['js/constants.js']);
+    assert.deepEqual(parsed.inline, ['window.__ok = true;']);
 });
 
 test('missing TRAIN_SPECIES shows a fallback status message without throwing', () => {
