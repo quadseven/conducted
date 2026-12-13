@@ -74,6 +74,33 @@
     { id: 'ash', sprite: 'grunt', x: 7, y: 6, dir: 'down', move: 'still', talk: steamPunkAct1 },
   );
 
+  // Act 2 in GhostSanctuary: optional, non-blocking confrontation with Boss
+  // Grease after Act 1 and the first five badges.
+  const ACT2_BADGES = ['harbor', 'voltage', 'boiler', 'piston', 'levitation'];
+  function* steamPunkAct2(n) {
+    const st = CD.state;
+    if (st.flags.steamPunkAct2Complete) {
+      yield* U.say('Keep your precious ghost lantern. Next stop is the power plant, and you will not derail us there.', { speaker: 'BOSS GREASE' });
+      return;
+    }
+    if (!st.flags.steamPunkAct1Complete || !ACT2_BADGES.every(b => st.badges.includes(b))) {
+      yield* U.say('Just inspecting the old ghost-train lantern and rails. Come back when you have earned a real reputation on the line.', { speaker: 'BOSS GREASE' });
+      return;
+    }
+    yield* U.say('Boss, that is the conductor who ruined our Diesel Den job!', { speaker: 'CINDER' });
+    yield* U.say('Five badges and you still meddle. Old Iron\'s lantern and these rails belong to Team Steam Punk!', { speaker: 'BOSS GREASE' });
+    n.trainer = { id: 'steamPunkAct2', cls: 'TEAM STEAM PUNK', name: 'BOSS GREASE', prize: 180,
+      party: [[14, 36], [26, 37], [50, 39]], intro: 'Let us see if your engines survive full pressure!',
+      defeat: 'Tch... my pressure gauges are blown!' };
+    const result = yield* CD.encounters.fightTrainer(n, { noBlackout: true });
+    n.trainer = null;
+    if (result === 'win') st.flags.steamPunkAct2Complete = true;
+  }
+  map('GhostSanctuary').npcs.push(
+    { id: 'bossGrease', sprite: 'grunt', look: { hatCol: '#1a1422', shirt: '#2a2028', shirt2: '#e08030', pants: '#1a1422' }, x: 6, y: 2, dir: 'down', move: 'still', talk: steamPunkAct2 },
+    { id: 'cinderAct2', sprite: 'grunt', x: 7, y: 2, dir: 'down', move: 'still', talk: steamPunkAct2 },
+  );
+
   // What each prop in a story hub has to say for itself.
   const HUB_PROPS = {
     SteamspringMuseum: {

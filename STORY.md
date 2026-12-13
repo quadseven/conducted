@@ -146,10 +146,14 @@ Instead of starting with Steamini, you choose ONE of three special trains:
 
 In Copper, Cinder and Ash can be challenged in the Diesel Den modification shop
 after the Harbor, Voltage, and Boiler Badges. A win records the saved
-`steamPunkAct1Complete` flag; a loss permits another attempt. The Ghost Rail
-Graveyard theft, the power plant finale, and the Elite Four sequence are not
-yet playable in Copper. The older `js/` campaign has a separate version of
-those later events.
+`steamPunkAct1Complete` flag; a loss permits another attempt. After Act 1 and
+the first five badges (Harbor, Voltage, Boiler, Piston, and Levitation), Boss
+Grease and Cinder can also be challenged in the Ghost Rail Sanctuary
+(`GhostSanctuary`) to stop their attempt to claim the ghost train's lantern and
+rails; winning records the saved `steamPunkAct2Complete` flag while a loss
+remains retryable. The power plant finale (Act 3) and the Elite Four sequence
+are not yet playable in Copper. The older `js/` campaign has a separate version
+of those later events.
 
 ### Legendary Trains
 
