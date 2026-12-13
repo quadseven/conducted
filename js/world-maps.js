@@ -35,7 +35,6 @@ const WORLD_MAPS = {
   PistonTown: {
     id: 'PistonTown',
     name: 'Piston Town',
-    tileset: 'assets/tiles/piston-town.png',
     width: 20, height: 15,
     tiles: [
       // Row 0 - Top border with tall grass (using row 7 of tileset, indices ~227)
@@ -110,7 +109,6 @@ const WORLD_MAPS = {
   LabInterior: {
     id: 'LabInterior',
     name: 'Professor Cypress Lab',
-    tileset: 'assets/tiles/interiors-lab.png',
     width: 10, height: 10,
     tiles: (() => { const t = boxed(10, 10, 0, 3); t[9][4] = 12; return t; })(),
     warps: [
@@ -149,7 +147,6 @@ const WORLD_MAPS = {
   CoalHarbor: {
     id: 'CoalHarbor',
     name: 'Coal Harbor',
-    tileset: 'assets/tiles/piston-town.png',
     width: 20, height: 15,
     tiles: [
       // Row 0 - Entry from Route 1 (north, columns 8-11)
@@ -222,7 +219,6 @@ const WORLD_MAPS = {
   Route1: {
     id: 'Route1',
     name: 'Route 1',
-    tileset: 'assets/tiles/route-grass.png',
     width: 20, height: 15,
     tiles: [
       // Row 0 - Entry from Piston Town (seamless connection)
@@ -317,7 +313,6 @@ const WORLD_MAPS = {
   CoalHarborGym: {
     id: 'CoalHarborGym',
     name: 'Coal Harbor Gym',
-    tileset: 'assets/tiles/piston-town.png',
     width: 15, height: 15,
     tiles: [
       // Row 0 - Top wall
