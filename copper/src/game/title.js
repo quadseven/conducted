@@ -37,22 +37,27 @@
   }
 
   let steamini = null;
+  let logoCache = null;
   function logo(s, x, y) {
     const text = 'CONDUCTED';
     const k = 3;
     const w = F.measure(text) * k + (text.length - 1);
     const x0 = Math.round(x - w / 2);
-    // shadow, outline, then a copper gradient fill row by row
-    for (const [dx, dy, c] of [[2, 3, '#1a1030'], [-1, 0, P.ink], [1, 0, P.ink], [0, -1, P.ink], [0, 1, P.ink], [1, 1, P.ink]]) F.drawBig(s, text, x0 + dx, y + dy, k, c);
-    const tmp = new Surface(w + 4, 7 * k + 2);
-    F.drawBig(tmp, text, 0, 0, k, '#ffffff');
-    for (let yy = 0; yy < tmp.h; yy++) for (let xx = 0; xx < tmp.w; xx++) {
-      if (!(tmp.data[yy * tmp.w + xx] >>> 24)) continue;
-      const t = yy / (7 * k);
-      let c = t < 0.35 ? mix('#fff0c8', '#f0a860', t / 0.35) : mix('#e08848', '#9a4a2a', (t - 0.35) / 0.65);
-      if ((yy % k) === 0 && t < 0.5) c = shade(c, 0.15);
-      s.px(x0 + xx, y + yy, c);
+    if (!logoCache) {
+      logoCache = new Surface(w + 5, 7 * k + 5);
+      // shadow, outline, then a copper gradient fill row by row
+      for (const [dx, dy, c] of [[2, 3, '#1a1030'], [-1, 0, P.ink], [1, 0, P.ink], [0, -1, P.ink], [0, 1, P.ink], [1, 1, P.ink]]) F.drawBig(logoCache, text, 1 + dx, 1 + dy, k, c);
+      const tmp = new Surface(w + 4, 7 * k + 2);
+      F.drawBig(tmp, text, 0, 0, k, '#ffffff');
+      for (let yy = 0; yy < tmp.h; yy++) for (let xx = 0; xx < tmp.w; xx++) {
+        if (!(tmp.data[yy * tmp.w + xx] >>> 24)) continue;
+        const t = yy / (7 * k);
+        let c = t < 0.35 ? mix('#fff0c8', '#f0a860', t / 0.35) : mix('#e08848', '#9a4a2a', (t - 0.35) / 0.65);
+        if ((yy % k) === 0 && t < 0.5) c = shade(c, 0.15);
+        logoCache.px(1 + xx, 1 + yy, c);
+      }
     }
+    s.blit(logoCache, x0 - 1, y - 1);
   }
 
   const title = {
