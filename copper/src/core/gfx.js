@@ -47,6 +47,8 @@
     return (h >>> 0) / 4294967296;
   }
 
+  let blitXMap = new Uint32Array(256);
+
   class Surface {
     constructor(w, h) { this.w = w; this.h = h; this.data = new Uint32Array(w * h); this.clipR = null; }
     clear(c) { this.data.fill(c === undefined ? 0 : hex(c)); return this; }
@@ -110,44 +112,124 @@
     // Copy src onto this surface. Transparent source pixels (alpha 0) are skipped.
     // opts: flip (mirror x), sx, sy, sw, sh (source rect), alpha (0..1), tint (colour), tintA, silhouette (colour)
     blit(src, dx, dy, opts) {
-      opts = opts || {};
-      const sx0 = opts.sx | 0, sy0 = opts.sy | 0;
-      const sw = opts.sw === undefined ? src.w - sx0 : opts.sw, sh = opts.sh === undefined ? src.h - sy0 : opts.sh;
+      const sx0 = opts ? (opts.sx | 0) : 0;
+      const sy0 = opts ? (opts.sy | 0) : 0;
+      const sw = opts && opts.sw !== undefined ? opts.sw : src.w - sx0;
+      const sh = opts && opts.sh !== undefined ? opts.sh : src.h - sy0;
       dx = Math.round(dx); dy = Math.round(dy);
-      const alpha = opts.alpha === undefined ? 1 : opts.alpha;
-      const tint = opts.tint !== undefined ? hex(opts.tint) : 0, tintA = opts.tintA || 0;
-      const sil = opts.silhouette !== undefined ? hex(opts.silhouette) : 0;
-      for (let y = 0; y < sh; y++) {
-        const ty = dy + y; if (ty < 0 || ty >= this.h) continue;
-        if (opts.clipY !== undefined && ty >= opts.clipY) continue;
-        for (let x = 0; x < sw; x++) {
-          const tx = dx + x; if (tx < 0 || tx >= this.w) continue;
-          const sxx = opts.flip ? sx0 + sw - 1 - x : sx0 + x;
-          let c = src.data[(sy0 + y) * src.w + sxx];
+      const yLimit = opts && opts.clipY !== undefined && opts.clipY < this.h ? opts.clipY : this.h;
+      const yStart = dy < 0 ? -dy : 0;
+      const yEnd = Math.min(sh, yLimit - dy);
+      const xStart = dx < 0 ? -dx : 0;
+      const xEnd = Math.min(sw, this.w - dx);
+      if (!(xStart < xEnd) || !(yStart < yEnd)) return;
+      const alpha = opts && opts.alpha !== undefined ? opts.alpha : 1;
+      const tintA = (opts && opts.tintA) || 0;
+      const sil = opts && opts.silhouette !== undefined ? hex(opts.silhouette) : 0;
+      const flip = !!(opts && opts.flip);
+      const srcData = src.data, dstData = this.data;
+      const srcW = src.w, dstW = this.w;
+      if (!flip && !sil && !tintA && alpha >= 1) {
+        for (let y = yStart; y < yEnd; y++) {
+          const srcRow = (sy0 + y) * srcW + sx0;
+          const dstRow = (dy + y) * dstW + dx;
+          for (let x = xStart; x < xEnd; x++) {
+            const c = srcData[srcRow + x];
+            if ((c >>> 24) !== 0) dstData[dstRow + x] = c;
+          }
+        }
+        return;
+      }
+      const tint = opts && opts.tint !== undefined ? hex(opts.tint) : 0;
+      const tr = tint & 255, tg = (tint >>> 8) & 255, tb = (tint >>> 16) & 255;
+      const flipBase = sx0 + sw - 1;
+      const opaque = alpha >= 1;
+      for (let y = yStart; y < yEnd; y++) {
+        const srcRow = (sy0 + y) * srcW;
+        const dstRow = (dy + y) * dstW + dx;
+        for (let x = xStart; x < xEnd; x++) {
+          let c = srcData[srcRow + (flip ? flipBase - x : sx0 + x)];
           if ((c >>> 24) === 0) continue;
-          if (sil) c = sil;
-          else if (tintA) c = mix(c, tint, tintA);
-          const i = ty * this.w + tx;
-          this.data[i] = alpha >= 1 ? c : mix(this.data[i], c, alpha);
+          if (sil) {
+            c = sil;
+          } else if (tintA) {
+            const cr = c & 255, cg = (c >>> 8) & 255, cb = (c >>> 16) & 255;
+            c = (0xff000000 | (((cb + (tb - cb) * tintA) & 255) << 16) | (((cg + (tg - cg) * tintA) & 255) << 8) | ((cr + (tr - cr) * tintA) & 255)) >>> 0;
+          }
+          const i = dstRow + x;
+          if (opaque) {
+            dstData[i] = c;
+          } else {
+            const dc = dstData[i];
+            const dr = dc & 255, dg = (dc >>> 8) & 255, db = (dc >>> 16) & 255;
+            const cr = c & 255, cg = (c >>> 8) & 255, cb = (c >>> 16) & 255;
+            dstData[i] = (0xff000000 | (((db + (cb - db) * alpha) & 255) << 16) | (((dg + (cg - dg) * alpha) & 255) << 8) | ((dr + (cr - dr) * alpha) & 255)) >>> 0;
+          }
         }
       }
     }
     // Nearest-neighbour scaled blit (used by battle intros, evolution and the title logo)
     blitScaled(src, dx, dy, scale, opts) {
-      opts = opts || {};
+      if (!(scale > 0) || src.w <= 0 || src.h <= 0) return;
       const w = Math.round(src.w * scale), h = Math.round(src.h * scale);
-      for (let y = 0; y < h; y++) {
-        const ty = Math.round(dy) + y; if (ty < 0 || ty >= this.h) continue;
-        const sy = Math.min(src.h - 1, (y / scale) | 0);
-        for (let x = 0; x < w; x++) {
-          const tx = Math.round(dx) + x; if (tx < 0 || tx >= this.w) continue;
-          let sx = Math.min(src.w - 1, (x / scale) | 0);
-          if (opts.flip) sx = src.w - 1 - sx;
-          let c = src.data[sy * src.w + sx];
-          if ((c >>> 24) === 0) continue;
-          if (opts.silhouette !== undefined) c = hex(opts.silhouette);
-          else if (opts.tintA) c = mix(c, opts.tint, opts.tintA);
-          this.data[ty * this.w + tx] = c;
+      if (w <= 0 || h <= 0) return;
+      dx = Math.round(dx); dy = Math.round(dy);
+      const yStart = dy < 0 ? -dy : 0;
+      const yEnd = Math.min(h, this.h - dy);
+      const xStart = dx < 0 ? -dx : 0;
+      const xEnd = Math.min(w, this.w - dx);
+      if (!(xStart < xEnd) || !(yStart < yEnd)) return;
+      const spanW = xEnd - xStart;
+      if (spanW > blitXMap.length) blitXMap = new Uint32Array(spanW);
+      const xMap = blitXMap;
+      const srcW = src.w, maxSx = srcW - 1, maxSy = src.h - 1;
+      const flip = !!(opts && opts.flip);
+      for (let i = 0; i < spanW; i++) {
+        let sx = ((xStart + i) / scale) | 0;
+        if (sx > maxSx) sx = maxSx;
+        xMap[i] = flip ? maxSx - sx : sx;
+      }
+      const srcData = src.data, dstData = this.data, dstW = this.w;
+      const hasSil = !!(opts && opts.silhouette !== undefined);
+      if (hasSil) {
+        const sil = hex(opts.silhouette);
+        for (let y = yStart; y < yEnd; y++) {
+          let sy = (y / scale) | 0;
+          if (sy > maxSy) sy = maxSy;
+          const srcRow = sy * srcW;
+          const dstRow = (dy + y) * dstW + dx + xStart;
+          for (let i = 0; i < spanW; i++) {
+            if ((srcData[srcRow + xMap[i]] >>> 24) !== 0) dstData[dstRow + i] = sil;
+          }
+        }
+        return;
+      }
+      const tintA = (opts && opts.tintA) || 0;
+      if (tintA) {
+        const tint = opts.tint !== undefined ? hex(opts.tint) : 0;
+        const tr = tint & 255, tg = (tint >>> 8) & 255, tb = (tint >>> 16) & 255;
+        for (let y = yStart; y < yEnd; y++) {
+          let sy = (y / scale) | 0;
+          if (sy > maxSy) sy = maxSy;
+          const srcRow = sy * srcW;
+          const dstRow = (dy + y) * dstW + dx + xStart;
+          for (let i = 0; i < spanW; i++) {
+            const c = srcData[srcRow + xMap[i]];
+            if ((c >>> 24) === 0) continue;
+            const cr = c & 255, cg = (c >>> 8) & 255, cb = (c >>> 16) & 255;
+            dstData[dstRow + i] = (0xff000000 | (((cb + (tb - cb) * tintA) & 255) << 16) | (((cg + (tg - cg) * tintA) & 255) << 8) | ((cr + (tr - cr) * tintA) & 255)) >>> 0;
+          }
+        }
+        return;
+      }
+      for (let y = yStart; y < yEnd; y++) {
+        let sy = (y / scale) | 0;
+        if (sy > maxSy) sy = maxSy;
+        const srcRow = sy * srcW;
+        const dstRow = (dy + y) * dstW + dx + xStart;
+        for (let i = 0; i < spanW; i++) {
+          const c = srcData[srcRow + xMap[i]];
+          if ((c >>> 24) !== 0) dstData[dstRow + i] = c;
         }
       }
     }
