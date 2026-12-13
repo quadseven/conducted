@@ -44,6 +44,14 @@ for (const g of C.gyms.LIST) {
   for (const line of [...d.pre, d.defeat, ...d.award, d.effect, ...d.post]) {
     assert(typeof line === 'string' && line.length > 0 && ASCII.test(line), `${g.leader.name}: plain ASCII line: ${line}`);
   }
+  assert(!d.effect.includes(g.effect.technique), `${g.leader.name}: effect dialogue describes battle boosts rather than unwired technique ${g.effect.technique}`);
+}
+// HarborHouse NPC dialogue also stays plain ASCII and avoids unwired field techniques
+{
+  const hh = C.world.get('HarborHouse');
+  const girl = (hh.npcs || []).find(n => n.id === 'hhGirl');
+  assert(girl && typeof girl.text === 'string' && ASCII.test(girl.text), 'HarborHouse hhGirl has plain ASCII dialogue');
+  assert(!girl.text.includes('CARGO PULL'), 'HarborHouse hhGirl does not promise CARGO PULL outside battle');
 }
 
 // ---------- interiors ----------
@@ -104,6 +112,14 @@ assert.strictEqual(layouts.size, 8, 'every gym has its own interior layout');
   assert(C.gyms.boosts(['voltage']).spd > 1, 'the Voltage Badge boosts SPEED');
   assert(C.gyms.boosts(['boiler']).def > 1, 'the Boiler Badge boosts DEFENSE');
   assert(C.gyms.boosts(['piston']).spc > 1, 'the Piston Badge boosts SPECIAL');
+  assert(C.gyms.boosts(['levitation']).spd > C.gyms.boosts(['voltage']).spd, 'Levitation Badge grants tier-2 SPEED boost');
+  assert(C.gyms.boosts(['voltage', 'levitation']).spd > C.gyms.boosts(['voltage']).spd, 'Voltage + Levitation upgrades SPEED to tier 2');
+  assert(C.gyms.boosts(['specter']).atk > C.gyms.boosts(['harbor']).atk, 'Specter Badge grants tier-2 ATTACK boost');
+  assert(C.gyms.boosts(['harbor', 'specter']).atk > C.gyms.boosts(['harbor']).atk, 'Harbor + Specter upgrades ATTACK to tier 2');
+  assert(C.gyms.boosts(['fusion']).spc > C.gyms.boosts(['piston']).spc, 'Fusion Badge grants tier-2 SPECIAL boost');
+  assert(C.gyms.boosts(['piston', 'fusion']).spc > C.gyms.boosts(['piston']).spc, 'Piston + Fusion upgrades SPECIAL to tier 2');
+  assert(C.gyms.boosts(['summit']).def > C.gyms.boosts(['boiler']).def, 'Summit Badge grants tier-2 DEFENSE boost');
+  assert(C.gyms.boosts(['boiler', 'summit']).def > C.gyms.boosts(['boiler']).def, 'Boiler + Summit upgrades DEFENSE to tier 2');
   // the same two trains in every battle, so only the badges differ
   const mine = C.train.make(9, 40), theirs = C.train.make(13, 40);
   const mk = () => [mine];
@@ -112,12 +128,18 @@ assert.strictEqual(layouts.size, 8, 'every gym has its own interior layout');
   const roll = { crit: false, roll: 255 };
   const plain = C.battle.create(mk(), foe(), { kind: 'trainer' });
   const harbor = C.battle.create(mk(), foe(), { kind: 'trainer', badges: ['harbor'] });
+  const specter = C.battle.create(mk(), foe(), { kind: 'trainer', badges: ['harbor', 'specter'] });
   const boiler = C.battle.create(mk(), foe(), { kind: 'trainer', badges: ['boiler'] });
+  const summit = C.battle.create(mk(), foe(), { kind: 'trainer', badges: ['boiler', 'summit'] });
   const voltage = C.battle.create(mk(), foe(), { kind: 'trainer', badges: ['voltage'] });
+  const levitation = C.battle.create(mk(), foe(), { kind: 'trainer', badges: ['voltage', 'levitation'] });
   assert(C.battle.damage(harbor, 0, punch, roll).dmg > C.battle.damage(plain, 0, punch, roll).dmg, 'Harbor Badge: the player hits harder');
+  assert(C.battle.damage(specter, 0, punch, roll).dmg > C.battle.damage(harbor, 0, punch, roll).dmg, 'Specter Badge: tier-2 ATTACK hits even harder');
   assert.strictEqual(C.battle.damage(harbor, 1, punch, roll).dmg, C.battle.damage(plain, 1, punch, roll).dmg, 'the foe gets no badge boost');
   assert(C.battle.damage(boiler, 1, punch, roll).dmg < C.battle.damage(plain, 1, punch, roll).dmg, 'Boiler Badge: the player takes less damage');
+  assert(C.battle.damage(summit, 1, punch, roll).dmg < C.battle.damage(boiler, 1, punch, roll).dmg, 'Summit Badge: tier-2 DEFENSE reduces damage further');
   assert(C.battle.effSpeed(voltage.sides[0]) > C.battle.effSpeed(plain.sides[0]), 'Voltage Badge: the player is faster');
+  assert(C.battle.effSpeed(levitation.sides[0]) > C.battle.effSpeed(voltage.sides[0]), 'Levitation Badge: tier-2 SPEED is even faster');
   assert.strictEqual(C.battle.effSpeed(voltage.sides[1]), C.battle.effSpeed(plain.sides[1]), 'the foe is no faster');
   // crits ignore the boost the same way they ignore stat stages
   const crit = { crit: true, roll: 255 };
@@ -172,4 +194,91 @@ assert.deepStrictEqual(Array.from(C.state.badges), ORDER, 'badges saved');
 assert.strictEqual(C.state.techniques.length, 8, 'techniques saved');
 for (const id of ORDER) assert(C.badges.BADGES[id], `${id} has badge art`);
 C.overworld.script(C.menu.card(), 'card'); h.step(3); h.draw(); h.press('a', 4);
+
+// ---------- progression repairs: Escape Ticket, Spark Coil, Conductor Pass ----------
+{
+  // Escape Ticket warps to CD.state.lastHeal, consumes the item, and closes the bag
+  assert.strictEqual(C.items.get('escape').fx.escape, true, 'escape item carries fx.escape');
+  assert.strictEqual(C.items.get('mapcase'), undefined, 'unused mapcase item is removed');
+  C.newState();
+  C.state.flags.gotStarter = true;
+  C.state.party.push(C.train.make(1, 10));
+  C.state.lastHeal = { map: 'HarborDepot', x: 5, y: 4 };
+  C.state.bag = { escape: 2 };
+  C.overworld.enterMap('Route1', 9, 20, 'up', { quiet: true });
+  if (C.engine.top() !== C.overworld.scene) C.engine.push(C.overworld.scene);
+  let bagResult = null;
+  C.overworld.script(function* () { bagResult = yield* C.bagScreen.fieldBag(); }(), 'escape-bag');
+  assert(h.until(() => h.top() && h.top().constructor.name === 'BagList', 300), 'bag opens');
+  h.press('a', 4); // select ESCAPE TICKET
+  assert(h.until(() => h.top() && h.top().constructor.name === 'Choice', 300), 'item actions open');
+  h.press('a', 4); // USE
+  assert(h.until(() => bagResult === 'close' && !C.ow.locked, 1000, 'a'), 'Escape Ticket warps and closes bag');
+  assert.strictEqual(C.state.map, 'HarborDepot', 'warped to lastHeal map');
+  assert.strictEqual(C.ow.player.x, 5, 'warped to lastHeal x');
+  assert.strictEqual(C.ow.player.y, 4, 'warped to lastHeal y');
+  assert.strictEqual(C.state.bag.escape, 1, 'Escape Ticket count decremented');
+}
+{
+  // MaglevMart and NuclearMart both stock SPARK COIL (thunderstone) to evolve AMPEROAD -> MEGAWATTAGE
+  for (const martMap of ['MaglevMart', 'NuclearMart']) {
+    C.newState();
+    C.state.money = 5000;
+    C.overworld.enterMap(martMap, 2, 3, 'left', { quiet: true });
+    if (C.engine.top() !== C.overworld.scene) C.engine.push(C.overworld.scene);
+    h.press('a', 4);
+    assert(h.until(() => h.top() && h.top().constructor.name === 'Choice', 600, 'a'), martMap + ': BUY/SELL/QUIT');
+    h.press('a', 4); // BUY
+    assert(h.until(() => h.top() && h.top().constructor.name === 'ShopList', 300), martMap + ': shop list opens');
+    assert(h.top().ids.includes('thunderstone'), martMap + ' stocks thunderstone (SPARK COIL)');
+    h.press('b', 4);
+    assert(h.until(() => h.top() && h.top().constructor.name === 'Choice', 600, 'a'));
+    h.press('down', 2); h.press('down', 2); h.press('a', 4);
+    assert(h.settle(), martMap + ': closed counter');
+  }
+  C.newState();
+  C.state.money = 3000;
+  C.state.party.push(C.train.make(29, 20)); // AMPEROAD
+  assert(C.town.buy('thunderstone', 1), 'can purchase SPARK COIL');
+  let evoDone = false;
+  C.overworld.script(function* () { yield* C.bagScreen.useOn('thunderstone'); evoDone = true; }(), 'spark-coil');
+  assert(h.until(() => h.top() && h.top().constructor.name === 'PartyList', 300));
+  h.press('a', 4);
+  assert(h.until(() => evoDone, 6000, 'a'), 'SPARK COIL evolves AMPEROAD');
+  assert.strictEqual(C.state.party[0].id, 30, 'AMPEROAD evolved into MEGAWATTAGE');
+  assert(!C.state.bag.thunderstone, 'SPARK COIL was consumed');
+}
+{
+  // Conductor Pass is backfilled on gotStarter saves and USE opens CD.menu.card()
+  const raw = JSON.stringify({ v: C.STATE_VERSION, state: { name: 'TEST', party: [], box: [], flags: { gotStarter: true }, bag: {} } });
+  const loaded = C.save.deserialize(raw);
+  assert.strictEqual(loaded.bag.pass, 1, 'gotStarter save backfills CONDUCTOR PASS');
+
+  C.newState();
+  C.state.flags.gotStarter = true;
+  C.state.bag = { pass: 1 };
+  C.overworld.enterMap('PistonTown', 5, 6, 'down', { quiet: true });
+  if (C.engine.top() !== C.overworld.scene) C.engine.push(C.overworld.scene);
+  const origCard = C.menu.card;
+  let cardOpened = 0;
+  C.menu.card = function* () { cardOpened++; yield* origCard(); };
+  try {
+    let bagDone = false;
+    C.overworld.script(function* () { yield* C.bagScreen.fieldBag(); bagDone = true; }(), 'pass-bag');
+    assert(h.until(() => h.top() && h.top().constructor.name === 'BagList', 300));
+    h.press('a', 4); // select CONDUCTOR PASS
+    assert(h.until(() => h.top() && h.top().constructor.name === 'Choice', 300));
+    assert.deepStrictEqual(Array.from(h.top().items), ['USE', 'CANCEL'], 'key item offers USE and CANCEL');
+    h.press('a', 4); // USE
+    assert(h.until(() => cardOpened === 1, 300), 'USE on CONDUCTOR PASS opens CD.menu.card()');
+    h.draw();
+    h.press('b', 4); // close card
+    assert(h.until(() => h.top() && h.top().constructor.name === 'BagList', 300), 'returns to bag after closing card');
+    h.press('b', 4); // close bag
+    assert(h.until(() => bagDone, 300));
+    assert.strictEqual(C.state.bag.pass, 1, 'CONDUCTOR PASS is not consumed');
+  } finally {
+    C.menu.card = origCard;
+  }
+}
 console.log('gyms.test: ok');

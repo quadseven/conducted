@@ -57,6 +57,7 @@ assert.strictEqual(CD.state.party.length, 1, 'party has the starter');
 assert.strictEqual(CD.state.party[0].id, 1, 'starter is Steamini');
 assert.strictEqual(CD.state.party[0].level, 5);
 assert.strictEqual(CD.state.rivalStarter, 4, 'rival takes the type that beats steam');
+assert.strictEqual(CD.state.bag.pass, 1, 'starter registration grants CONDUCTOR PASS');
 assert.strictEqual(CD.state.bag.trainball, 5);
 assert.strictEqual(CD.state.bag.potion, 2);
 assert(CD.state.trainers.rival1, 'the rival battle was fought');

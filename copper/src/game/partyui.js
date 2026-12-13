@@ -198,11 +198,20 @@
       const id = yield* E.run(new BagList(ids));
       if (!id) return;
       const item = CD.items.get(id);
-      const opts = item.kind === 'key' ? ['CANCEL'] : ['USE', 'TOSS', 'CANCEL'];
+      const opts = item.kind === 'key' ? ['USE', 'CANCEL'] : ['USE', 'TOSS', 'CANCEL'];
       const r = yield* U.choose(opts, { x: 164, y: 60, w: 72, cancel: opts.length - 1 });
       if (opts[r] === 'USE') {
         if (['heal', 'status', 'revive', 'evo'].includes(item.kind)) yield* useOn(id);
         else if (item.kind === 'field' && item.fx.repel) { take(id); CD.state.repel = item.fx.repel; CD.audio.sfx('select'); yield* U.say(`{PLAYER} sounded the ${item.name}. Weak wild trains will keep their distance.`); }
+        else if (item.kind === 'field' && item.fx.escape) {
+          const h = CD.state.lastHeal;
+          if (!h || !CD.world || !CD.world.get(h.map)) { yield* U.say("This isn't the time to use that!"); continue; }
+          take(id); CD.audio.sfx('select');
+          yield* U.say(`{PLAYER} punched the ${item.name}!`);
+          yield* CD.overworld.doWarp({ to: h.map, tx: h.x, ty: h.y, dir: 'up' });
+          return 'close';
+        }
+        else if (item.kind === 'key' && id === 'pass' && CD.menu && CD.menu.card) yield* CD.menu.card();
         else yield* U.say("This isn't the time to use that!");
       } else if (opts[r] === 'TOSS') {
         const c = yield* U.ask(`Throw away one ${item.name}?`);

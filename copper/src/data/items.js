@@ -16,9 +16,8 @@
   it('fullheal', 'FULL SERVICE', 'status', 600, 'Cures any status problem.', { cure: 'all' });
   it('revive', 'JUMP START', 'revive', 1500, 'Restarts a stalled train with half its HP.', { revive: 0.5 });
   it('repel', 'TRACK HORN', 'field', 350, 'Keeps weak wild trains away for 100 steps.', { repel: 100 });
-  it('escape', 'ESCAPE TICKET', 'field', 550, 'Returns you to the last depot you visited.', {});
+  it('escape', 'ESCAPE TICKET', 'field', 550, 'Returns you to the last depot you visited.', { escape: true });
   it('thunderstone', 'SPARK COIL', 'evo', 2100, 'Makes certain electric trains evolve.', {});
-  it('mapcase', 'RAIL MAP', 'key', 0, 'A map of the Locomotia rail network.', {});
   it('pass', 'CONDUCTOR PASS', 'key', 0, 'Proof that you are a registered Conductor.', {});
   CD.items = { I, get: id => I[id], name: id => (I[id] ? I[id].name : id.toUpperCase()) };
 })(window.CD);

@@ -26,11 +26,20 @@ for (const checkpoint of [
   assert.deepStrictEqual(JSON.parse(JSON.stringify(restored.badges)), []);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(restored.flags)), {});
 }
+// Legacy save without pass gets CONDUCTOR PASS backfilled when gotStarter is set, and not before.
+{
+  const withStarter = { v: 1, state: { name: 'BACKFILL', party: [], box: [], flags: { gotStarter: true }, bag: { potion: 1 } } };
+  const restoredWith = CD.save.deserialize(JSON.stringify(withStarter));
+  assert.strictEqual(restoredWith.bag.pass, 1, 'saves with gotStarter backfill CONDUCTOR PASS');
+  const withoutStarter = { v: 1, state: { name: 'NEWBIE', party: [], box: [], flags: {}, bag: {} } };
+  const restoredWithout = CD.save.deserialize(JSON.stringify(withoutStarter));
+  assert(!restoredWithout.bag.pass, 'saves without gotStarter do not receive CONDUCTOR PASS');
+}
 CD.newState();
 CD.overworld.enterMap('Route1', 9, 20, 'up', { quiet: true });
 const s = CD.state;
 s.name = 'RUBY'; s.money = 4321; s.badges = ['harbor']; s.flags.gotStarter = true; s.flags.escorted = true;
-s.bag = { trainball: 3, potion: 1 };
+s.bag = { trainball: 3, potion: 1, pass: 1 };
 s.party.push(CD.train.make(1, 12)); s.party.push(CD.train.make(7, 9));
 s.party[0].hp = 7; s.party[0].status = 'brn'; s.party[0].moves[0].pp = 2;
 s.box.push(CD.train.make(4, 3));
