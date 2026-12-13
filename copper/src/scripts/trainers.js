@@ -43,6 +43,90 @@
     trainer: { id: 'r1bugkid', cls: 'RAIL FAN', name: 'RORY', sight: 3, prize: 12, party: [[10, 5], [10, 6], [11, 7]],
       intro: "I've been spotting trains all morning! Let me see yours up close!", defeat: 'Wow! I have to write that down in my spotter book.', post: 'Trackie turn into Coachoon, and then something amazing. Keep training and see!' } });
 
+  // Route 2 - Coastal Line (between Coal Harbor and Voltage City, ~lv 13-15)
+  add('Route2', { id: 'r2deckhand', sprite: 'sailor', x: 7, y: 14, dir: 'right', move: 'still',
+    trainer: { id: 'r2deckhand', cls: 'COAST GUARD', name: 'BRAM', sight: 4, prize: 24, party: [[16, 13], [13, 14]],
+      intro: 'Salt spray keeps the coastal rails slick! Let us see if your brakes hold up.',
+      defeat: 'Steady wheelwork! You rolled right past my harbor crew.',
+      post: 'The sea breeze hits hard along Route 2, so check your couplings before heading north.' } });
+  add('Route2', { id: 'r2lineman', sprite: 'worker', look: { hatCol: '#e8c040', shirt: '#3a78c8' }, x: 13, y: 5, dir: 'left', move: 'still',
+    trainer: { id: 'r2lineman', cls: 'WIRE RUNNER', name: 'TESSA', sight: 4, prize: 26, party: [[28, 14], [134, 15]],
+      intro: 'I string overhead lines out from Voltage City! Care to test the current?',
+      defeat: 'Blew my fuse! You are ready for the city grid.',
+      post: 'Voltage City lies just ahead. Electric trains run fast, so keep your pace sharp.' } });
+
+  // Route 3 - Voltage Valley (beyond Voltage City, ~lv 19-21)
+  add('Route3', { id: 'r3commuter', sprite: 'clerk', x: 14, y: 13, dir: 'left', move: 'still',
+    trainer: { id: 'r3commuter', cls: 'DISPATCHER', name: 'ORSON', sight: 4, prize: 30, party: [[59, 19], [91, 20]],
+      intro: 'Timetable check! Every conductor on the valley line gets a quick inspection.',
+      defeat: 'Right on schedule! I cannot argue with a clean run like that.',
+      post: 'Voltage Valley connects the city express to the forest branch. Punctuality matters here.' } });
+  add('Route3', { id: 'r3signaler', sprite: 'lass', look: { hair: '#3a6ab0', shirt: '#e8c040' }, x: 6, y: 5, dir: 'right', move: 'still',
+    trainer: { id: 'r3signaler', cls: 'SIGNAL TECH', name: 'NORA', sight: 4, prize: 32, party: [[125, 20], [137, 21]],
+      intro: 'Green lamp means go, red lamp means battle! My signal lamps just turned red.',
+      defeat: 'All signals clear! You read every switch I threw.',
+      post: 'We relay radio dispatches across the whole valley from this stretch of track.' } });
+
+  // Route 4 - Whistlestop Way (approaching Steamspring Village, ~lv 22-24)
+  add('Route4', { id: 'r4spotter', sprite: 'bugkid', look: { shirt: '#4a8a4a' }, x: 6, y: 14, dir: 'right', move: 'still',
+    trainer: { id: 'r4spotter', cls: 'TIMBER SCOUT', name: 'MILO', sight: 4, prize: 34, party: [[23, 22], [81, 23]],
+      intro: 'The forest line smells like pine and hot cinders! Show me what pulls your consist.',
+      defeat: 'Timber! My logging cars could not budge your team.',
+      post: 'Old branch trains love the shade along Whistlestop Way.' } });
+  add('Route4', { id: 'r4stoker', sprite: 'conductor', look: { hatCol: '#7a3a2a', shirt: '#7a3a2a' }, x: 13, y: 9, dir: 'left', move: 'still',
+    trainer: { id: 'r4stoker', cls: 'FIREBOXER', name: 'HATTIE', sight: 4, prize: 36, party: [[19, 23], [132, 24], [78, 24]],
+      intro: 'Steam pressure is climbing! Nobody rolls into Steamspring Village without a warm-up.',
+      defeat: 'Whew, you let the steam right out of my boiler!',
+      post: 'Steamspring Village is just up the grade. Respect the old iron when you get there.' } });
+
+  // Route 5 - Iron Mountain (between Diesel Den and Maglev Heights, ~lv 29-31)
+  add('Route5', { id: 'r5quarryman', sprite: 'worker', look: { hatCol: '#c8603a', shirt: '#6a5a4a' }, x: 14, y: 14, dir: 'left', move: 'still',
+    trainer: { id: 'r5quarryman', cls: 'TRACK LAYER', name: 'GARTH', sight: 4, prize: 40, party: [[44, 29], [82, 30]],
+      intro: 'We spiked these rails into solid granite! Let us see if your trains can climb Iron Mountain.',
+      defeat: 'Solid as bedrock! My ore haulers met their match.',
+      post: 'Steep grades eat weak axles for breakfast. Keep your heavy hitters tuned.' } });
+  add('Route5', { id: 'r5climber', sprite: 'fisher', look: { shirt: '#5a6a8a' }, x: 6, y: 5, dir: 'right', move: 'still',
+    trainer: { id: 'r5climber', cls: 'GRADE PILOT', name: 'VERA', sight: 4, prize: 42, party: [[114, 30], [32, 31], [116, 31]],
+      intro: 'Halfway to the clouds and the rails start humming! Ready for a high-altitude run?',
+      defeat: 'Clean ascent! You handled the switchbacks without slipping once.',
+      post: 'Maglev Heights sits just past the ridge, where trains glide right off the steel.' } });
+
+  // Route 6 - The Old Siding (between Maglev Heights and Ghost Rail Graveyard, ~lv 35-38)
+  add('Route6', { id: 'r6lantern', sprite: 'oldman', look: { shirt: '#4a3a5a' }, x: 7, y: 13, dir: 'right', move: 'still',
+    trainer: { id: 'r6lantern', cls: 'NIGHT WATCH', name: 'SILAS', sight: 4, prize: 46, party: [[41, 35], [50, 36]],
+      intro: 'Hold your lantern high along the Old Siding. Stray consists still roll down these rails.',
+      defeat: 'Not spooked a bit, eh? The old cars will remember your whistle.',
+      post: 'Every retired carriage leaves an echo on Route 6 after dusk.' } });
+  add('Route6', { id: 'r6archivist', sprite: 'granny', look: { shirt: '#5a4a7a' }, x: 13, y: 5, dir: 'left', move: 'still',
+    trainer: { id: 'r6archivist', cls: 'RAIL KEEPER', name: 'AGNES', sight: 4, prize: 48, party: [[14, 36], [119, 37], [42, 38]],
+      intro: 'I log every forgotten timetable between here and the Graveyard. Let me log your battle too!',
+      defeat: 'What a spirited run! Worthy of the front page of my ledger.',
+      post: 'Ghost Rail Graveyard waits ahead. Listen closely and you will hear the phantom bell.' } });
+
+  // Route 7 - Sunset Desert (between Ghost Rail Graveyard and Nuclear Station, ~lv 41-44)
+  add('Route7', { id: 'r7outrider', sprite: 'grunt', look: { shirt: '#8a5a3a', shirt2: '#e8c040' }, x: 14, y: 14, dir: 'left', move: 'still',
+    trainer: { id: 'r7outrider', cls: 'DUNE RUNNER', name: 'CALEB', sight: 4, prize: 52, party: [[20, 41], [84, 42], [26, 43]],
+      intro: 'Heat shimmer bends the horizon out here! Only tough engines survive the desert crossing.',
+      defeat: 'Outrun in my own sandstorm! Your crew runs cool under pressure.',
+      post: 'Keep sand out of your bearings on Route 7, or you will stall before the station.' } });
+  add('Route7', { id: 'r7inspector', sprite: 'aide', look: { shirt2: '#5a8a3a' }, x: 6, y: 9, dir: 'right', move: 'still',
+    trainer: { id: 'r7inspector', cls: 'GRID SURVEYOR', name: 'PETRA', sight: 4, prize: 54, party: [[106, 42], [79, 43], [47, 44]],
+      intro: 'Perimeter telemetry check! All conductors bound for Nuclear Station must pass a field trial.',
+      defeat: 'Readings off the charts! Clearance granted for the north line.',
+      post: 'Nuclear Station draws power from deep beneath the desert. Stay sharp inside.' } });
+
+  // Route 8 - Frozen Tundra (between Nuclear Station and Monorail Mountaintop, ~lv 46-50)
+  add('Route8', { id: 'r8plowman', sprite: 'conductor', look: { hatCol: '#3a5a8a', shirt: '#3a5a8a' }, x: 7, y: 14, dir: 'right', move: 'still',
+    trainer: { id: 'r8plowman', cls: 'SNOW PLOWER', name: 'SOREN', sight: 4, prize: 58, party: [[74, 46], [38, 47], [90, 48]],
+      intro: 'I clear drifts off the tundra line all winter! Let us see if your team can break the ice.',
+      defeat: 'Plowed right through my best consist! You have real summit grit.',
+      post: 'The wind bites harder every mile north toward Monorail Mountaintop.' } });
+  add('Route8', { id: 'r8ace', sprite: 'sailor', look: { hatCol: '#4a7ab0', stripes: '#4a7ab0' }, x: 13, y: 5, dir: 'left', move: 'still',
+    trainer: { id: 'r8ace', cls: 'SUMMIT GUIDE', name: 'FREYA', sight: 4, prize: 62, party: [[94, 48], [146, 49], [39, 50]],
+      intro: 'Only conductors with seven badges make it up this frostbound grade. Show me your balance!',
+      defeat: 'Flawless poise on slick rails! The summit awaits you.',
+      post: 'Monorail Mountaintop stands just beyond the snowline. Give the final Stationmaster everything you have.' } });
+
   // ---------- the first rival battle, right there in the lab ----------
   CD.story.rivalBattle = function* (rv) {
     const st = CD.state, R = st.rivalName;
