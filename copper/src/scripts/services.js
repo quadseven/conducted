@@ -83,7 +83,7 @@
     MaglevMart: {
       clerk: 'mhClerk', shopper: 'mhShopper', sprite: 'lass', dir: 'left',
       text: 'They say the Weather Institute can call the lightning down onto the beam. I asked them not to. They laughed.',
-      stock: ['trainball', 'greatball', 'potion', 'superpotion', 'fullheal', 'antidote', 'burnheal', 'parlyzheal', 'awakening', 'repel'],
+      stock: ['trainball', 'greatball', 'potion', 'superpotion', 'fullheal', 'antidote', 'burnheal', 'parlyzheal', 'awakening', 'repel', 'thunderstone'],
       shelves: 'Shelves of magnetic pads, rail dust and coils that hum when the shop is quiet.',
     },
     GraveyardMart: {
@@ -95,7 +95,7 @@
     NuclearMart: {
       clerk: 'nsClerk', shopper: 'nsShopper', sprite: 'worker', dir: 'left',
       text: 'Cave shifts pay double. Nobody will tell you what we bring back up, and nobody who went down has asked.',
-      stock: ['trainball', 'greatball', 'ultraball', 'potion', 'superpotion', 'fullheal', 'revive'],
+      stock: ['trainball', 'greatball', 'ultraball', 'potion', 'superpotion', 'fullheal', 'revive', 'thunderstone'],
       shelves: 'Shelves of lead-lined cases, and a locked cabinet with a warning nobody in the station will explain.',
     },
     SummitMart: {

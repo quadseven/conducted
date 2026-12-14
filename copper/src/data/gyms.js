@@ -20,6 +20,7 @@
 (function (CD) {
   'use strict';
   const BOOST = 1.125;
+  const BOOST2 = 1.25;
 
   const LIST = [
     {
@@ -54,7 +55,7 @@
           "You've earned your passage! The Harbor Badge is yours, sailor. You've proven you can weather any storm!",
           'This Harbor Badge represents the strength of the sea and the perseverance of freight trains. Wear it with pride!',
         ],
-        effect: 'With that badge, your trains will trust you more, and you can use CARGO PULL outside of battle. Fair winds and following seas!',
+        effect: 'With that badge, your trains hit harder in battle with a boost to ATTACK. Fair winds and following seas!',
         post: [
           "The harbor's always bustling with ships and trains coming and going. It's the life I love: never a dull moment!",
           "Once the new line opens, head northeast to Voltage City. Engineer Spark runs that gym. Sharp as a tack and twice as energetic! Give 'em my regards!",
@@ -86,7 +87,7 @@
           "I haven't had a battle that electrifying in MONTHS! You've totally earned the Voltage Badge, no question!",
           'This Voltage Badge is YOURS! It represents speed, innovation, and the unstoppable force of progress! BZZZZT!',
         ],
-        effect: "With that badge, your trains' SPEED will get a boost! Plus you can use ELECTRO-DASH to zoom across the map! So cool, right?!",
+        effect: "With that badge, your trains' SPEED gets a boost in battle! Fast as lightning, right?!",
         post: [
           'Voltage City runs on innovation! We are always upgrading, always improving! The future is ELECTRIC, my friend!',
           "Next stop: Steamspring Village! Conductor Ember's old-fashioned, but don't underestimate tradition. There's power in history too!",
@@ -118,7 +119,7 @@
           "You've honored both tradition and innovation in your battle. The Boiler Badge is yours, earned with skill and heart.",
           'This Boiler Badge represents the enduring power of steam, the foundation upon which all trains were built. Carry it with respect.',
         ],
-        effect: "With this badge, your trains' DEFENSE will strengthen, and you can use the STEAM CLOUD ability to navigate foggy areas. Use it wisely.",
+        effect: "With this badge, your trains' DEFENSE grows stronger in battle, helping them weather any blow. Carry it wisely.",
         post: [
           'Your grandfather used to visit the hot springs here to rest his trains. Old Iron loved the warm mineral waters... I miss those days.',
           'The path ahead grows more challenging. Diesel Den is an industrial place: loud, grimy, but honest. Boss Torque is tough, but fair. Good luck, young one.',
@@ -150,7 +151,7 @@
           "You out-pulled the whole Den. The Piston Badge is yours, and you earned every bolt of it.",
           'This Piston Badge stands for the grit that keeps Locomotia moving when the shiny trains break down.',
         ],
-        effect: "With it your trains' SPECIAL power runs hotter, and you can use TORQUE SHIFT to push heavy carts off the line.",
+        effect: "With it your trains' SPECIAL power runs hotter in battle. Put that extra torque to work.",
         post: [
           "The Den never stops. Somebody's always welding something. Best noise in the world.",
           "Maglev Heights is next. Sky Captain Aria's trains don't even touch the rails. Keep your feet on the ground, kid.",
@@ -161,7 +162,7 @@
       badge: 'levitation', badgeName: 'LEVITATION BADGE', town: 'MaglevHeights', map: 'LevitationGym', type: 'MAGLEV',
       leader: { id: 'aria', name: 'ARIA', title: 'SKY CAPTAIN ARIA', sprite: 'aria', x: 5, y: 1 },
       party: [[31, 33], [32, 35], [61, 36], [69, 37], [33, 39]],
-      effect: { technique: 'MAG LIFT' },
+      effect: { stat: 'spd', boost: BOOST2, technique: 'MAG LIFT' },
       gift: { item: 'revive', count: 1 }, prize: 300,
       art: { rim: '#3a5a8a', face: '#a8c8e8', mark: '#ffffff', shape: 'wing' },
       crew: [{ id: 'gymLevitationPilot', sprite: 'aide', look: { shirt: '#a8c8e8', shirt2: '#3a5a8a' }, x: 9, y: 5, dir: 'left', cls: 'PILOT', name: 'SKYE', sight: 5, party: [[31, 30], [119, 32]],
@@ -182,7 +183,7 @@
           "Then it's settled. The Levitation Badge is yours, Conductor.",
           'This Levitation Badge marks a conductor who stays calm when everything around them is moving fast.',
         ],
-        effect: 'With it your trains can use MAG LIFT, gliding over gaps the old rails cannot cross.',
+        effect: "With it your trains' SPEED climbs to an even higher tier in battle, gliding ahead of the competition.",
         post: [
           'From the observation deck you can see the whole main line. It looks so small from up here.',
           "The old siding south of here leads to the Ghost Rail Graveyard. Phantom Conductor Raven waits there. Don't let the fog get to you.",
@@ -193,7 +194,7 @@
       badge: 'specter', badgeName: 'SPECTER BADGE', town: 'GhostRailGraveyard', map: 'SpecterGym', type: 'FREIGHT',
       leader: { id: 'raven', name: 'RAVEN', title: 'PHANTOM CONDUCTOR RAVEN', sprite: 'raven', x: 5, y: 1 },
       party: [[82, 38], [40, 40], [112, 41], [42, 42], [48, 44]],
-      effect: { technique: 'NIGHT LAMP' },
+      effect: { stat: 'atk', boost: BOOST2, technique: 'NIGHT LAMP' },
       gift: { item: 'fullheal', count: 2 }, prize: 340,
       art: { rim: '#2a1a3a', face: '#4a3a5a', mark: '#a8f0c8', shape: 'lantern' },
       crew: [{ id: 'gymSpecterKeeper', sprite: 'oldman', look: { shirt: '#3a2a4a' }, x: 2, y: 8, dir: 'right', cls: 'YARD KEEPER', name: 'MORT', sight: 4, party: [[40, 36], [82, 37]],
@@ -214,7 +215,7 @@
           'Take the Specter Badge. It belongs to a conductor who is not afraid of the dark.',
           'This Specter Badge remembers every train that never came home. Keep their memory with you.',
         ],
-        effect: 'With it your trains can use NIGHT LAMP and see the way through dark tunnels.',
+        effect: "With it your trains' ATTACK rises to a stronger tier in battle, carrying the weight of every engine before them.",
         post: [
           'Listen. Can you hear the whistle? No one else ever can.',
           'Doctor Atom runs the Nuclear Station past the desert. Power without restraint is how lines like these end up here.',
@@ -225,7 +226,7 @@
       badge: 'fusion', badgeName: 'FUSION BADGE', town: 'NuclearStation', map: 'FusionGym', type: 'NUCLEAR',
       leader: { id: 'atom', name: 'ATOM', title: 'DOCTOR ATOM', sprite: 'atom', x: 5, y: 1 },
       party: [[25, 42], [26, 44], [65, 45], [46, 46], [27, 47], [66, 49]],
-      effect: { technique: 'REACTOR SURGE' },
+      effect: { stat: 'spc', boost: BOOST2, technique: 'REACTOR SURGE' },
       gift: { item: 'antidote', count: 5 }, prize: 380,
       art: { rim: '#2a5a2a', face: '#1a2a1a', mark: '#a8f040', shape: 'atom' },
       crew: [{ id: 'gymFusionScientist', sprite: 'aide', look: { shirt: '#e8f0e0', shirt2: '#5a8a3a' }, x: 8, y: 9, dir: 'left', cls: 'SCIENTIST', name: 'CURIE', sight: 4, party: [[25, 40], [137, 41]],
@@ -246,7 +247,7 @@
           'The data is conclusive. The Fusion Badge belongs to you.',
           'This Fusion Badge stands for power held in balance. Remember that half of it is restraint.',
         ],
-        effect: 'With it your trains can use REACTOR SURGE to restart dead signal grids along the line.',
+        effect: "With it your trains' SPECIAL power reaches a higher tier in battle. Use that energy with precision.",
         post: [
           'The reactor hums at exactly the right pitch today. Can you hear it? Perfectly stable.',
           'Only Master Zen remains, on Monorail Mountaintop past the frozen tundra. He has not lost a battle in years.',
@@ -257,7 +258,7 @@
       badge: 'summit', badgeName: 'SUMMIT BADGE', town: 'MonorailMountaintop', map: 'SummitGym', type: 'MONORAIL',
       leader: { id: 'zen', name: 'ZEN', title: 'MASTER ZEN', sprite: 'zen', x: 5, y: 1 },
       party: [[37, 46], [92, 48], [94, 49], [93, 50], [38, 52], [57, 54]],
-      effect: { technique: 'SUMMIT CLIMB' },
+      effect: { stat: 'def', boost: BOOST2, technique: 'SUMMIT CLIMB' },
       gift: { item: 'revive', count: 2 }, prize: 420,
       art: { rim: '#5a6a7a', face: '#e8f0f8', mark: '#4a7ab0', shape: 'peak' },
       crew: [{ id: 'gymSummitMonk', sprite: 'granny', look: { shirt: '#c8d8e8' }, x: 2, y: 9, dir: 'right', cls: 'HERMIT', name: 'SAGE', sight: 4, party: [[37, 44], [92, 45]],
@@ -278,7 +279,7 @@
           'You hold every badge of Locomotia now. The Summit Badge completes your journey.',
           'This Summit Badge marks the end of one line and the start of another. The Grand Terminus waits.',
         ],
-        effect: 'With it your trains can use SUMMIT CLIMB to ride the steepest grades in the land.',
+        effect: "With it your trains' DEFENSE reaches its highest tier in battle, steady as the mountain peak.",
         post: [
           'The clouds part every morning at the same moment. I have watched them for thirty years.',
           'Go to Victory Road. The Elite Conductors will not be as gentle with you as I was.',
@@ -294,10 +295,10 @@
     const out = { atk: 1, def: 1, spd: 1, spc: 1 };
     for (const id of badges || []) {
       const g = byBadge(id);
-      if (g && g.effect.stat) out[g.effect.stat] = BOOST;
+      if (g && g.effect.stat) out[g.effect.stat] = Math.max(out[g.effect.stat], g.effect.boost || BOOST);
     }
     return out;
   }
 
-  CD.gyms = { LIST, BOOST, byBadge, boosts };
+  CD.gyms = { LIST, BOOST, BOOST2, byBadge, boosts };
 })(window.CD);

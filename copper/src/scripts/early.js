@@ -254,10 +254,11 @@
     yield* say('Heh. Mine beats yours on the timetable, {PLAYER}!', RIVAL());
     yield* say('Now then! Your ' + CD.species.get(id).name + ' is officially registered to you as its Conductor. The bond between you two begins today!', CY);
     yield* say('Before you set off, let me give you some essential supplies. Every Conductor needs these!', CY);
+    CD.state.bag.pass = CD.state.bag.pass || 1;
     CD.state.bag.trainball = (CD.state.bag.trainball || 0) + 5;
     CD.state.bag.potion = (CD.state.bag.potion || 0) + 2;
     CD.audio.jingle('item');
-    yield* say('Professor Cypress handed you 5 TRAINBALLS and 2 POTIONS!');
+    yield* say('Professor Cypress handed you a CONDUCTOR PASS, 5 TRAINBALLS and 2 POTIONS!');
     set('gotDex');
     CD.audio.jingle('item');
     yield* say('{PLAYER} received the TRAINDEX! Every train you meet is recorded in it automatically.');
@@ -302,7 +303,7 @@
   ];
   map('HarborHouse').npcs = [
     { id: 'hhMan', sprite: 'sailor', look: { stripes: '#b8574a' }, x: 5, y: 3, dir: 'left', move: 'look', text: 'The captain keeps her freight trains shipshape. Tough as iron and twice as stubborn, she says.' },
-    { id: 'hhGirl', sprite: 'lass', look: { hair: '#3a2a20' }, x: 2, y: 5, move: 'wander', range: 1, text: "Do you know the move CARGO PULL? The Captain lets Harbor Badge holders use it outside of battle." },
+    { id: 'hhGirl', sprite: 'lass', look: { hair: '#3a2a20' }, x: 2, y: 5, move: 'wander', range: 1, text: "Did you know the Harbor Badge boosts your trains' ATTACK in battle? Captain Marina's badge gives every engine extra pull!" },
   ];
   map('HarborHouse').interact = (x, y, cell) => cell && cell.ch === 'w' ? say('A ship\'s wheel mounted on the wall, repainted every spring.') : cell && cell.ch === 'v' ? say('A weather report: "Fog rolling in over the bay by evening."') : null;
 })(window.CD);

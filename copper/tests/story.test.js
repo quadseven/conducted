@@ -57,11 +57,25 @@ assert.strictEqual(CD.state.party.length, 1, 'party has the starter');
 assert.strictEqual(CD.state.party[0].id, 1, 'starter is Steamini');
 assert.strictEqual(CD.state.party[0].level, 5);
 assert.strictEqual(CD.state.rivalStarter, 4, 'rival takes the type that beats steam');
+assert.strictEqual(CD.state.bag.pass, 1, 'starter registration grants CONDUCTOR PASS');
 assert.strictEqual(CD.state.bag.trainball, 5);
 assert.strictEqual(CD.state.bag.potion, 2);
 assert(CD.state.trainers.rival1, 'the rival battle was fought');
 assert.strictEqual(CD.lastBattle.ai, 'ace', 'the rival battles with the ace AI tier');
 assert(CD.state.flags.rivalLeftLab, 'the rival left the lab');
+assert(CD.state.flags.gotStarter, 'starter registration sets gotStarter');
+assert(CD.state.flags.gotDex, 'starter registration grants TRAINDEX');
+
+// re-interacting with an egg after gotStarter returns early without re-granting supplies or re-running the sequence
+const battleBefore = CD.lastBattle;
+h.press('a', 10);
+h.settle(2000);
+assert.strictEqual(CD.state.party.length, 1, 're-interacting with egg does not add another starter');
+assert.strictEqual(CD.state.bag.pass, 1, 're-interacting with egg does not alter CONDUCTOR PASS');
+assert.strictEqual(CD.state.bag.trainball, 5, 're-interacting with egg does not re-grant trainballs');
+assert.strictEqual(CD.state.bag.potion, 2, 're-interacting with egg does not re-grant potions');
+assert.strictEqual(CD.state.flags.gotDex, true, 'TRAINDEX flag remains set after re-interacting with egg');
+assert.strictEqual(CD.lastBattle, battleBefore, 're-interacting with egg does not trigger a second rival battle');
 
 // head out and north onto Route 1 through the seamless connection
 h.route('l2 d7'); h.walk('down', 1);
