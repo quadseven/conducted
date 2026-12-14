@@ -155,7 +155,9 @@ function resetOverworld(h, mapId, x, y, dir) {
   const maxHp = C.state.party[0].stats.hp;
   const damagedHp = Math.max(1, Math.floor(maxHp / 2));
 
+  // Gauntlet roster contract: 4 Elite Conductors followed by Champion Rosa fielding a full 6-train party
   const EXPECTED_CHALLENGERS = ['DIESEL', 'LUNA', 'BLAZE', 'SURGE', 'ROSA'];
+  const FULL_PARTY_SIZE = 6; // Copper's maximum active party size
   let scriptedOutcomes = ['win', 'win', 'win', 'win', 'win'];
   let fought = [];
   C.battleScene.battle = function* (opts) {
@@ -185,10 +187,18 @@ function resetOverworld(h, mapId, x, y, dir) {
   assert.deepStrictEqual(
     fought.map(f => f.name),
     EXPECTED_CHALLENGERS,
-    'Gauntlet fights all 5 challengers in exact sequence per ticket #115'
+    'Gauntlet fights all 5 challengers in exact sequence'
   );
   assert.strictEqual(fought[4].cls, 'CHAMPION', '5th challenger is Champion Rosa');
-  assert(fought[4].partySize >= 6, 'Champion Rosa fields at least six endgame trains per ticket #115');
+  assert.strictEqual(
+    fought[4].partySize,
+    FULL_PARTY_SIZE,
+    'Champion Rosa fields a full 6-train endgame team matching Copper party cap'
+  );
+  assert(
+    fought.slice(0, 4).every(f => f.partySize > 0 && f.partySize < FULL_PARTY_SIZE),
+    'Elite Conductors field smaller teams than Champion Rosa full-party roster'
+  );
   assert(fought[0].types.every(ts => ts.includes('DIESEL')), 'Marshal Diesel runs Diesel-type trains');
   assert(fought[1].types.every(ts => ts.includes('MAGLEV')), 'Conductor Luna runs Maglev-type trains');
   assert(fought[2].types.every(ts => ts.includes('STEAM')), 'Engineer Blaze runs Steam-type trains');
