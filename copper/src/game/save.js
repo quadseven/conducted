@@ -33,14 +33,30 @@
     if (!Array.isArray(s.techniques)) s.techniques = [];
     if (!s.flags || typeof s.flags !== 'object' || Array.isArray(s.flags)) s.flags = {};
     if (!Array.isArray(s.badges)) s.badges = [];
-    if (!Array.isArray(s.hallOfConductors)) s.hallOfConductors = [];
-    else s.hallOfConductors = s.hallOfConductors
-      .filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
-      .map((entry, idx) => ({
-        party: Array.isArray(entry.party) ? entry.party : [],
-        frames: Number.isFinite(entry.frames) ? entry.frames : 0,
-        clearCount: Number.isInteger(entry.clearCount) && entry.clearCount > 0 ? entry.clearCount : idx + 1,
-      }));
+    if (!Array.isArray(s.hallOfConductors)) {
+      console.error('save: hallOfConductors corrupted, resetting');
+      s.hallOfConductors = [];
+    } else {
+      let hadCorruptEntry = false;
+      s.hallOfConductors = s.hallOfConductors
+        .filter(entry => {
+          const valid = Boolean(entry && typeof entry === 'object' && !Array.isArray(entry));
+          if (!valid) hadCorruptEntry = true;
+          return valid;
+        })
+        .map(entry => {
+          const validParty = Array.isArray(entry.party);
+          const validFrames = Number.isFinite(entry.frames);
+          const validClearCount = Number.isInteger(entry.clearCount) && entry.clearCount > 0;
+          if (!validParty || !validFrames || !validClearCount) hadCorruptEntry = true;
+          return {
+            party: validParty ? entry.party : [],
+            frames: validFrames ? entry.frames : 0,
+            clearCount: validClearCount ? entry.clearCount : 0,
+          };
+        });
+      if (hadCorruptEntry) console.error('save: hallOfConductors entry corrupted, normalizing');
+    }
     if (!s.bag || typeof s.bag !== 'object' || Array.isArray(s.bag)) s.bag = {};
     if (s.flags && s.flags.gotStarter && !s.bag.pass) s.bag.pass = 1;
     if (!s.items || typeof s.items !== 'object' || Array.isArray(s.items)) s.items = {};

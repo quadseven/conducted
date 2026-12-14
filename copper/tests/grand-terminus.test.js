@@ -155,6 +155,7 @@ function resetOverworld(h, mapId, x, y, dir) {
   const maxHp = C.state.party[0].stats.hp;
   const damagedHp = Math.max(1, Math.floor(maxHp / 2));
 
+  const EXPECTED_CHALLENGERS = ['DIESEL', 'LUNA', 'BLAZE', 'SURGE', 'ROSA'];
   let scriptedOutcomes = ['win', 'win', 'win', 'win', 'win'];
   let fought = [];
   C.battleScene.battle = function* (opts) {
@@ -167,7 +168,8 @@ function resetOverworld(h, mapId, x, y, dir) {
     // Simulate battle damage relative to max HP so we can verify healing after loss or induction
     C.state.party[0].hp = damagedHp;
     assert(C.state.party[0].hp < maxHp, 'lead train is damaged below max HP before induction or loss');
-    return scriptedOutcomes.shift() || 'win';
+    if (scriptedOutcomes.length === 0) throw new Error('unexpected extra gauntlet battle');
+    return scriptedOutcomes.shift();
   };
 
   function challengeSteward() {
@@ -182,11 +184,11 @@ function resetOverworld(h, mapId, x, y, dir) {
   challengeSteward();
   assert.deepStrictEqual(
     fought.map(f => f.name),
-    ['DIESEL', 'LUNA', 'BLAZE', 'SURGE', 'ROSA'],
-    'Gauntlet fights all 5 challengers in exact sequence'
+    EXPECTED_CHALLENGERS,
+    'Gauntlet fights all 5 challengers in exact sequence per ticket #115'
   );
   assert.strictEqual(fought[4].cls, 'CHAMPION', '5th challenger is Champion Rosa');
-  assert.strictEqual(fought[4].partySize, 6, 'Champion Rosa fields a 6-train endgame team');
+  assert(fought[4].partySize >= 6, 'Champion Rosa fields at least six endgame trains per ticket #115');
   assert(fought[0].types.every(ts => ts.includes('DIESEL')), 'Marshal Diesel runs Diesel-type trains');
   assert(fought[1].types.every(ts => ts.includes('MAGLEV')), 'Conductor Luna runs Maglev-type trains');
   assert(fought[2].types.every(ts => ts.includes('STEAM')), 'Engineer Blaze runs Steam-type trains');
@@ -219,7 +221,7 @@ function resetOverworld(h, mapId, x, y, dir) {
   challengeSteward();
   assert.deepStrictEqual(
     fought.map(f => f.name),
-    ['DIESEL', 'LUNA', 'BLAZE'],
+    EXPECTED_CHALLENGERS.slice(0, 3),
     'Loss on battle 3 stops gauntlet before Surge and Rosa'
   );
   assert.strictEqual(C.terminus.getActiveRun(), null, 'mid-gauntlet loss clears active run');
@@ -266,21 +268,57 @@ function resetOverworld(h, mapId, x, y, dir) {
   assert.deepStrictEqual(JSON.parse(JSON.stringify(loadedV2.hallOfConductors)), [], 'V2 pre-endgame save gets empty hallOfConductors');
   assert.strictEqual(loadedV2.badges.length, 8, 'V2 pre-endgame save keeps all 8 badges');
 
-  const malformed = JSON.stringify({
-    v: 2,
-    state: {
-      name: 'WEIRD',
-      party: [],
-      box: [],
-      flags: null,
-      badges: 'not-an-array',
-      hallOfConductors: 'not-an-array',
-    },
-  });
-  const loadedMalformed = C.save.deserialize(malformed);
+  const loggedErrors = [];
+  const origConsoleError = console.error;
+  console.error = (...args) => loggedErrors.push(args.join(' '));
+  let loadedMalformed, loadedMalformedEntry;
+  try {
+    const loadedV2Clean = C.save.deserialize(v2PreEndgame);
+    assert.strictEqual(loadedV2Clean.hallOfConductors.length, 0, 'clean pre-endgame save initializes hallOfConductors');
+    assert.strictEqual(loggedErrors.length, 0, 'clean pre-endgame save logs no corruption errors');
+
+    const malformed = JSON.stringify({
+      v: 2,
+      state: {
+        name: 'WEIRD',
+        party: [],
+        box: [],
+        flags: null,
+        badges: 'not-an-array',
+        hallOfConductors: 'not-an-array',
+      },
+    });
+    loadedMalformed = C.save.deserialize(malformed);
+
+    const malformedEntry = JSON.stringify({
+      v: 2,
+      state: {
+        name: 'CORRUPT_ENTRY',
+        party: [],
+        box: [],
+        hallOfConductors: [null, { party: 'bad', frames: 'bad', clearCount: -1 }],
+      },
+    });
+    loadedMalformedEntry = C.save.deserialize(malformedEntry);
+  } finally {
+    console.error = origConsoleError;
+  }
   assert.deepStrictEqual(JSON.parse(JSON.stringify(loadedMalformed.flags)), {}, 'malformed flags normalized to {}');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(loadedMalformed.badges)), [], 'malformed badges normalized to []');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(loadedMalformed.hallOfConductors)), [], 'malformed hallOfConductors normalized to []');
+  assert(
+    loggedErrors.some(msg => msg.includes('hallOfConductors corrupted')),
+    'corrupted non-array hallOfConductors logs an error instead of failing silently'
+  );
+  assert.deepStrictEqual(
+    JSON.parse(JSON.stringify(loadedMalformedEntry.hallOfConductors)),
+    [{ party: [], frames: 0, clearCount: 0 }],
+    'malformed hallOfConductors entry drops non-objects and falls back clearCount to 0'
+  );
+  assert(
+    loggedErrors.some(msg => msg.includes('hallOfConductors entry corrupted')),
+    'malformed hallOfConductors entry logs an error instead of failing silently'
+  );
 }
 
 // 6. Conductor Pass displays Champion status & handles malformed state safely
@@ -322,6 +360,7 @@ function resetOverworld(h, mapId, x, y, dir) {
     h.step(20);
     h.press('b', 4);
   }, 'Conductor Pass handles malformed state without throwing');
+  assert.strictEqual(C.menu.championLabel(C.state), '', 'championLabel returns empty string on malformed state');
   assert(h.settle(), 'Conductor Pass settles cleanly after malformed-state render');
 }
 
