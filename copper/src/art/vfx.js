@@ -11,9 +11,38 @@
 
   function ring(s, cx, cy, r, col, a, thick) {
     thick = thick || 1.2;
-    for (let y = Math.floor(cy - r - 2); y <= cy + r + 2; y++) for (let x = Math.floor(cx - r - 2); x <= cx + r + 2; x++) {
-      const d = Math.abs(Math.hypot(x - cx, (y - cy) * 1.15) - r);
-      if (d < thick) s.blend(x, y, col, a * (1 - d / thick));
+    if (!(a > 0) || !(thick > 0) || !(r + thick > 0)) return;
+    const outer = r + thick, outer2 = outer * outer;
+    const inner = r - thick, inner2 = inner > 0 ? inner * inner : 0;
+    const y0 = Math.max(0, Math.floor(cy - outer / 1.15) - 1);
+    const y1 = Math.min(s.h - 1, Math.ceil(cy + outer / 1.15) + 1);
+    const maxX = s.w - 1;
+    for (let y = y0; y <= y1; y++) {
+      const dy = (y - cy) * 1.15, dy2 = dy * dy;
+      if (dy2 > outer2 + 1e-9) continue;
+      const remOuter = outer2 - dy2;
+      const outerDx = remOuter > 0 ? Math.sqrt(remOuter) : 0;
+      const xMin = Math.max(0, Math.floor(cx - outerDx));
+      const xMax = Math.min(maxX, Math.ceil(cx + outerDx));
+      if (xMin > xMax) continue;
+      if (inner2 > 0 && dy2 < inner2) {
+        const innerDx = Math.sqrt(inner2 - dy2);
+        const leftEnd = Math.min(xMax, Math.ceil(cx - innerDx));
+        const rightStart = Math.max(leftEnd + 1, Math.floor(cx + innerDx));
+        for (let x = xMin; x <= leftEnd; x++) {
+          const d = Math.abs(Math.hypot(x - cx, dy) - r);
+          if (d < thick) s.blend(x, y, col, a * (1 - d / thick));
+        }
+        for (let x = rightStart; x <= xMax; x++) {
+          const d = Math.abs(Math.hypot(x - cx, dy) - r);
+          if (d < thick) s.blend(x, y, col, a * (1 - d / thick));
+        }
+      } else {
+        for (let x = xMin; x <= xMax; x++) {
+          const d = Math.abs(Math.hypot(x - cx, dy) - r);
+          if (d < thick) s.blend(x, y, col, a * (1 - d / thick));
+        }
+      }
     }
   }
   function puff(s, x, y, r, col, a) { s.ellipseA(x, y, r, r * 0.85, col, a); s.ellipseA(x - r * 0.3, y - r * 0.3, r * 0.5, r * 0.4, '#ffffff', a * 0.5); }

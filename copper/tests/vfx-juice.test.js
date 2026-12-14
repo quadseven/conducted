@@ -9,14 +9,15 @@ const { CD } = H.load({ seed: 7 });
 const { Surface, W, H: SH } = CD.gfx;
 const { FX, STATUS_FX } = CD.vfx;
 
-function countNonZero(surf) {
-  let n = 0;
-  for (let i = 0; i < surf.data.length; i++) if (surf.data[i] !== 0) n++;
-  return n;
+function hasNonZero(surf) {
+  const data = surf.data;
+  for (let i = 0; i < data.length; i++) if (data[i] !== 0) return true;
+  return false;
 }
 
 const PLAYER_POS = { x: 60, y: 80 };
 const ENEMY_POS = { x: 182, y: 44 };
+const sharedSurface = new Surface(W, SH);
 
 // ---- 1. All four STATUS_FX entries exist and paint non-zero pixels ----
 {
@@ -30,9 +31,9 @@ const ENEMY_POS = { x: 182, y: 44 };
     for (const pos of [PLAYER_POS, ENEMY_POS]) {
       const c = { a: pos, b: pos, dir: 1 };
       for (let f = 0; f < fx.len; f++) {
-        const s = new Surface(W, SH);
-        fx.draw(s, f, c);
-        assert(countNonZero(s) > 0, `STATUS_FX.${st} frame ${f} at (${pos.x},${pos.y}) must paint pixels`);
+        sharedSurface.data.fill(0);
+        fx.draw(sharedSurface, f, c);
+        assert(hasNonZero(sharedSurface), `STATUS_FX.${st} frame ${f} at (${pos.x},${pos.y}) must paint pixels`);
       }
     }
   }
@@ -48,13 +49,13 @@ const ENEMY_POS = { x: 182, y: 44 };
 
     for (const [a, b, dir] of [[PLAYER_POS, ENEMY_POS, 1], [ENEMY_POS, PLAYER_POS, -1]]) {
       const c = { a, b, dir, col: '#f08040' };
-      let totalPainted = 0;
+      let anyPainted = false;
       for (let f = 0; f < fx.len; f++) {
-        const s = new Surface(W, SH);
-        fx.draw(s, f, c);
-        totalPainted += countNonZero(s);
+        sharedSurface.data.fill(0);
+        fx.draw(sharedSurface, f, c);
+        if (!anyPainted && hasNonZero(sharedSurface)) anyPainted = true;
       }
-      assert(totalPainted > 0, `FX.${name} (dir=${dir}) must paint pixels across its frame range`);
+      assert(anyPainted, `FX.${name} (dir=${dir}) must paint pixels across its frame range`);
     }
   }
 }
@@ -98,6 +99,68 @@ const ENEMY_POS = { x: 182, y: 44 };
     assert(fx, `FX.${name} must exist`);
     if (expect.shake) assert(typeof fx.shake === 'number' && fx.shake > 0, `FX.${name} should expose positive shake`);
     if (expect.flash) assert(typeof fx.flash === 'number' && fx.flash > 0, `FX.${name} should expose positive flash`);
+  }
+}
+
+// ---- 5. ring() optimization matches reference full-bbox output pixel-for-pixel ----
+{
+  function refRing(s, cx, cy, r, col, a, thick) {
+    thick = thick || 1.2;
+    for (let y = Math.floor(cy - r - 2); y <= cy + r + 2; y++) {
+      for (let x = Math.floor(cx - r - 2); x <= cx + r + 2; x++) {
+        const d = Math.abs(Math.hypot(x - cx, (y - cy) * 1.15) - r);
+        if (d < thick) s.blend(x, y, col, a * (1 - d / thick));
+      }
+    }
+  }
+
+  const actual = new Surface(W, SH);
+  const expected = new Surface(W, SH);
+  const c = { a: PLAYER_POS, b: ENEMY_POS, dir: 1, col: '#f08040' };
+
+  // Representative frames of FX.burst, FX.pulse, and FX.shield
+  for (const f of [0, 6, 15, 28]) {
+    actual.data.fill(0); expected.data.fill(0);
+    FX.burst.draw(actual, f, c);
+    const t = f / 32;
+    for (let k = 0; k < 3; k++) refRing(expected, c.b.x, c.b.y, 4 + (f - k * 4) * 2.2, k ? c.col : '#fff8d0', Math.max(0, 1 - t - k * 0.2), 2);
+    if (f < 14) expected.ellipseA(c.b.x, c.b.y, 4 + f * 1.4, 3 + f, '#fff8e0', 0.8 - f / 18);
+    assert.deepStrictEqual(actual.data, expected.data, `FX.burst frame ${f} must match reference ring() pixel-for-pixel`);
+  }
+
+  for (const f of [1, 10, 20, 29]) {
+    actual.data.fill(0); expected.data.fill(0);
+    FX.pulse.draw(actual, f, c);
+    for (let k = 0; k < 4; k++) {
+      const r = (f - k * 5) * 2;
+      if (r > 0) refRing(expected, c.b.x, c.b.y, r, c.col, Math.max(0, 1 - r / 44), 1.6);
+    }
+    assert.deepStrictEqual(actual.data, expected.data, `FX.pulse frame ${f} must match reference ring() pixel-for-pixel`);
+  }
+
+  for (const f of [0, 7, 14, 27]) {
+    actual.data.fill(0); expected.data.fill(0);
+    FX.shield.draw(actual, f, c);
+    for (let k = 0; k < 2; k++) refRing(expected, c.a.x, c.a.y, 18 + k * 5, c.col, 0.6 + 0.3 * Math.sin(f * 0.5), 1.5);
+    assert.deepStrictEqual(actual.data, expected.data, `FX.shield frame ${f} must match reference ring() pixel-for-pixel`);
+  }
+
+  // Edge cases: non-positive alpha, negative/zero radius, clipped off-screen, fractional center, large radius
+  const cases = [
+    [60, 80, 15, '#ffffff', 0, 1.5],
+    [60, 80, 15, '#ffffff', -0.4, 1.5],
+    [60, 80, -4, '#fff8d0', 0.8, 2],
+    [60, 80, -0.5, '#fff8d0', 0.8, 1.2],
+    [4, 4, 28, '#60c0ff', 0.9, 1.8],
+    [W - 2, SH - 2, 35, '#f08040', 0.7, 2],
+    [60.35, 80.7, 19.5, '#f8e060', 0.85, 1.2],
+    [120, 80, 68, '#ffffff', 0.6, 2],
+  ];
+  for (const [cx, cy, r, col, a, thick] of cases) {
+    actual.data.fill(0); expected.data.fill(0);
+    CD.vfx.ring(actual, cx, cy, r, col, a, thick);
+    refRing(expected, cx, cy, r, col, a, thick);
+    assert.deepStrictEqual(actual.data, expected.data, `ring(${cx},${cy},${r},a=${a},thick=${thick}) must match reference pixel-for-pixel`);
   }
 }
 
