@@ -202,13 +202,15 @@
       if (cell && x === stash.x && y === stash.y && cell.ch === stash.ch) {
         return (function* () {
           const st = CD.state;
-          if (st.flags[stash.flag]) { yield* U.say(stash.done); return; }
+          const flags = st.flags || (st.flags = {});
+          if (flags[stash.flag]) { yield* U.say(stash.done); return; }
           if (!Array.isArray(st.techniques) || !st.techniques.includes(stash.technique)) {
             yield* U.say(stash.locked);
             return;
           }
-          st.flags[stash.flag] = true;
-          st.bag[stash.item] = (st.bag[stash.item] || 0) + stash.qty;
+          const bag = st.bag || (st.bag = {});
+          flags[stash.flag] = true;
+          bag[stash.item] = (bag[stash.item] || 0) + stash.qty;
           CD.audio.jingle('item');
           yield* U.say(stash.unlock);
         })();

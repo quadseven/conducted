@@ -247,14 +247,17 @@
     if (r) {
       const pk = pickupAt(r.map, r.x, r.y);
       if (pk) {
+        const item = CD.items && CD.items.get(pk.item);
+        if (!item) return;
         const key = pickupKey(r.map, pk.x, pk.y);
         script(function* () {
           const qty = pk.qty || 1;
           const items = CD.state.items || (CD.state.items = {});
+          const bag = CD.state.bag || (CD.state.bag = {});
           items[key] = true;
-          CD.state.bag[pk.item] = (CD.state.bag[pk.item] || 0) + qty;
+          bag[pk.item] = (bag[pk.item] || 0) + qty;
           CD.audio.jingle('item');
-          const label = CD.items.name(pk.item);
+          const label = item.name;
           yield* U.say(qty > 1
             ? `{PLAYER} unpacked ${qty} ${label} from the rail supply crate!`
             : `{PLAYER} unpacked ${label} from the rail supply crate!`);

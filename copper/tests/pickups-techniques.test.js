@@ -191,6 +191,28 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
   for (let i = 0; i < pixelsAfter.length; i++) if (pixelsAfter[i] !== reloadedPixels[i]) diffFromCleared++;
   assert.strictEqual(diffFromCleared, 0, 'collected crate stays hidden after save/load');
   assert.strictEqual(h2.walk('down', 1), 1, 'collected pickup tile stays walkable after reload');
+
+  // Regression: collecting a pickup when CD.state.bag is undefined initializes bag without throwing
+  resetOverworld(h, 'Route1', 5, 9, 'down');
+  C.state.bag = undefined;
+  h.press('a', 6);
+  assert(h.until(() => h.top() instanceof C.ui.TextBox, 300), 'pickup succeeds when CD.state.bag starts undefined');
+  assert(h.settle(1000), 'pickup dialogue settles after bag initialization');
+  assert.strictEqual(C.state.bag.trainball, 2, 'bag initialized and credited with pickup qty');
+
+  // Regression: pickup with unknown item id is ignored without corrupting state
+  const r1 = C.world.get('Route1');
+  const origPickups = r1.pickups.slice();
+  r1.pickups.push({ x: 5, y: 11, item: 'nonexistent_item', qty: 1 });
+  try {
+    resetOverworld(h, 'Route1', 5, 10, 'down');
+    h.press('a', 6);
+    assert.strictEqual(C.ow.locked, 0, 'unknown pickup item does not start dialogue script');
+    assert(!C.state.items['Route1:5:11'], 'unknown pickup item is not recorded in CD.state.items');
+    assert.strictEqual(C.state.bag.nonexistent_item, undefined, 'unknown pickup item is not written to CD.state.bag');
+  } finally {
+    r1.pickups = origPickups;
+  }
 }
 
 // 3. Legacy save deserialization normalizes missing/malformed items and techniques without bumping STATE_VERSION
@@ -235,12 +257,26 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
   assert(!Array.isArray(loaded2.items) && typeof loaded2.items === 'object', 'array items normalized to plain object');
 }
 
-// 4. Verify all 8 gym techniques in CD.gyms.LIST have active gameplay effects
+// 4. Verify all 8 gym techniques have active gameplay effects
 {
   const h = H.load({ seed: 105 });
   const C = h.CD;
+  // Independent list of all 8 gym field techniques (from gyms.js spec / PR #308 acceptance criteria)
+  const EXPECTED_TECHNIQUES = [
+    'CARGO PULL',
+    'ELECTRO-DASH',
+    'STEAM CLOUD',
+    'TORQUE SHIFT',
+    'MAG LIFT',
+    'NIGHT LAMP',
+    'REACTOR SURGE',
+    'SUMMIT CLIMB',
+  ];
   const gymTechniques = C.gyms.LIST.map(g => g.effect.technique);
-  assert.strictEqual(gymTechniques.length, 8, '8 gym techniques defined');
+  assert.strictEqual(gymTechniques.length, EXPECTED_TECHNIQUES.length, '8 gym techniques defined');
+  for (const tech of EXPECTED_TECHNIQUES) {
+    assert(gymTechniques.includes(tech), 'gyms.LIST defines expected technique: ' + tech);
+  }
   const verifiedTechniques = new Set();
 
   // 4a. ELECTRO-DASH: boosts running speed when holding B
@@ -261,11 +297,13 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
     assert.strictEqual(p.y, 19, 'player moved one tile north');
     return stepFrames;
   }
+  // Hand-worked tile traversal: 16px tile / 2 px/frame (standard B-run) = 8 frames;
+  // ELECTRO-DASH doubles sprint speed to 4 px/frame -> 16px / 4 = 4 frames (half the frames).
   const normalRunFrames = measureRunFrames(false);
   const electroDashFrames = measureRunFrames(true);
-  assert.strictEqual(normalRunFrames, 8, 'standard B-run takes 8 frames per tile');
-  assert.strictEqual(electroDashFrames, 4, 'ELECTRO-DASH B-run takes 4 frames per tile');
-  assert(electroDashFrames < normalRunFrames, 'ELECTRO-DASH makes holding B faster');
+  assert.strictEqual(normalRunFrames, 16 / 2, 'standard B-run crosses 16px tile at 2 px/frame (8 frames)');
+  assert.strictEqual(electroDashFrames, 16 / 4, 'ELECTRO-DASH crosses 16px tile at 4 px/frame (4 frames)');
+  assert.strictEqual(electroDashFrames, normalRunFrames / 2, 'ELECTRO-DASH halves B-run frame count per tile');
   verifiedTechniques.add('ELECTRO-DASH');
 
   // 4b. STEAM CLOUD and NIGHT LAMP: halve wild encounter rates in foggy/steam or dark/cave/night zones
@@ -371,7 +409,18 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
     verifiedTechniques.add(t.technique);
   }
 
-  for (const tech of gymTechniques) {
+  // Regression: technique stash unlock works even if CD.state.bag and CD.state.flags are undefined
+  resetOverworld(h, 'CoalHarbor', 9, 7, 'up');
+  C.state.techniques = ['CARGO PULL'];
+  C.state.flags = undefined;
+  C.state.bag = undefined;
+  h.press('a', 6);
+  assert(h.until(() => h.top() instanceof C.ui.TextBox, 300), 'stash unlock succeeds when flags/bag are undefined');
+  assert(h.settle(1000), 'stash unlock dialogue settles');
+  assert.strictEqual(C.state.flags.techCargoPull, true, 'flags initialized and stash flag recorded');
+  assert.strictEqual(C.state.bag.superpotion, 2, 'bag initialized and stash reward credited');
+
+  for (const tech of EXPECTED_TECHNIQUES) {
     assert(verifiedTechniques.has(tech), 'gym technique verified by gameplay test: ' + tech);
   }
 }
