@@ -58,12 +58,23 @@
 
   // ---------- HUD ----------
   function hpColor(frac) { return frac > 0.5 ? P.hpGreen : frac > 0.2 ? P.hpYellow : P.hpRed; }
-  function hpBar(s, x, y, w, frac) {
-    s.fill(x - 1, y - 1, w + 2, 5, P.ink);
-    s.fill(x, y, w, 3, '#4a4458');
+  function hpBar(s, x, y, w, frac, tick) {
     const f = Math.max(0, Math.min(1, frac));
+    let pulse = 0;
+    if (f > 0 && f < 0.25) {
+      const period = f < 0.1 ? 30 : 60;
+      const t = tick !== undefined ? tick : (CD.frame || 0);
+      pulse = 0.5 - 0.5 * Math.cos(((t % period) / period) * Math.PI * 2);
+    }
+    const border = pulse > 0 ? mix(P.ink, '#ff4040', pulse * (f < 0.1 ? 0.85 : 0.6)) : P.ink;
+    s.fill(x - 1, y - 1, w + 2, 5, border);
+    s.fill(x, y, w, 3, '#4a4458');
     const fw = Math.ceil(w * f);
-    if (fw > 0) { s.fill(x, y, fw, 3, hpColor(f)); s.hline(x, y, fw, shade(hpColor(f), 0.35)); }
+    if (fw > 0) {
+      const base = pulse > 0 ? mix(hpColor(f), '#ff4040', pulse * (f < 0.1 ? 0.65 : 0.45)) : hpColor(f);
+      s.fill(x, y, fw, 3, base);
+      s.hline(x, y, fw, shade(base, 0.35));
+    }
   }
   const STATUS_TAG = { brn: ['BRN', '#e0603a'], par: ['PAR', '#d8b030'], psn: ['PSN', '#a060c8'], slp: ['SLP', '#8a8a9a'] };
   function statusTag(s, x, y, st) {
@@ -79,7 +90,7 @@
     F.draw(s, T.name(t), x + 7, y + 6, P.ink);
     F.drawRight(s, 'L' + (sc.shown[si].level || t.level), x + w - 7, y + 6, P.ink);
     F.draw(s, 'HP', x + 7, y + 16, P.copperD);
-    hpBar(s, x + 20, y + 17, w - 30, sc.shown[si].hp / t.stats.hp);
+    hpBar(s, x + 20, y + 17, w - 30, sc.shown[si].hp / t.stats.hp, sc.t);
     statusTag(s, x + w - 30, y - 5, t.status);
     if (player) {
       F.drawRight(s, Math.ceil(sc.shown[si].hp) + '/' + t.stats.hp, x + w - 8, y + 22, P.ink);
@@ -129,10 +140,10 @@
         const img = CD.trainArt.sprite(this.shown[1].t.id, 'front');
         const y = 7 + e.y + e.sink;
         const opt = { clipY: 70, flip: false };
-        if (e.flash && (e.flash >> 1) % 2) opt.alpha = 0;
-        if (e.alpha < 1) opt.tint = '#ffffff', opt.tintA = 1 - e.alpha;
+        const tintA = Math.max(e.alpha < 1 ? 1 - e.alpha : 0, e.flash > 0 ? Math.min(1, e.flash) : 0);
+        if (tintA > 0) { opt.tint = '#ffffff'; opt.tintA = tintA; }
         if (e.silhouette) opt.silhouette = '#3a3448';
-        if (opt.alpha !== 0) s.blit(img, 150 + e.x + sx, y, opt);
+        s.blit(img, 150 + e.x + sx, y, opt);
       }
       // player side
       const p = this.spr[0];
@@ -144,10 +155,9 @@
         const img = CD.trainArt.sprite(this.shown[0].t.id, 'back');
         const k = 1.25 * p.scale;
         const x = 64 - 32 * k + p.x + sx, y = 110 - 60 * k + p.y + p.sink;
-        if (!(p.flash && (p.flash >> 1) % 2)) {
-          if (p.alpha < 1) s.blitScaled(img, x, y, k, { tint: '#ffffff', tintA: 1 - p.alpha });
-          else s.blitScaled(img, x, y, k);
-        }
+        const tintA = Math.max(p.alpha < 1 ? 1 - p.alpha : 0, p.flash > 0 ? Math.min(1, p.flash) : 0);
+        if (tintA > 0) s.blitScaled(img, x, y, k, { tint: '#ffffff', tintA });
+        else s.blitScaled(img, x, y, k);
         s.fill(0, 112, SW, 48, P.ink);
       }
       if (this.ball) this.drawBall(s);
@@ -240,26 +250,42 @@
     tb.update = (function (orig) { return function (a) { if (this.typed() && a && (I.pressed.a || I.pressed.b)) { this.done = true; return; } orig.call(this, a); }; })(tb.update);
     yield* E.run(tb);
   }
+  function battleAnimsOn() {
+    return !CD.state || !CD.state.options || CD.state.options.battleAnims !== false;
+  }
   function* hpTo(sc, si, to) {
     const t = sc.shown[si];
-    const max = t.t.stats.hp;
-    const step = Math.max(max / 45, 0.35);
-    while (Math.abs(t.hp - to) > 0.01) {
-      t.hp = t.hp > to ? Math.max(to, t.hp - step) : Math.min(to, t.hp + step);
+    const max = Math.max(1, t.t.stats.hp);
+    const from = t.hp;
+    const delta = to - from;
+    if (Math.abs(delta) <= 0.01) { t.hp = to; return; }
+    const frames = 30;
+    const frac = Math.abs(delta) / max;
+    const tickEvery = frac >= 0.5 ? 1 : frac >= 0.25 ? 2 : 4;
+    for (let i = 1; i <= frames; i++) {
+      const p = i / frames;
+      t.hp = from + delta * (1 - Math.pow(1 - p, 3));
+      if (delta < 0 && (i - 1) % tickEvery === 0) CD.audio.sfx('hptick');
       yield;
     }
+    t.hp = to;
     if (si === 0 && to > 0 && to <= max / 5) CD.audio.sfx('lowhp');
   }
-  function* playFx(sc, animName, si, type) {
-    if (!CD.state.options.battleAnims) return;
+  function* playFx(sc, animName, si, type, damaging) {
+    if (!battleAnimsOn()) return;
     const anim = CD.vfx.get(animName);
     const a = sc.pos(si), b = sc.pos(1 - si);
     const c = { a, b, dir: si === 0 ? 1 : -1, col: CD.typeColor[type] || '#ffffff' };
     sc.fx = { anim, f: 0, c };
     const spr = sc.spr[si];
+    const lunge = anim.lunge || (damaging ? 'default' : null);
     for (let f = 0; f < anim.len; f++) {
       sc.fx.f = f;
-      if (anim.lunge) { const k = anim.lunge === 'dash' ? 16 : 10; const q = f < 6 ? f / 6 : f < 12 ? 1 - (f - 6) / 6 : 0; spr.x = c.dir * k * q; }
+      if (lunge) {
+        const k = lunge === 'dash' ? 16 : lunge === 'tackle' ? 10 : 8;
+        const q = f < 6 ? f / 6 : f < 12 ? 1 - (f - 6) / 6 : 0;
+        spr.x = Math.round(c.dir * k * q);
+      }
       if (anim.shake && f > 6) sc.shake = anim.shake;
       if (anim.flash && f === 8) CD.fx.flash = 0.5;
       if (CD.fx.flash > 0) CD.fx.flash = Math.max(0, CD.fx.flash - 0.1);
@@ -267,7 +293,58 @@
     }
     spr.x = 0; sc.shake = 0; sc.fx = null; CD.fx.flash = 0;
   }
-  function* blink(sc, si, frames) { const s = sc.spr[si]; for (let f = frames; f > 0; f--) { s.flash = f; yield; } s.flash = 0; }
+  function* playHit(sc, ev) {
+    const spr = sc.spr[ev.side];
+    const dir = ev.side === 0 ? -1 : 1;
+    const eff = ev.eff === undefined ? 1 : ev.eff;
+    const crit = !!ev.crit;
+    const anims = battleAnimsOn();
+    let sfxName, hitStop, shake, recoil, flashPeak, recoilFrames, screenFlash;
+    if (crit) {
+      sfxName = 'hitcrit'; hitStop = 5; shake = 4; recoil = 7; flashPeak = 1; recoilFrames = 9; screenFlash = 0.65;
+    } else if (eff > 1) {
+      sfxName = 'hitsuper'; hitStop = 4; shake = 3; recoil = 6; flashPeak = 0.95; recoilFrames = 9; screenFlash = 0;
+    } else if (eff < 1) {
+      sfxName = 'hitweak'; hitStop = 0; shake = 0; recoil = 2; flashPeak = 0.6; recoilFrames = 6; screenFlash = 0;
+    } else {
+      sfxName = 'hit'; hitStop = 2; shake = 2; recoil = 4; flashPeak = 0.9; recoilFrames = 9; screenFlash = 0;
+    }
+    CD.audio.sfx(sfxName);
+    if (!anims) {
+      hitStop = 0; shake = 0; screenFlash = 0; recoilFrames = Math.min(recoilFrames, 5);
+    }
+    if (screenFlash > 0) { CD.fx.flashColor = '#ffffff'; CD.fx.flash = screenFlash; }
+    if (hitStop > 0) {
+      spr.flash = flashPeak;
+      spr.x = dir * recoil;
+      sc.shake = shake;
+      for (let f = 0; f < hitStop; f++) {
+        if (CD.fx.flash > 0) CD.fx.flash = Math.max(0, CD.fx.flash - 0.1);
+        yield;
+      }
+    }
+    for (let f = 0; f < recoilFrames; f++) {
+      const decay = 1 - f / recoilFrames;
+      spr.flash = flashPeak * decay;
+      spr.x = Math.round(dir * recoil * decay * (f === 0 ? 1 : (f % 2 ? -0.7 : 0.85)));
+      sc.shake = shake ? shake * decay : 0;
+      if (CD.fx.flash > 0) CD.fx.flash = Math.max(0, CD.fx.flash - 0.12);
+      yield;
+    }
+    spr.x = 0; spr.flash = 0; sc.shake = 0; CD.fx.flash = 0;
+  }
+  function* playMiss(sc, side) {
+    const spr = sc.spr[side];
+    const dir = side === 0 ? -1 : 1;
+    CD.audio.sfx('miss');
+    const frames = 12;
+    for (let f = 0; f < frames; f++) {
+      const p = (f + 1) / frames;
+      spr.x = Math.round(dir * 10 * Math.sin(p * Math.PI));
+      yield;
+    }
+    spr.x = 0;
+  }
 
   function* sendOut(sc, si, t, first) {
     sc.shown[si] = { t, hp: t.hp, exp: T.expProgress(t), level: t.level };
@@ -298,11 +375,13 @@
   function* play(sc, b, events) {
     for (const ev of events) {
       if (ev.t === 'text') yield* msg(ev.s);
-      else if (ev.t === 'move') yield* playFx(sc, ev.anim, ev.side, ev.type);
-      else if (ev.t === 'hit') {
-        CD.audio.sfx(ev.eff > 1 ? 'hitsuper' : ev.eff < 1 ? 'hitweak' : 'hit');
-        yield* blink(sc, ev.side, 16);
-      } else if (ev.t === 'hp') yield* hpTo(sc, ev.side, ev.to);
+      else if (ev.t === 'move') {
+        const mv = ev.move && CD.moves.get(ev.move);
+        const damaging = ev.cat ? ev.cat !== 'status' : (mv ? mv.cat !== 'status' : false);
+        yield* playFx(sc, ev.anim, ev.side, ev.type, damaging);
+      } else if (ev.t === 'hit') yield* playHit(sc, ev);
+      else if (ev.t === 'miss') yield* playMiss(sc, ev.side);
+      else if (ev.t === 'hp') yield* hpTo(sc, ev.side, ev.to);
       else if (ev.t === 'shake') { sc.shake = 2; yield* E.wait(12); sc.shake = 0; }
       else if (ev.t === 'stat') { CD.audio.sfx(ev.n > 0 ? 'statup' : 'statdown'); yield* playFx(sc, ev.n > 0 ? 'charge' : 'sparks', ev.side, ev.n > 0 ? 'ELECTRIC' : 'NUCLEAR'); }
       else if (ev.t === 'statusfx') { const fx = CD.vfx.STATUS_FX[ev.st]; if (fx) { const c = { a: sc.pos(ev.side), b: sc.pos(ev.side), dir: 1 }; sc.fx = { anim: fx, f: 0, c }; for (let f = 0; f < fx.len; f++) { sc.fx.f = f; yield; } sc.fx = null; } }
@@ -568,5 +647,5 @@
     }
   }
 
-  CD.battleScene = { battle, Scene, msg, sendOut, learnMove, backdrop, afterCatch };
+  CD.battleScene = { battle, Scene, msg, sendOut, learnMove, backdrop, afterCatch, play, hpBar, hpTo, playFx, playHit, playMiss };
 })(window.CD);

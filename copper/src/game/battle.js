@@ -166,7 +166,7 @@
     const selfOnly = move.cat === 'status' && (fx.heal || fx.rest || (fx.stat && fx.stat[0] === 'self'));
     if (!selfOnly && df.hp > 0) {
       const acc = move.acc * accMult(A.stages.acc) / accMult(D.stages.eva);
-      if (rnd() * 100 >= acc) { ev.push({ t: 'text', s: `${nm(b, si)}'s attack missed!` }); return; }
+      if (rnd() * 100 >= acc) { ev.push({ t: 'miss', side: di }); ev.push({ t: 'text', s: `${nm(b, si)}'s attack missed!` }); return; }
     }
     ev.push({ t: 'move', side: si, move: move.name, anim: move.anim, type: move.type });
     if (move.cat === 'status') {
