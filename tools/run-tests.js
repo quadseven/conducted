@@ -141,12 +141,19 @@ function createCopperSlot(timeoutMs) {
       }
 
       function onExit(code) {
-        if (w === target) w = null;
         const output = Buffer.concat(chunks).toString('utf8');
-        const reason = timedOut
-          ? 'timed out after ' + (timeoutMs / 1000) + 's'
-          : (failure || (code !== 0 ? 'worker exited with code ' + code : 'worker exited unexpectedly'));
-        finish({ ok: false, output: output + reason + '\n' }, false);
+        let reason;
+        if (timedOut) {
+          reason = 'timed out after ' + (timeoutMs / 1000) + 's';
+        } else if (failure) {
+          reason = failure;
+        } else if (code === 0) {
+          // Unexpected protocol end: worker exited cleanly without posting a result message.
+          reason = 'worker exited unexpectedly';
+        } else {
+          reason = 'worker exited with code ' + code;
+        }
+        finish({ ok: false, output: output + reason + '\n' }, true);
       }
 
       const timer = setTimeout(() => {

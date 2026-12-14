@@ -256,24 +256,29 @@ async function testRunAllPersistentCopperOrderAndOutput() {
     assert.notEqual(results[0].outcome.output, results[1].outcome.output, 'each suite keeps its own captured output');
 }
 
-// Persistent Copper workers recover cleanly if a suite throws or calls process.exit(1).
+// Persistent Copper workers recover cleanly if a suite throws or calls process.exit(0/1).
 async function testRunAllPersistentCopperRecovery() {
     const suffix = process.pid + '-' + Date.now();
     const throwName = '_tmp-copper-throw-' + suffix + '.test.js';
     const exitName = '_tmp-copper-exit-' + suffix + '.test.js';
+    const exitZeroName = '_tmp-copper-exit0-' + suffix + '.test.js';
     const okName = '_tmp-copper-ok-' + suffix + '.test.js';
     const throwFile = path.join(__dirname, '..', 'copper', 'tests', throwName);
     const exitFile = path.join(__dirname, '..', 'copper', 'tests', exitName);
+    const exitZeroFile = path.join(__dirname, '..', 'copper', 'tests', exitZeroName);
     const okFile = path.join(__dirname, '..', 'copper', 'tests', okName);
 
     fs.writeFileSync(throwFile, 'console.log("before throw"); throw new Error("intentional boom");\n');
     fs.writeFileSync(exitFile, 'console.log("before exit"); process.exit(1);\n');
+    fs.writeFileSync(exitZeroFile, 'console.log("before exit 0"); process.exit(0);\n');
     fs.writeFileSync(okFile, 'console.log("recovered ok");\n');
     try {
         const suites = [
             'copper/tests/' + throwName,
             'copper/tests/' + okName,
             'copper/tests/' + exitName,
+            'copper/tests/' + okName,
+            'copper/tests/' + exitZeroName,
             'copper/tests/' + okName,
         ];
         const results = await runAll(suites, { concurrency: 1 });
@@ -291,9 +296,17 @@ async function testRunAllPersistentCopperRecovery() {
 
         assert.equal(results[3].outcome.ok, true, 'suite after process.exit(1) passes on respawned worker: ' + results[3].outcome.output);
         assert.match(results[3].outcome.output, /recovered ok/, 'respawned worker captures next suite output');
+
+        assert.equal(results[4].outcome.ok, false, 'process.exit(0) without protocol message reports failure');
+        assert.match(results[4].outcome.output, /before exit 0/, 'stdout before process.exit(0) is captured');
+        assert.match(results[4].outcome.output, /worker exited unexpectedly/, 'process.exit(0) reports unexpected worker exit');
+
+        assert.equal(results[5].outcome.ok, true, 'suite after process.exit(0) passes on respawned worker: ' + results[5].outcome.output);
+        assert.match(results[5].outcome.output, /recovered ok/, 'respawned worker captures next suite output after process.exit(0)');
     } finally {
         fs.rmSync(throwFile, { force: true });
         fs.rmSync(exitFile, { force: true });
+        fs.rmSync(exitZeroFile, { force: true });
         fs.rmSync(okFile, { force: true });
     }
 }
