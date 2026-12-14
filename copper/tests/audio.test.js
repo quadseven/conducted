@@ -51,4 +51,153 @@ assert.strictEqual(c.ev[2].dur, 1.5, 'dotted quarter');
 assert.strictEqual(c.ev.filter(e => e.midi === 65).length, 2, 'repeat plays twice');
 assert.strictEqual(c.loopAt, 4.5, 'loop point after the repeat (0.5+0.5+1.5+4x0.5 beats)');
 assert.strictEqual(c.ev[c.ev.length - 1].midi, 61, 'd- is c#');
+
+// Headless tone() envelope regression tests: no release gain spike to default 1.0,
+// monotonic timestamps for short notes, and release setTargetAtTime(0, when + dur, rel) last.
+{
+  const audio = H.load();
+  let pumpFn = null;
+  audio.ctx.setInterval = fn => { pumpFn = fn; return 0; };
+  audio.ctx.setTimeout = () => 0;
+
+  const makeParam = defaultValue => {
+    const calls = [];
+    return {
+      value: defaultValue,
+      calls,
+      setValueAtTime(value, time) { calls.push({ fn: 'setValueAtTime', value, time }); },
+      linearRampToValueAtTime(value, time) { calls.push({ fn: 'linearRampToValueAtTime', value, time }); },
+      exponentialRampToValueAtTime(value, time) { calls.push({ fn: 'exponentialRampToValueAtTime', value, time }); },
+      setTargetAtTime(value, time, timeConstant) { calls.push({ fn: 'setTargetAtTime', value, time, timeConstant }); },
+    };
+  };
+
+  let mockCtx = null;
+  const oscillators = [];
+  audio.ctx.AudioContext = class {
+    constructor() {
+      mockCtx = this;
+      this.currentTime = 10;
+      this.destination = { kind: 'destination' };
+      this.sampleRate = 32;
+      this.state = 'running';
+    }
+    createGain() {
+      return {
+        kind: 'gain',
+        gain: makeParam(1.0),
+        connectedTo: [],
+        connect(dest) { this.connectedTo.push(dest); },
+        disconnect() {},
+      };
+    }
+    createBiquadFilter() { return { kind: 'filter', type: '', frequency: makeParam(350), connect() {} }; }
+    createPeriodicWave() { return {}; }
+    createBuffer(channels, length) { return { getChannelData: () => new Float32Array(length) }; }
+    createBufferSource() { return { kind: 'buffer', buffer: null, loop: false, connect() {}, start() {}, stop() {} }; }
+    createOscillator() {
+      const osc = {
+        kind: 'oscillator',
+        type: '',
+        frequency: makeParam(440),
+        connectedTo: [],
+        startTime: null,
+        stopTime: null,
+        setPeriodicWave() {},
+        connect(dest) { this.connectedTo.push(dest); },
+        start(t) { this.startTime = t; },
+        stop(t) { this.stopTime = t; },
+      };
+      oscillators.push(osc);
+      return osc;
+    }
+  };
+
+  const toneVoicesSince = startIdx => oscillators
+    .slice(startIdx)
+    .filter(osc => {
+      if (osc.connectedTo.length !== 1) return false;
+      const g = osc.connectedTo[0];
+      if (g.kind !== 'gain' || !g.connectedTo.every(d => d.kind === 'gain')) return false;
+      // Exclude drum() oscillators, which shape gain with exponentialRampToValueAtTime.
+      return !g.gain.calls.some(call => call.fn === 'exponentialRampToValueAtTime');
+    })
+    .map(osc => ({ osc, gain: osc.connectedTo[0], calls: osc.connectedTo[0].gain.calls }));
+
+  const assertToneEnvelope = (voice, expectedPeak, label) => {
+    const calls = voice.calls;
+    assert(calls.length >= 3, `${label}: expected at least 3 gain calls, got ${calls.length}`);
+    assert.strictEqual(calls[0].fn, 'setValueAtTime', `${label}: starts with setValueAtTime`);
+    assert.strictEqual(calls[0].value, 0, `${label}: starts from silence`);
+    assert.strictEqual(calls[1].fn, 'linearRampToValueAtTime', `${label}: attacks with linearRampToValueAtTime`);
+    const peak = expectedPeak !== null ? expectedPeak : calls[1].value;
+    assert(Math.abs(calls[1].value - peak) <= 1e-12, `${label}: attack reaches peak (${calls[1].value} vs ${peak})`);
+    for (let i = 0; i < calls.length; i++) {
+      assert(calls[i].value <= peak + 1e-12, `${label}: call ${i} (${calls[i].fn}) gain ${calls[i].value} exceeds peak ${peak}`);
+      if (i > 0) assert(calls[i].time >= calls[i - 1].time, `${label}: timestamps must be monotonically ordered (${calls[i - 1].time} -> ${calls[i].time})`);
+    }
+    const last = calls[calls.length - 1];
+    assert.strictEqual(last.fn, 'setTargetAtTime', `${label}: release runs last via setTargetAtTime`);
+    assert.strictEqual(last.value, 0, `${label}: release targets silence`);
+    assert(Math.abs((last.time + last.timeConstant * 6) - voice.osc.stopTime) <= 1e-9, `${label}: release starts at when + dur matching stop time`);
+  };
+
+  audio.CD.audio.unlock();
+  assert.strictEqual(typeof pumpFn, 'function', 'ensure() schedules pump interval');
+
+  // 1. Short SFX: sfx('text') has dur === 0.02, peak === 0.18 * 0.12
+  {
+    const before = oscillators.length;
+    audio.CD.audio.sfx('text');
+    const voices = toneVoicesSince(before);
+    assert.strictEqual(voices.length, 1, 'sfx("text") creates one tone voice');
+    const peak = 0.18 * 0.12;
+    const when = mockCtx.currentTime + 0.01;
+    assertToneEnvelope(voices[0], peak, 'sfx("text")');
+    assert.strictEqual(voices[0].calls.length, 3, 'sfx("text") skips sustain decay when dur <= 0.02');
+    assert(Math.abs(voices[0].calls[1].time - (when + 0.006)) <= 1e-12, 'sfx("text") attack finishes at when + 0.006');
+    assert(Math.abs(voices[0].calls[2].time - (when + 0.02)) <= 1e-12, 'sfx("text") release starts at when + dur');
+    assert.strictEqual(voices[0].calls[2].timeConstant, 0.03, 'sfx("text") uses default release time constant');
+  }
+
+  // 2. Multi-voice cry(): 3 chord voices with vibrato
+  {
+    const before = oscillators.length;
+    audio.CD.audio.cry(1, 'STEAM');
+    const voices = toneVoicesSince(before);
+    assert.strictEqual(voices.length, 3, 'cry() creates three tone chord voices');
+    const peak = 0.45 * 0.12;
+    voices.forEach((voice, idx) => {
+      assertToneEnvelope(voice, peak, `cry() voice ${idx}`);
+      assert.strictEqual(voice.calls.length, 4, `cry() voice ${idx} includes sustain decay`);
+    });
+  }
+
+  // 3. Music notes scheduled by pump() (production song + ultra-short note clamping)
+  {
+    const before = oscillators.length;
+    audio.CD.audio.music('piston');
+    pumpFn();
+    const voices = toneVoicesSince(before);
+    assert(voices.length > 0, 'pump() schedules tone voices for music');
+    voices.forEach((voice, idx) => assertToneEnvelope(voice, null, `pump("piston") voice ${idx}`));
+  }
+  {
+    audio.CD.audio.define('short_note_regression', { bpm: 600, loop: false, ch: ['o5 v10 q1 l32 c c', 'o4 v8 q4 l16 g'] });
+    const before = oscillators.length;
+    audio.CD.audio.music('short_note_regression');
+    pumpFn();
+    const voices = toneVoicesSince(before);
+    assert(voices.length >= 2, 'pump() schedules short-note test song');
+    voices.forEach((voice, idx) => {
+      assertToneEnvelope(voice, null, `pump("short_note_regression") voice ${idx}`);
+      const dur = voice.calls[voice.calls.length - 1].time - voice.calls[0].time;
+      if (dur < 0.006) {
+        assert(Math.abs(voice.calls[1].time - (voice.calls[0].time + dur)) <= 1e-12, 'attack end time clamps to when + dur for dur < 0.006');
+        assert.strictEqual(voice.calls.length, 3, 'sustain decay skipped when dur < 0.006');
+      }
+    });
+  }
+}
+
 console.log('audio.test: ok (' + ids.length + ' songs)');
