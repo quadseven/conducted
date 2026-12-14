@@ -229,7 +229,10 @@
         const into = T.evolveTarget(t, id);
         if (!into) { yield* U.say("It won't have any effect."); continue; }
         take(id);
-        if (CD.evolution) yield* CD.evolution.run(t, into, true); else T.evolve(t, into);
+        if (CD.evolution) {
+          yield* U.fadeOut(12);
+          yield* CD.evolution.run(t, into, true);
+        } else T.evolve(t, into);
         return true;
       }
       if (item.kind === 'revive') {

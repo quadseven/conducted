@@ -16,7 +16,7 @@
   // Running speed: 2 pixels/frame = 8 frames (128ms at 60fps)
   // animPhase: current walking frame (0-3) - set to 0 in startStep, cycles during advance
   function walker(o) {
-    return Object.assign({ x: 0, y: 0, dir: 'down', moving: false, prog: 0, speed: 1, anim: 0, tx: 0, ty: 0, jump: 0, hidden: false, animPhase: 0, bumpX: 0, bumpY: 0, bumpT: 0 }, o);
+    return Object.assign({ x: 0, y: 0, dir: 'down', moving: false, prog: 0, speed: 1, anim: 0, tx: 0, ty: 0, jump: 0, hidden: false, animPhase: 0, bumpX: 0, bumpY: 0, bumpT: 0, turnDir: null }, o);
   }
   const ow = {
     player: walker({ sprite: 'player' }),
@@ -46,7 +46,7 @@
     const p = ow.player;
     ow.queuedDir = null;
     ow.particles = [];
-    p.x = x; p.y = y; p.tx = x; p.ty = y; p.moving = false; p.prog = 0; p.bumped = 0; p.bumpX = 0; p.bumpY = 0; p.bumpT = 0; if (dir) p.dir = dir;
+    p.x = x; p.y = y; p.tx = x; p.ty = y; p.moving = false; p.prog = 0; p.bumped = 0; p.bumpX = 0; p.bumpY = 0; p.bumpT = 0; p.turnDir = null; if (dir) p.dir = dir;
     const m = map();
     if (!opts.keepNpcs) loadNpcs(m);
     if (m.music) CD.audio.playMusic(typeof m.music === 'function' ? m.music(CD.state) : m.music);
@@ -260,9 +260,14 @@
   }
 
   // ---------- arrival: warps, triggers, encounters ----------
+  function footstepSfx(m, cell) {
+    if (m.indoor) return 'footIndoor';
+    if (cell.grass || cell.g === 'grass' || cell.g === 'tall' || cell.g === 'flowers' || cell.g === 'yard') return 'footGrass';
+    return 'footPath';
+  }
   function* doWarp(w) {
     const dest = W.get(w.to);
-    CD.audio.sfx(w.sfx || (dest.indoor ? 'door' : 'door'));
+    CD.audio.sfx(w.sfx || (dest.indoor ? 'doorOpen' : 'doorClose'));
     yield* U.fadeOut(10);
     enterMap(w.to, w.tx, w.ty, w.dir || 'down');
     yield* E.wait(4);
@@ -288,6 +293,7 @@
     if (wp && (!cell.exit || prevDir === 'down' || wp.any)) { script(doWarp(wp), 'warp'); return; }
     const trig = (m.triggers || []).find(t => t.x === p.x && t.y === p.y && (!t.cond || t.cond(CD.state)));
     if (trig) { script(trig.script(), 'trigger'); return; }
+    if (CD.state.stepCount % 3 === 0) CD.audio.sfx(footstepSfx(m, cell));
     if (CD.encounters && cell.grass) CD.encounters.check(m, cell);
   }
 
@@ -344,11 +350,12 @@
       }
       if (p.scripted) return;
       if (p.moving) {
+        p.turnDir = null;
         if (active && !ow.locked) {
           const pressedDir = I.dir();
           if (pressedDir && I.pressed[pressedDir]) ow.queuedDir = pressedDir;
         }
-        p.speed = p.jump ? 2 : (I.held.b && !ow.locked && CD.state.flags.runningShoes !== false ? 4 : 1);
+        p.speed = p.jump ? 2 : (I.held.b && !ow.locked && CD.state.flags.runningShoes !== false ? 2 : 1);
         const prevDir = p.dir;
         if (advance(p)) onArrive(prevDir);
         if (p.moving || ow.locked) {
@@ -356,16 +363,18 @@
           return;
         }
       }
-      if (!active || ow.locked) { ow.queuedDir = null; return; }
-      if (I.pressed.start) { ow.queuedDir = null; if (CD.menu) script(CD.menu.open(), 'menu'); return; }
-      if (I.pressed.a) { ow.queuedDir = null; interact(); return; }
+      if (!active || ow.locked) { ow.queuedDir = null; p.turnDir = null; return; }
+      if (I.pressed.start) { ow.queuedDir = null; p.turnDir = null; if (CD.menu) script(CD.menu.open(), 'menu'); return; }
+      if (I.pressed.a) { ow.queuedDir = null; p.turnDir = null; interact(); return; }
       const queued = ow.queuedDir;
       ow.queuedDir = null;
       const d = queued || I.dir();
+      if (!d) { p.turnDir = null; return; }
       if (d) {
-        // a quick tap turns in place; holding walks
-        if (!queued && p.dir !== d && I.heldFor[d] < 5 && !p.moving) { p.dir = d; return; }
-        if (!queued && I.heldFor[d] < 3 && p.dir !== d) return;
+        // a quick tap turns in place; holding for 5 frames walks
+        if (!queued && p.dir !== d && I.heldFor[d] < 5) { p.dir = d; p.turnDir = d; return; }
+        if (!queued && p.turnDir === d && I.heldFor[d] < 5) return;
+        p.turnDir = null;
         const r = startStep(p, d, 'player');
         if (!r.ok) {
           p.dir = d;

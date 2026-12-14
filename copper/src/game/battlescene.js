@@ -672,11 +672,22 @@
       if (!into) continue;
       const choices = CD.species.get(t.id).evo.into;
       if (Array.isArray(choices)) {
-        const selected = yield* U.choose(choices.map(id => CD.species.get(id).name).concat(['CANCEL']));
-        if (selected === choices.length) continue;
+        const bg = CD.evolution.backdrop(t.id);
+        E.push(bg);
+        CD.audio.music(null);
+        yield* U.fadeIn(12);
+        const items = choices.map(id => CD.species.get(id).name).concat(['CANCEL']);
+        const selected = yield* U.ask(`Which form should ${T.name(t)} evolve into?`, { items, cancel: choices.length });
+        if (selected === choices.length) {
+          yield* U.fadeOut(12);
+          E.remove(bg);
+          continue;
+        }
         into = choices[selected];
+        yield* CD.evolution.run(t, into, false, { deferResume: true, scene: bg });
+        continue;
       }
-      yield* CD.evolution.run(t, into);
+      yield* CD.evolution.run(t, into, false, { deferResume: true });
     }
     return result;
   }
