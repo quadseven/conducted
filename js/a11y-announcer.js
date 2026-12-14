@@ -149,8 +149,11 @@
           try {
             ch.reannounceTimer = null;
             setTextSafe(el, text);
-          } catch (_) {
+          } catch (err) {
             ch.reannounceTimer = null;
+            if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+              console.warn('ConductedA11yAnnouncer reannounce timer error:', err);
+            }
           }
         }, reannounceDelayMs);
       } else {
@@ -192,8 +195,11 @@
               const sameAsLast = nextText === ch.lastText && ch.lastText !== '';
               if (sameAsLast && !nextForce && (nowFn() - ch.lastTime) < dedupeWindowMs) return;
               writeToRegion(ch, nextText, sameAsLast);
-            } catch (_) {
+            } catch (err) {
               ch.throttleTimer = null;
+              if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+                console.warn('ConductedA11yAnnouncer throttle timer error:', err);
+              }
             }
           }, wait);
         }

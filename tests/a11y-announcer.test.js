@@ -13,6 +13,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
 const Announcer = require(path.join(ROOT, 'js', 'a11y-announcer.js'));
@@ -248,28 +249,41 @@ function makeFakeClock() {
   }, 'throwing DOM attribute/textContent writes never escape announcer or reannounce timer');
 
   // Timer callback resilience: an error inside throttle timer execution must not escape
+  // and must be logged via console.warn.
   {
     let t = 1000;
     let calls = 0;
     let pendingTimer = null;
-    const resilientDoc = makeFakeDoc([Announcer.POLITE_ID, Announcer.ASSERTIVE_ID]);
-    const resilientAnn = Announcer.createAnnouncer({
-      document: resilientDoc,
-      now: () => {
-        calls++;
-        if (calls === 4) throw new Error('clock failure inside throttle callback');
-        return t;
-      },
-      setTimeout: (fn) => { pendingTimer = fn; return 1; },
-      clearTimeout: () => {},
-      throttleMs: 50,
-    });
-    resilientAnn.announcePolite('first');
-    t += 10;
-    resilientAnn.announcePolite('second');
-    t += 50;
-    assert.ok(typeof pendingTimer === 'function', 'throttle timer was scheduled');
-    assert.doesNotThrow(() => pendingTimer(), 'throttle timer callback guards against internal errors');
+    const warnCalls = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => { warnCalls.push(args); };
+    try {
+      const resilientDoc = makeFakeDoc([Announcer.POLITE_ID, Announcer.ASSERTIVE_ID]);
+      const resilientAnn = Announcer.createAnnouncer({
+        document: resilientDoc,
+        now: () => {
+          calls++;
+          if (calls === 4) throw new Error('clock failure inside throttle callback');
+          return t;
+        },
+        setTimeout: (fn) => { pendingTimer = fn; return 1; },
+        clearTimeout: () => {},
+        throttleMs: 50,
+      });
+      resilientAnn.announcePolite('first');
+      t += 10;
+      resilientAnn.announcePolite('second');
+      t += 50;
+      assert.ok(typeof pendingTimer === 'function', 'throttle timer was scheduled');
+      assert.doesNotThrow(() => pendingTimer(), 'throttle timer callback guards against internal errors');
+      assert.equal(warnCalls.length, 1, 'throttle timer error is logged via console.warn');
+      assert.ok(
+        warnCalls[0].some((arg) => arg instanceof Error && arg.message.includes('clock failure')),
+        'console.warn receives the caught timer error'
+      );
+    } finally {
+      console.warn = origWarn;
+    }
   }
 }
 
@@ -484,6 +498,109 @@ function makeFakeClock() {
     assert.equal(optGame.textSpeedSetting, 'FAST');
     assert.equal(log.length, 1, 'updateMenuOptions announces once when text speed changes');
     assert.ok(log[0].includes(optGame.textSpeedSetting), 'announcement names the updated text speed setting');
+  }
+
+  // Grand Transit setupMuteControl U-shortcut input guard in js/main.js
+  {
+    const mainSrc = fs.readFileSync(path.join(ROOT, 'js', 'main.js'), 'utf8');
+    const keydownListeners = [];
+    const announced = [];
+    const btnAttrs = {};
+    const muteBtn = {
+      setAttribute(k, v) { btnAttrs[k] = String(v); },
+      getAttribute(k) { return btnAttrs[k]; },
+      addEventListener() {},
+      blur() {},
+    };
+    const muteLabel = { textContent: 'Mute audio' };
+    const fakeWindow = {
+      addEventListener(type, fn) {
+        if (type === 'keydown') keydownListeners.push(fn);
+      },
+      ConductedA11yAnnouncer: {
+        announcePolite(msg, opts) { announced.push({ msg, opts }); },
+      },
+    };
+    const fakeDocument = {
+      addEventListener() {},
+      getElementById(id) {
+        if (id === 'header-mute-btn') return muteBtn;
+        if (id === 'header-mute-label') return muteLabel;
+        return null;
+      },
+      body: { addEventListener() {} },
+    };
+    const sandbox = {
+      window: fakeWindow,
+      document: fakeDocument,
+      CONSTANTS: {
+        STATES: {
+          TITLE: 'TITLE',
+          OVERWORLD: 'OVERWORLD',
+          BATTLE: 'BATTLE',
+          BATTLE_SUMMARY: 'BATTLE_SUMMARY',
+        },
+      },
+      console,
+    };
+    vm.runInNewContext(mainSrc, sandbox, { filename: 'js/main.js' });
+
+    let toggleCount = 0;
+    const playedTracks = [];
+    const fakeGame = {
+      state: 'OVERWORLD',
+      audio: {
+        muted: false,
+        toggleMute() {
+          toggleCount++;
+          this.muted = !this.muted;
+          return this.muted;
+        },
+        playMusic(track) { playedTracks.push(track); },
+      },
+    };
+    sandbox.setupMuteControl(fakeGame);
+    assert.equal(keydownListeners.length, 1, 'setupMuteControl registers a window keydown listener');
+    const onKeydown = keydownListeners[0];
+
+    // Editable targets and repeat/modifier keys must be ignored for both 'u' and 'U'
+    const ignoredEvents = [
+      { key: 'u', target: { tagName: 'INPUT' } },
+      { key: 'U', target: { tagName: 'INPUT' } },
+      { key: 'u', target: { tagName: 'TEXTAREA' } },
+      { key: 'U', target: { tagName: 'TEXTAREA' } },
+      { key: 'u', target: { tagName: 'SELECT' } },
+      { key: 'U', target: { tagName: 'SELECT' } },
+      { key: 'u', target: { tagName: 'DIV', isContentEditable: true } },
+      { key: 'U', target: { tagName: 'DIV', isContentEditable: true } },
+      { key: 'u', repeat: true, target: { tagName: 'BODY' } },
+      { key: 'U', ctrlKey: true, target: { tagName: 'BODY' } },
+      { key: 'u', metaKey: true, target: { tagName: 'BODY' } },
+      { key: 'U', altKey: true, target: { tagName: 'CANVAS' } },
+    ];
+    for (const evt of ignoredEvents) {
+      onKeydown(evt);
+    }
+    assert.equal(toggleCount, 0, 'U shortcut ignores editable targets, repeat events, and modifier keys');
+    assert.equal(fakeGame.audio.muted, false);
+
+    // Non-editable targets ('BODY' and 'CANVAS') toggle mute on 'u' and 'U'
+    onKeydown({ key: 'u', target: { tagName: 'BODY' } });
+    assert.equal(toggleCount, 1, 'pressing u on BODY toggles mute');
+    assert.equal(fakeGame.audio.muted, true);
+    assert.equal(muteBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(muteLabel.textContent, 'Audio muted');
+    assert.equal(announced.length, 1);
+    assert.equal(announced[0].msg, 'Audio muted');
+
+    onKeydown({ key: 'U', target: { tagName: 'CANVAS' } });
+    assert.equal(toggleCount, 2, 'pressing U on CANVAS toggles mute back off');
+    assert.equal(fakeGame.audio.muted, false);
+    assert.equal(muteBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(muteLabel.textContent, 'Mute audio');
+    assert.deepEqual(playedTracks, ['overworld'], 'unmuting resumes current state music');
+    assert.equal(announced.length, 2);
+    assert.equal(announced[1].msg, 'Audio unmuted');
   }
 }
 
