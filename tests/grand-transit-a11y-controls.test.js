@@ -252,4 +252,97 @@ function extractTags(html, tagName) {
   }
 }
 
+// 5. showImportModal (js/main.js:355) never leaks the save token to alert(), console.*, or #save-status
+{
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'js', 'main.js'), 'utf8');
+  const docEm = makeEmitter();
+  const winEm = makeEmitter();
+  const doc = Object.assign({ activeElement: null, body: makeEl({ tagName: 'BODY' }) }, docEm);
+  const bg = makeEl({ id: 'game-container', ownerDocument: doc, withInert: true });
+  const triggerBtn = makeEl({ id: 'btn-import', tagName: 'BUTTON', ownerDocument: doc });
+  const textarea = Object.assign(makeEl({ id: 'import-textarea', tagName: 'TEXTAREA', ownerDocument: doc }), { value: '' });
+  const importBtn = makeEl({ id: 'btn-import-confirm', tagName: 'BUTTON', ownerDocument: doc });
+  const closeBtn = makeEl({ id: 'btn-close-import-modal', tagName: 'BUTTON', ownerDocument: doc });
+  const statusEl = Object.assign(makeEl({ id: 'save-status', ownerDocument: doc }), { textContent: '' });
+  const modal = makeEl({
+    id: 'import-modal',
+    classes: ['modal', 'hidden'],
+    ownerDocument: doc,
+    querySelectorAll: () => [textarea, importBtn, closeBtn],
+  });
+  const byId = {
+    'game-container': bg,
+    'btn-import': triggerBtn,
+    'import-modal': modal,
+    'import-textarea': textarea,
+    'btn-import-confirm': importBtn,
+    'btn-close-import-modal': closeBtn,
+    'save-status': statusEl,
+  };
+  doc.getElementById = id => byId[id] || null;
+
+  const alerts = [];
+  const consoleCalls = [];
+  const spyConsole = {};
+  for (const method of ['log', 'info', 'warn', 'error', 'debug']) {
+    spyConsole[method] = (...args) => {
+      consoleCalls.push({ method, text: args.map(a => String(a)).join(' ') });
+    };
+  }
+
+  const ctx = {
+    window: { addEventListener: winEm.addEventListener, ConductedA11y: A11y },
+    document: doc,
+    alert: msg => { alerts.push(String(msg)); },
+    console: spyConsole,
+  };
+  vm.runInNewContext(mainSrc, ctx);
+  assert.equal(typeof ctx.showImportModal, 'function');
+
+  const SENTINEL = 'SENTINEL_SAVE_TOKEN_DO_NOT_LEAK_9f3c2a1b';
+
+  // Valid-token branch: importSaveToken returns true
+  {
+    const received = [];
+    const game = { importSaveToken: tok => { received.push(tok); return true; } };
+    ctx.showImportModal(game, triggerBtn);
+    assert.equal(modal.classList.contains('hidden'), false);
+    assert.equal(bg.inert, true);
+    textarea.value = `  ${SENTINEL}  `;
+    importBtn.onclick();
+
+    assert.deepEqual(received, [SENTINEL]);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].includes(SENTINEL), false, 'valid-token alert must not contain save token');
+    assert.equal(consoleCalls.length, 0, 'valid-token import must not write to console.*');
+    assert.ok(statusEl.textContent.length > 0);
+    assert.equal(statusEl.textContent.includes(SENTINEL), false, '#save-status must not contain save token');
+    assert.equal(modal.classList.contains('hidden'), true);
+    assert.equal(bg.inert, false);
+    assert.equal(doc.activeElement, triggerBtn);
+  }
+
+  // Invalid-token branch: importSaveToken returns false
+  {
+    alerts.length = 0;
+    consoleCalls.length = 0;
+    statusEl.textContent = '';
+    const received = [];
+    const game = { importSaveToken: tok => { received.push(tok); return false; } };
+    ctx.showImportModal(game, triggerBtn);
+    assert.equal(modal.classList.contains('hidden'), false);
+    textarea.value = `  ${SENTINEL}  `;
+    importBtn.onclick();
+
+    assert.deepEqual(received, [SENTINEL]);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].includes(SENTINEL), false, 'invalid-token alert must not contain save token');
+    assert.equal(consoleCalls.length, 0, 'invalid-token import must not write to console.*');
+    assert.equal(statusEl.textContent.includes(SENTINEL), false, '#save-status must not contain save token');
+    assert.equal(modal.classList.contains('hidden'), false);
+    closeBtn.onclick();
+    assert.equal(modal.classList.contains('hidden'), true);
+  }
+}
+
 console.log('grand-transit-a11y-controls.test: ok');
