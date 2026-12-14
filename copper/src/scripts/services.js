@@ -81,37 +81,37 @@
     SteamspringMart: {
       clerk: 'ssClerk', shopper: 'ssShopper', sprite: 'youngster', dir: 'left',
       text: 'Do you think a steam train can outrun an electric one? Papa says never, but he says that about everything.',
-      stock: ['trainball', 'potion', 'antidote', 'burnheal', 'parlyzheal', 'awakening'],
+      stock: ['trainball', 'greatball', 'potion', 'superpotion', 'antidote', 'burnheal', 'parlyzheal', 'awakening', 'superhorn'],
       shelves: 'Shelves of coal biscuits, brass polish and a tin of coal oil that smells like a whole hillside.',
     },
     DieselMart: {
       clerk: 'ddClerk', shopper: 'ddShopper', sprite: 'youngster', dir: 'left',
       text: 'Boss Torque says horsepower is earned. I have earned six kinds of grease and still no horsepower.',
-      stock: ['trainball', 'greatball', 'potion', 'superpotion', 'antidote', 'burnheal', 'parlyzheal', 'awakening', 'repel'],
+      stock: ['trainball', 'greatball', 'potion', 'superpotion', 'boilertonic', 'antidote', 'burnheal', 'parlyzheal', 'awakening', 'repel', 'superhorn'],
       shelves: 'Shelves of gaskets, grinding wheels and spare couplings in every size but the one you need.',
     },
     MaglevMart: {
       clerk: 'mhClerk', shopper: 'mhShopper', sprite: 'lass', dir: 'left',
       text: 'They say the Weather Institute can call the lightning down onto the beam. I asked them not to. They laughed.',
-      stock: ['trainball', 'greatball', 'potion', 'superpotion', 'fullheal', 'antidote', 'burnheal', 'parlyzheal', 'awakening', 'repel', 'thunderstone'],
+      stock: ['trainball', 'greatball', 'heavycouple', 'potion', 'superpotion', 'boilertonic', 'fullheal', 'antidote', 'burnheal', 'parlyzheal', 'awakening', 'repel', 'superhorn', 'thunderstone'],
       shelves: 'Shelves of magnetic pads, rail dust and coils that hum when the shop is quiet.',
     },
     GraveyardMart: {
       clerk: 'ggClerk', shopper: 'ggShopper', sprite: 'granny', dir: 'left',
       text: 'Ghost rails, ghost prices. What you carry out of here is your own trouble.',
-      stock: ['trainball', 'greatball', 'potion', 'superpotion', 'fullheal', 'repel', 'escape'],
+      stock: ['trainball', 'greatball', 'heavycouple', 'potion', 'superpotion', 'boilertonic', 'steamelixir', 'fullheal', 'superhorn', 'escape'],
       shelves: 'Shelves of salvaged fittings, each one with the name of the engine it came off.',
     },
     NuclearMart: {
       clerk: 'nsClerk', shopper: 'nsShopper', sprite: 'worker', dir: 'left',
       text: 'Cave shifts pay double. Nobody will tell you what we bring back up, and nobody who went down has asked.',
-      stock: ['trainball', 'greatball', 'ultraball', 'potion', 'superpotion', 'fullheal', 'revive', 'thunderstone'],
+      stock: ['trainball', 'greatball', 'ultraball', 'heavycouple', 'potion', 'superpotion', 'boilertonic', 'steamelixir', 'fullheal', 'revive', 'maxhorn', 'thunderstone'],
       shelves: 'Shelves of lead-lined cases, and a locked cabinet with a warning nobody in the station will explain.',
     },
     SummitMart: {
       clerk: 'mtClerk', shopper: 'mtShopper', sprite: 'sailor', dir: 'left',
       text: 'The summit mart stocks what climbers need and charges what climbers can pay.',
-      stock: ['trainball', 'greatball', 'ultraball', 'potion', 'superpotion', 'fullheal', 'revive', 'repel', 'escape'],
+      stock: ['trainball', 'greatball', 'ultraball', 'heavycouple', 'turbocouple', 'potion', 'superpotion', 'boilertonic', 'steamelixir', 'fulloverhaul', 'fullheal', 'revive', 'maxjumpstart', 'repel', 'superhorn', 'maxhorn', 'escape'],
       shelves: 'Shelves of storm gear, hot tea tins and blankets that smell of the last twenty people who used them.',
     },
   };
@@ -119,7 +119,11 @@
     const staff = MARTS[mapId];
     map(mapId).npcs = [
       { id: staff.clerk, sprite: 'clerk', x: 0, y: 3, dir: 'right', move: 'still',
-        talk: function* () { yield* CD.town.mart(staff.stock); } },
+        talk: function* () {
+          const stock = staff.stock.filter(id => CD.items.get(id));
+          if (stock.length) yield* CD.town.mart(stock);
+          else yield* U.say('The shelves are bare today.');
+        } },
       { id: staff.shopper, sprite: staff.sprite, x: 5, y: 4, dir: staff.dir, move: 'look', text: staff.text },
     ];
     map(mapId).interact = (x, y, cell) => cell && cell.ch === 'E' ? U.say(staff.shelves) : null;

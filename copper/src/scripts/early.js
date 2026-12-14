@@ -255,10 +255,11 @@
     yield* say('Now then! Your ' + CD.species.get(id).name + ' is officially registered to you as its Conductor. The bond between you two begins today!', CY);
     yield* say('Before you set off, let me give you some essential supplies. Every Conductor needs these!', CY);
     CD.state.bag.pass = CD.state.bag.pass || 1;
+    CD.state.bag.mapcase = CD.state.bag.mapcase || 1;
     CD.state.bag.trainball = (CD.state.bag.trainball || 0) + 5;
     CD.state.bag.potion = (CD.state.bag.potion || 0) + 2;
     CD.audio.jingle('item');
-    yield* say('Professor Cypress handed you a CONDUCTOR PASS, 5 TRAINBALLS and 2 POTIONS!');
+    yield* say('Professor Cypress handed you a CONDUCTOR PASS, a RAIL MAP, 5 TRAINBALLS and 2 POTIONS!');
     set('gotDex');
     CD.audio.jingle('item');
     yield* say('{PLAYER} received the TRAINDEX! Every train you meet is recorded in it automatically.');
