@@ -15,6 +15,9 @@ const { Worker } = require('worker_threads');
 const ROOT = path.join(__dirname, '..');
 const COPPER_WORKER = path.join(__dirname, 'copper-worker.js');
 const COPPER_PREFIX = 'copper/tests/';
+const ROOT_WORKER = path.join(__dirname, 'root-worker.js');
+const ROOT_PREFIX = 'tests/';
+const NON_SYNC_ROOT_PATTERN = /\b(?:node:test|worker_threads|async|Promise|setTimeout|setInterval|setImmediate)\b|process\.exit\b/;
 
 // How long one suite may take before the run gives up on it and moves on.
 const TIMEOUT_MS = 120000;
@@ -83,10 +86,23 @@ function isCopperSuite(suite) {
   return suite.indexOf('/', COPPER_PREFIX.length) === -1;
 }
 
-// Lazily owns one persistent tools/copper-worker.js Worker for a pool slot.
-// Reuses the worker across copper/tests/*.test.js suites, discards and respawns
-// it on failure/crash/exit/timeout, and terminates it on close().
-function createCopperSlot(timeoutMs) {
+function isSyncRootSuite(suite) {
+  if (typeof suite !== 'string') return false;
+  if (!suite.startsWith(ROOT_PREFIX) || !suite.endsWith('.test.js')) return false;
+  if (suite.includes('\0') || suite.includes('..') || suite.includes('\\')) return false;
+  if (suite.indexOf('/', ROOT_PREFIX.length) !== -1) return false;
+  try {
+    const source = fs.readFileSync(path.join(ROOT, suite), 'utf8');
+    return !NON_SYNC_ROOT_PATTERN.test(source);
+  } catch (_) {
+    return false;
+  }
+}
+
+// Lazily owns one persistent Worker for a pool slot.
+// Reuses the worker across matching suites, discards and respawns it on
+// failure/crash/exit/timeout, and terminates it on close().
+function createPersistentSlot(workerScript, timeoutMs) {
   let w = null;
   let nextId = 0;
 
@@ -95,10 +111,10 @@ function createCopperSlot(timeoutMs) {
     if (target) target.terminate().catch(() => {});
   }
 
-  function runCopper(suite) {
+  function runSuite(suite) {
     return new Promise(resolve => {
       if (!w) {
-        w = new Worker(COPPER_WORKER, { stdout: true, stderr: true });
+        w = new Worker(workerScript, { stdout: true, stderr: true });
       }
       const target = w;
       const id = ++nextId;
@@ -178,7 +194,7 @@ function createCopperSlot(timeoutMs) {
     if (target) await target.terminate().catch(() => {});
   }
 
-  return { runCopper, close };
+  return { runSuite, close };
 }
 
 // Run a list of suites with a bounded pool of workers, returning { suite, outcome }
@@ -196,14 +212,23 @@ async function runAll(suites, options = {}) {
   let next = 0;
 
   async function worker() {
-    const slot = customRunSuite ? null : createCopperSlot(timeoutMs);
-    if (slot) slots.push(slot);
+    const copperSlot = customRunSuite ? null : createPersistentSlot(COPPER_WORKER, timeoutMs);
+    const rootSlot = customRunSuite ? null : createPersistentSlot(ROOT_WORKER, timeoutMs);
+    if (copperSlot) slots.push(copperSlot);
+    if (rootSlot) slots.push(rootSlot);
     while (next < suites.length) {
       const index = next++;
       const suite = suites[index];
-      const outcome = customRunSuite
-        ? await customRunSuite(suite)
-        : (isCopperSuite(suite) ? await slot.runCopper(suite) : await run(suite));
+      let outcome;
+      if (customRunSuite) {
+        outcome = await customRunSuite(suite);
+      } else if (isCopperSuite(suite)) {
+        outcome = await copperSlot.runSuite(suite);
+      } else if (isSyncRootSuite(suite)) {
+        outcome = await rootSlot.runSuite(suite);
+      } else {
+        outcome = await run(suite);
+      }
       results[index] = { suite, outcome };
     }
   }
@@ -258,7 +283,7 @@ async function main() {
   return failed ? 1 : 0;
 }
 
-module.exports = { discover, NOT_HEADLESS, SUITE_DIRS, run, runAll };
+module.exports = { discover, NOT_HEADLESS, SUITE_DIRS, isSyncRootSuite, run, runAll };
 
 // Only the `npm test` entry point runs the suites; a test that requires this
 // module gets the functions above and nothing else.
