@@ -10,7 +10,8 @@
     <style>
         :root {
             --night: #07110f; --deep: #0d2621; --cabinet: #29473f; --cabinet-light: #3c5f55;
-            --cream: #f1e8cc; --paper: #d9cda7; --brass: #d99c35; --brass-light: #f4c95d;
+            --ink: #101c19; --cream: #f1e8cc; --paper: #d9cda7; --brass: #d99c35; --brass-deep: #b87e22; --brass-light: #f4c95d;
+            --power-top: #226646; --power-bottom: #1b5238;
             --signal: #dd4735; --mint: #7bc7a6; --amber: #f2a93b;
             --mono: "Courier New", ui-monospace, monospace;
         }
@@ -49,11 +50,11 @@
         }
         button:active, button.down { transform: translateY(2px); box-shadow: 0 1px 0 #0b1a16; }
         button small { display: block; font-size: 10px; opacity: .75; }
-        .power { background: linear-gradient(180deg, #3f8f68, #25603f); }
+        .power { color: var(--cream); background: linear-gradient(180deg, var(--power-top), var(--power-bottom)); }
         .brake { background: linear-gradient(180deg, #9a4336, #6b2a22); }
         .panel button.red { background: linear-gradient(180deg, #b8412f, #7d211d); }
         .panel button.warn { animation: warn .5s steps(2) infinite; }
-        .panel button.diverge { background: linear-gradient(180deg, #c98a2c, #8a5a17); }
+        .panel button.diverge { color: var(--ink); background: linear-gradient(180deg, var(--brass), var(--brass-deep)); }
         @keyframes warn { 50% { background: var(--amber); color: #10151c; } }
         .guide { background: #0f2520; border: 1px solid #0b1a16; border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: var(--paper); }
         .guide h2 { font-size: 14px; color: var(--brass-light); margin-bottom: 6px; letter-spacing: .06em; }
