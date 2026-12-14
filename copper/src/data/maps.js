@@ -47,6 +47,9 @@
       { x: 4, y: 9, text: 'OLD IRON\nWho carried Locomotia through the Great Derailment.' },
       { x: 6, y: 14, text: 'PISTON DEPOT\nClosed for restoration. The old engines rest here.' },
     ],
+    pickups: [
+      { x: 17, y: 1, item: 'potion', qty: 1 },
+    ],
   });
 
   D('PlayerHouse1F', {
@@ -154,6 +157,11 @@
     connections: { south: { map: 'PistonTown', offset: 0 }, north: { map: 'CoalHarbor', offset: -2 } },
     ambientTrain: { row: 13, dir: 1, speed: 2, cars: 3, every: 1100 },
     signs: [{ x: 8, y: 9, text: 'ROUTE 1\nPISTON TOWN - COAL HARBOR' }],
+    pickups: [
+      { x: 16, y: 4, item: 'potion', qty: 1 },
+      { x: 5, y: 10, item: 'trainball', qty: 2 },
+      { x: 3, y: 26, item: 'antidote', qty: 1 },
+    ],
   });
 
   // ------------------------------------------------------------------ Coal Harbor
@@ -205,6 +213,10 @@
       { x: 12, y: 4, text: 'An anchor from the first train ferry. Barnacles have made it their station.' },
       { x: 4, y: 8, text: 'HARBOR FREIGHT SHED\nAuthorized crews only.' },
       { x: 20, y: 10, text: 'COAL HARBOR GYM\nSTATIONMASTER: CAPTAIN MARINA\nThe tide waits for no conductor!' },
+    ],
+    pickups: [
+      { x: 25, y: 12, item: 'repel', qty: 1 },
+      { x: 5, y: 19, item: 'greatball', qty: 1 },
     ],
   });
 
@@ -940,12 +952,13 @@
       ],
     },
   };
-  function addRoute(id, name, from, to, theme) {
+  function addRoute(id, name, from, to, theme, pickups) {
     D(id, {
       name, music: 'route1', base: theme === 'coast' ? 'sand' : 'grass',
       rows: makeOutdoorRows(theme),
       connections: { south: { map: from, offset: 0 }, north: { map: to, offset: 0 } },
       signs: [{ x: 7, y: 10, text: name + '\nKeep to the marked railway path.' }],
+      pickups: pickups || [],
     });
   }
   function addSpecial(id, name, theme) {
@@ -956,26 +969,51 @@
       signs: [{ x: 7, y: 10, text: name + '\nWild trains gather near the old tracks.' }] });
   }
 
-  addRoute('Route2', 'ROUTE 2 - COASTAL LINE', 'CoalHarbor', 'VoltageCity', 'coast');
+  addRoute('Route2', 'ROUTE 2 - COASTAL LINE', 'CoalHarbor', 'VoltageCity', 'coast', [
+    { x: 2, y: 1, item: 'superpotion', qty: 1 },
+    { x: 16, y: 10, item: 'parlyzheal', qty: 1 },
+    { x: 3, y: 15, item: 'greatball', qty: 1 },
+  ]);
   addTown('VoltageCity', 'VOLTAGE CITY', 'city', 'Route2', 'south', 'Route3', GYMS.VoltageCity);
-  addRoute('Route3', 'ROUTE 3 - VOLTAGE VALLEY', 'VoltageCity', 'Route4', 'city');
+  addRoute('Route3', 'ROUTE 3 - VOLTAGE VALLEY', 'VoltageCity', 'Route4', 'city', [
+    { x: 17, y: 1, item: 'superpotion', qty: 1 },
+    { x: 3, y: 10, item: 'repel', qty: 1 },
+    { x: 16, y: 15, item: 'awakening', qty: 1 },
+  ]);
   addSpecial('VoltageValley', 'VOLTAGE VALLEY', 'city', null);
   addTown('SteamspringVillage', 'STEAMSPRING VILLAGE', 'historic', 'Route4', 'south', 'DieselDen', GYMS.SteamspringVillage);
-  addRoute('Route4', 'ROUTE 4 - WHISTLESTOP WAY', 'Route3', 'SteamspringVillage', 'forest');
+  addRoute('Route4', 'ROUTE 4 - WHISTLESTOP WAY', 'Route3', 'SteamspringVillage', 'forest', [
+    { x: 2, y: 1, item: 'burnheal', qty: 1 },
+    { x: 16, y: 15, item: 'boilertonic', qty: 1 },
+  ]);
   addSpecial('WhistlestopForest', 'WHISTLESTOP FOREST', 'forest', null);
   addTown('DieselDen', 'DIESEL DEN', 'industrial', 'SteamspringVillage', 'south', 'Route5', GYMS.DieselDen);
-  addRoute('Route5', 'ROUTE 5 - IRON MOUNTAIN', 'DieselDen', 'MaglevHeights', 'mountain');
+  addRoute('Route5', 'ROUTE 5 - IRON MOUNTAIN', 'DieselDen', 'MaglevHeights', 'mountain', [
+    { x: 17, y: 1, item: 'boilertonic', qty: 1 },
+    { x: 3, y: 10, item: 'superhorn', qty: 1 },
+    { x: 16, y: 15, item: 'ultraball', qty: 1 },
+  ]);
   addSpecial('IronMountainRange', 'IRON MOUNTAIN RANGE', 'mountain', null);
   addTown('MaglevHeights', 'MAGLEV HEIGHTS', 'city', 'Route5', 'south', 'Route6', GYMS.MaglevHeights);
-  addRoute('Route6', 'ROUTE 6 - THE OLD SIDING', 'MaglevHeights', 'GhostRailGraveyard', 'haunted');
+  addRoute('Route6', 'ROUTE 6 - THE OLD SIDING', 'MaglevHeights', 'GhostRailGraveyard', 'haunted', [
+    { x: 2, y: 1, item: 'fullheal', qty: 1 },
+    { x: 16, y: 10, item: 'escape', qty: 1 },
+  ]);
   addTown('GhostRailGraveyard', 'GHOST RAIL GRAVEYARD', 'haunted', 'Route6', 'south', 'Route7', GYMS.GhostRailGraveyard);
   addSpecial('MysteryTower', 'MYSTERY TOWER', 'haunted', null);
-  addRoute('Route7', 'ROUTE 7 - SUNSET DESERT', 'GhostRailGraveyard', 'NuclearStation', 'desert');
+  addRoute('Route7', 'ROUTE 7 - SUNSET DESERT', 'GhostRailGraveyard', 'NuclearStation', 'desert', [
+    { x: 17, y: 1, item: 'steamelixir', qty: 1 },
+    { x: 3, y: 15, item: 'revive', qty: 1 },
+  ]);
   addSpecial('SunsetDesert', 'SUNSET DESERT', 'desert', null);
   addTown('NuclearStation', 'NUCLEAR STATION', 'facility', 'Route7', 'south', 'Route8', GYMS.NuclearStation);
   addSpecial('PowerPlant', 'POWER PLANT', 'facility', null);
   addSpecial('RadioactiveCaves', 'RADIOACTIVE CAVES', 'facility', null);
-  addRoute('Route8', 'ROUTE 8 - FROZEN TUNDRA', 'NuclearStation', 'MonorailMountaintop', 'snow');
+  addRoute('Route8', 'ROUTE 8 - FROZEN TUNDRA', 'NuclearStation', 'MonorailMountaintop', 'snow', [
+    { x: 2, y: 1, item: 'maxhorn', qty: 1 },
+    { x: 16, y: 10, item: 'fulloverhaul', qty: 1 },
+    { x: 16, y: 15, item: 'maxjumpstart', qty: 1 },
+  ]);
   addSpecial('FrozenTundra', 'FROZEN TUNDRA', 'snow', null);
   addTown('MonorailMountaintop', 'MONORAIL MOUNTAINTOP', 'snow', 'Route8', 'south', null, GYMS.MonorailMountaintop);
   addSpecial('VictoryRoad', 'VICTORY ROAD', 'mountain', null);

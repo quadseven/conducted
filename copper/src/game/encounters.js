@@ -16,13 +16,25 @@
     const s = table.slots[0]; return { id: s[0], level: s[1] };
   }
 
+  const STEAM_MAPS = new Set(['Route4', 'WhistlestopForest', 'HotSprings', 'WeatherInstitute', 'Route8', 'FrozenTundra']);
+  const DARK_MAPS = new Set(['Route6', 'MysteryTower', 'RadioactiveCaves', 'VictoryRoad']);
+
+  function effectiveRate(m, table) {
+    let rate = table.rate;
+    const techs = CD.state && Array.isArray(CD.state.techniques) ? CD.state.techniques : [];
+    if (techs.includes('STEAM CLOUD') && STEAM_MAPS.has(m.id)) rate *= 0.5;
+    const isNight = !m.indoor && CD.clock && typeof CD.clock.light === 'function' && !!CD.clock.light().windows;
+    if (techs.includes('NIGHT LAMP') && (DARK_MAPS.has(m.id) || isNight)) rate *= 0.5;
+    return rate;
+  }
+
   function check(m, cell) {
     const st = CD.state;
     if (!lead() || !m.encounters) return false;
     const table = cell.g === 'yard' ? m.encounters.yard : m.encounters.grass;
     if (!table) return false;
     if (st.repel > 0) st.repel--;
-    if (rnd() * 256 >= table.rate) { if (st.repel === 0) { st.repel = undefined; O.script(U.say('The TRACK HORN fell silent.')); } return false; }
+    if (rnd() * 256 >= effectiveRate(m, table)) { if (st.repel === 0) { st.repel = undefined; O.script(U.say('The TRACK HORN fell silent.')); } return false; }
     const w = roll(table);
     if (st.repel > 0 && w.level < lead().level) return false;
     O.script(wildBattle(w.id, w.level, cell.g === 'yard' ? 'yard' : 'grass'), 'wild');
@@ -116,5 +128,5 @@
     for (const id in W.maps) for (const n of W.maps[id].npcs || []) if (n.trainer && !n.talk) n.talk = function* (self) { yield* talkTrainer(self)(); };
   }
 
-  CD.encounters = { check, roll, wildBattle, blackout, fightTrainer, spot, wireTrainers, makeParty, afterBattle };
+  CD.encounters = { check, effectiveRate, roll, wildBattle, blackout, fightTrainer, spot, wireTrainers, makeParty, afterBattle };
 })(window.CD);

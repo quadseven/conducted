@@ -33,6 +33,7 @@
     if (!Array.isArray(s.techniques)) s.techniques = [];
     if (!s.bag || typeof s.bag !== 'object' || Array.isArray(s.bag)) s.bag = {};
     if (s.flags && s.flags.gotStarter && !s.bag.pass) s.bag.pass = 1;
+    if (!s.items || typeof s.items !== 'object' || Array.isArray(s.items)) s.items = {};
     if (!s.puzzles || typeof s.puzzles !== 'object' || Array.isArray(s.puzzles)) s.puzzles = {};
     if (!Array.isArray(data.state.pcBoxes)) s.pcBoxes = [s.box.slice()];
     else s.pcBoxes = s.pcBoxes.map(box => Array.isArray(box) ? box : []);
