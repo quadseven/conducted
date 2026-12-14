@@ -167,6 +167,10 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
 
 // ---- a whole wild battle through the scene, driven by buttons ----
 {
+  const hasNonZero = surf => {
+    for (let i = 0; i < surf.data.length; i++) if (surf.data[i] !== 0) return true;
+    return false;
+  };
   const g = H.load({ seed: 21 });
   const C = g.CD;
   C.newState();
@@ -177,8 +181,14 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
   g.step(2);
   C.overworld.script(C.encounters.wildBattle(10, 3, 'grass'), 'test');
   // mash A: FIGHT, first move, until the battle ends and the map is back
-  let frames = 0;
-  while (C.ow.locked && frames < 20000) { if (frames % 5 === 0) g.press('a', 1); else g.step(1); frames++; }
+  let frames = 0, drawn = 0;
+  while (C.ow.locked && frames < 20000) {
+    if (frames % 8 === 0) { assert(hasNonZero(g.draw()), 'wild battle frame renders pixels'); drawn++; }
+    if (frames % 5 === 0) g.press('a', 1); else g.step(1);
+    frames++;
+  }
+  assert(drawn > 0, 'wild battle drew live frames');
+  assert.strictEqual(g.errors.length, 0, 'wild battle drew with zero runtime errors');
   assert(!C.ow.locked, 'battle finished and returned to the map');
   assert(star.exp > C.train.expAt('mslow', 12), 'the starter earned EXP');
   assert.strictEqual(C.state.dex.seen[10], true, 'wild train registered as seen');
@@ -186,6 +196,10 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
 }
 // ---- trainer party replacement completes through the battle scene ----
 {
+  const hasNonZero = surf => {
+    for (let i = 0; i < surf.data.length; i++) if (surf.data[i] !== 0) return true;
+    return false;
+  };
   const g = H.load({ seed: 31 });
   const C = g.CD;
   C.newState();
@@ -199,11 +213,14 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
     result = yield* C.battleScene.battle({ kind: 'trainer', enemy: enemies,
       trainer: { name: 'TRAINER', cls: '', prize: 1 } });
   }(), 'trainer-switch');
-  let frames = 0;
+  let frames = 0, drawn = 0;
   while (C.ow.locked && frames < 20000) {
+    if (frames % 8 === 0) { assert(hasNonZero(g.draw()), 'trainer battle frame renders pixels'); drawn++; }
     if (frames % 5 === 0) g.press('a', 1); else g.step(1);
     frames++;
   }
+  assert(drawn > 0, 'trainer battle drew live frames');
+  assert.strictEqual(g.errors.length, 0, 'trainer battle drew with zero runtime errors');
   assert(!C.ow.locked, 'trainer battle returns to the map after replacement');
   assert.strictEqual(result, 'win', 'trainer battle finishes with a win');
   assert.strictEqual(enemies[0].hp, 0, 'first trainer train was defeated');
@@ -211,8 +228,21 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
 }
 // ---- catching through the scene: BAG -> TRAINBALL -> caught -> no nickname ----
 {
+  const hasNonZero = surf => {
+    for (let i = 0; i < surf.data.length; i++) if (surf.data[i] !== 0) return true;
+    return false;
+  };
   const g = H.load({ seed: 9 });
   const C = g.CD;
+  let drawn = 0;
+  const untilDrawing = (pred, max, btn) => {
+    for (let i = 0; i < max; i++) {
+      if (i % 8 === 0) { assert(hasNonZero(g.draw()), 'catching battle frame renders pixels'); drawn++; }
+      if (pred()) return true;
+      if (btn && i % 8 === 0) g.press(btn, 1); else g.step(1);
+    }
+    return pred();
+  };
   C.newState();
   C.state.party.push(C.train.make(1, 12));
   C.state.bag = { trainball: 2 };
@@ -223,13 +253,15 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
   let result = null;
   C.overworld.script(function* () { result = yield* C.battleScene.battle({ kind: 'wild', enemy: [foe] }); yield* C.encounters.afterBattle(result); }(), 'catch');
   const top = () => g.top() && g.top().constructor.name;
-  assert(g.until(() => top() === 'ActionMenu', 4000, 'a'), 'action menu shown');
+  assert(untilDrawing(() => top() === 'ActionMenu', 4000, 'a'), 'action menu shown');
   g.press('down', 2); g.press('a', 10);                       // BAG
-  assert(g.until(() => top() === 'BagList', 200), 'bag open');
+  assert(untilDrawing(() => top() === 'BagList', 200), 'bag open');
   g.press('a', 10);                                           // TRAINBALL
-  assert(g.until(() => top() === 'Choice', 3000, 'a'), 'nickname question');
+  assert(untilDrawing(() => top() === 'Choice', 3000, 'a'), 'nickname question');
   g.press('b', 10);                                           // NO
-  assert(g.until(() => !C.ow.locked, 3000, 'a'));
+  assert(untilDrawing(() => !C.ow.locked, 3000, 'a'));
+  assert(drawn > 0, 'catching battle drew live frames');
+  assert.strictEqual(g.errors.length, 0, 'catching battle drew with zero runtime errors');
   assert.strictEqual(result, 'caught');
   assert.strictEqual(C.state.party.length, 2, 'caught train joined the party');
   assert.strictEqual(C.state.party[1], foe);
