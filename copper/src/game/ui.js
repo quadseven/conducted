@@ -144,7 +144,7 @@
   // between rows. Everything is counted in engine frames, so a transition runs at
   // whatever rate the loop steps at, and the only per-frame work is a blit of the
   // window's own pixels.
-  const MENU_ANIM = { openFrames: 12, openSlide: 8, cursorFrames: 6 };
+  const MENU_ANIM = { openFrames: 12, closeFrames: 9, openSlide: 8, cursorFrames: 6 };
   const ROW = 13;   // row pitch of an option list
   // A scratch surface to compose a fading window in. Reused and grown as needed, so a
   // transition allocates nothing once it has run once. Cleared transparent: the four
@@ -155,6 +155,131 @@
     if (!fadeBuf || fadeBuf.w < w || fadeBuf.h < h) fadeBuf = new Surface(w, h);
     fadeBuf.clear(0);
     return fadeBuf;
+  }
+
+  // Composable open/close window motion supporting fadeSlide (12f fade + 8px vertical slide)
+  // and slideRight (12f slide-in from right, 9f slide-out to right). Reuses fadeBuffer while
+  // transitioning and draws directly onto the target surface once settled.
+  class WindowMotion {
+    constructor(opts) {
+      opts = opts || {};
+      this.mode = opts.mode || 'fadeSlide';
+      this.openFrames = opts.openFrames !== undefined ? opts.openFrames : MENU_ANIM.openFrames;
+      this.closeFrames = opts.closeFrames !== undefined ? opts.closeFrames : MENU_ANIM.closeFrames;
+      this.slide = opts.slide !== undefined ? opts.slide : MENU_ANIM.openSlide;
+      this.animate = opts.animate !== false;
+      this.bornAt = opts.bornAt !== undefined ? opts.bornAt : CD.frame;
+      this.closing = false;
+      this.closeStart = null;
+      this.done = false;
+    }
+    start(frame) {
+      this.bornAt = frame !== undefined ? frame : CD.frame;
+      this.closing = false;
+      this.closeStart = null;
+      this.done = false;
+    }
+    arrived(bornAt) {
+      if (!this.animate || this.openFrames <= 0) return 1;
+      const b = bornAt !== undefined ? bornAt : this.bornAt;
+      return Math.max(0, Math.min(1, (CD.frame - b) / this.openFrames));
+    }
+    settled(bornAt) {
+      return !this.closing && this.arrived(bornAt) >= 1;
+    }
+    close() {
+      if (this.closing) return;
+      this.closing = true;
+      this.closeStart = CD.frame;
+      if (!this.animate || this.closeFrames <= 0) this.done = true;
+    }
+    stepClose() {
+      if (!this.closing) return false;
+      if (!this.animate || this.closeFrames <= 0 || (CD.frame - this.closeStart) >= this.closeFrames) {
+        this.done = true;
+        return true;
+      }
+      return false;
+    }
+    closeProgress() {
+      if (!this.closing) return 0;
+      if (this.closeFrames <= 0) return 1;
+      return Math.max(0, Math.min(1, (CD.frame - this.closeStart) / this.closeFrames));
+    }
+    draw(s, x, y, w, h, drawFn, bornAt) {
+      if (this.closing) {
+        const t = this.closeProgress();
+        if (t >= 1) return;
+        const p = easeOut(t);
+        const buf = fadeBuffer(w, h);
+        drawFn(buf, 0, 0);
+        if (this.mode === 'slideRight') {
+          const dist = Math.max(w, CD.gfx.W - x);
+          s.blit(buf, x + Math.round(dist * p), y, { sw: w, sh: h });
+        } else {
+          s.blit(buf, x, y + Math.round(this.slide * p), { sw: w, sh: h, alpha: 1 - p });
+        }
+        return;
+      }
+      const a = this.arrived(bornAt);
+      if (a >= 1) {
+        drawFn(s, x, y);
+        return;
+      }
+      const p = easeOut(a);
+      const buf = fadeBuffer(w, h);
+      drawFn(buf, 0, 0);
+      if (this.mode === 'slideRight') {
+        const dist = Math.max(w, CD.gfx.W - x);
+        s.blit(buf, x + Math.round(dist * (1 - p)), y, { sw: w, sh: h });
+      } else {
+        s.blit(buf, x, y + Math.round(this.slide * (1 - p)), { sw: w, sh: h, alpha: p });
+      }
+    }
+  }
+
+  // Composable 1D/2D cursor interpolation over MENU_ANIM.cursorFrames using easeOut.
+  // Steps larger than 1 in either axis (wrap-around jumps) snap immediately.
+  class CursorTrack {
+    constructor(x, y, opts) {
+      if (typeof y === 'object' || y === undefined) {
+        opts = y || {};
+        y = 0;
+      } else {
+        opts = opts || {};
+      }
+      x = x || 0;
+      this.frames = opts.frames !== undefined ? opts.frames : MENU_ANIM.cursorFrames;
+      this.x = this.fx = this.tx = x;
+      this.y = this.fy = this.ty = y;
+      this.t = 1;
+    }
+    aim(x, y) {
+      if (y === undefined) y = 0;
+      if (Math.abs(x - this.x) > 1 || Math.abs(y - this.y) > 1) {
+        this.fx = this.tx = this.x = x;
+        this.fy = this.ty = this.y = y;
+        this.t = 1;
+      } else {
+        this.fx = this.x; this.tx = x;
+        this.fy = this.y; this.ty = y;
+        this.t = 0;
+      }
+    }
+    snap(x, y) {
+      if (y === undefined) y = 0;
+      this.fx = this.tx = this.x = x;
+      this.fy = this.ty = this.y = y;
+      this.t = 1;
+    }
+    update() {
+      if (this.t < 1) {
+        this.t = Math.min(1, this.t + 1 / this.frames);
+        const p = easeOut(this.t);
+        this.x = this.fx + (this.tx - this.fx) * p;
+        this.y = this.fy + (this.ty - this.fy) * p;
+      }
+    }
   }
 
   // Show a box that stays on screen (drawn) while another prompt appears
@@ -168,26 +293,21 @@
       this.y = opts.y !== undefined ? opts.y : BOX.y - this.h - 2;
       this.under = opts.under || null;
       this.onMove = opts.onMove;
-      // where the cursor is drawn: a row plus a fraction while it is travelling
-      this.cy = this.i; this.from = this.i; this.to = this.i; this.t = 1;
+      this.motion = new WindowMotion({ mode: 'fadeSlide', animate: opts.animate !== false });
+      this.cursor = new CursorTrack(this.i);
     }
+    enter() { this.motion.start(this.bornAt); }
+    get t() { return this.cursor.t; }
+    get cy() { return this.cursor.x; }
     label(i) { const t = this.items[i]; return typeof t === 'string' ? t : t.label; }
     disabled(i) { const t = this.items[i]; return t && t.disabled; }
     // how far the open transition has got, 0 to 1
-    arrived() { return Math.max(0, Math.min(1, (CD.frame - this.bornAt) / MENU_ANIM.openFrames)); }
+    arrived() { return this.motion.arrived(this.bornAt); }
     // Move the cursor along to its row
-    advance() {
-      if (this.t < 1) {
-        this.t = Math.min(1, this.t + 1 / MENU_ANIM.cursorFrames);
-        this.cy = this.from + (this.to - this.from) * easeOut(this.t);
-      }
-    }
+    advance() { this.cursor.update(); }
     // Send the cursor to row j. Wrapping past either end lands at once rather than
     // sweeping every row in between.
-    aim(j) {
-      if (Math.abs(j - this.cy) > 1) { this.from = this.to = this.cy = j; this.t = 1; }
-      else { this.from = this.cy; this.to = j; this.t = 0; }
-    }
+    aim(j) { this.cursor.aim(j); }
     update(active) {
       if (!active) return;
       this.advance();
@@ -201,22 +321,13 @@
     }
     draw(s) {
       if (this.under) this.under.draw(s);
-      const p = easeOut(this.arrived());
-      const dy = Math.round(MENU_ANIM.openSlide * (1 - p));
-      if (p >= 1) this.window(s, this.x, this.y);
-      else this.fade(s, p, dy);
+      this.motion.draw(s, this.x, this.y, this.w, this.h, (t, ox, oy) => this.window(t, ox, oy), this.bornAt);
     }
     // The paper frame, the labels, and the cursor wherever it has got to
     window(s, x, y) {
       frame(s, x, y, this.w, this.h);
       for (let i = 0; i < this.items.length; i++) F.draw(s, this.label(i), x + 15, y + 7 + i * ROW, this.disabled(i) ? '#a09080' : P.ink);
-      cursor(s, x + 7, y + 7 + Math.round(this.cy * ROW));
-    }
-    // Blend the window into the frame it is about to cover, at alpha p
-    fade(s, p, dy) {
-      const buf = fadeBuffer(this.w, this.h);
-      this.window(buf, 0, 0);
-      s.blit(buf, this.x, this.y + dy, { sw: this.w, sh: this.h, alpha: p });
+      cursor(s, x + 7, y + 7 + Math.round(this.cursor.x * ROW));
     }
   }
   function* choose(items, opts) { return yield* E.run(new Choice(items, opts)); }
@@ -236,5 +347,5 @@
   // A scene that just draws something until done is set by a script
   function overlay(drawFn) { return { draw: drawFn, update() {} }; }
 
-  CD.ui = { frame, cursor, say, ask, choose, TextBox, Choice, fadeOut, fadeIn, flash, fill, overlay, BOX, DIALOG, MENU_ANIM };
+  CD.ui = { frame, cursor, say, ask, choose, TextBox, Choice, WindowMotion, CursorTrack, fadeOut, fadeIn, flash, fill, overlay, BOX, DIALOG, MENU_ANIM };
 })(window.CD);
