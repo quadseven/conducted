@@ -8,8 +8,8 @@ class MobileControls {
         this.isMobile = this.detectMobile();
         this.activeButtons = new Set();
 
+        this.setupTouchControls();
         if (this.isMobile) {
-            this.setupTouchControls();
             this.showMobileControls();
         }
     }
@@ -43,48 +43,26 @@ class MobileControls {
                 this.addTouchListeners(button, key);
             }
         });
-
-        // Prevent default touch behavior on buttons
-        document.querySelectorAll('.dpad-btn, .action-btn').forEach(btn => {
-            btn.addEventListener('touchstart', (e) => e.preventDefault());
-            btn.addEventListener('touchend', (e) => e.preventDefault());
-            btn.addEventListener('touchmove', (e) => e.preventDefault());
-        });
     }
 
     addTouchListeners(button, key) {
-        // Touch start
-        button.addEventListener('touchstart', (e) => {
+        if (typeof window !== 'undefined' && window.ConductedA11y && typeof window.ConductedA11y.bindAccessibleControl === 'function') {
+            window.ConductedA11y.bindAccessibleControl(button, {
+                onPress: () => this.handleButtonPress(button, key),
+                onRelease: () => this.handleButtonRelease(button, key),
+            });
+            return;
+        }
+
+        // Fallback if shared helper is unavailable
+        button.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             this.handleButtonPress(button, key);
         }, { passive: false });
-
-        // Touch end
-        button.addEventListener('touchend', (e) => {
-            e.preventDefault();
-            this.handleButtonRelease(button, key);
-        }, { passive: false });
-
-        // Touch cancel (when finger moves off button)
-        button.addEventListener('touchcancel', (e) => {
-            e.preventDefault();
-            this.handleButtonRelease(button, key);
-        }, { passive: false });
-
-        // Mouse support for testing on desktop
-        button.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            this.handleButtonPress(button, key);
-        });
-
-        button.addEventListener('mouseup', (e) => {
-            e.preventDefault();
-            this.handleButtonRelease(button, key);
-        });
-
-        button.addEventListener('mouseleave', (e) => {
-            this.handleButtonRelease(button, key);
-        });
+        button.addEventListener('pointerup', () => this.handleButtonRelease(button, key));
+        button.addEventListener('pointercancel', () => this.handleButtonRelease(button, key));
+        button.addEventListener('lostpointercapture', () => this.handleButtonRelease(button, key));
+        button.addEventListener('blur', () => this.handleButtonRelease(button, key));
     }
 
     handleButtonPress(button, key) {

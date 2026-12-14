@@ -34,6 +34,9 @@ document.addEventListener('DOMContentLoaded', () => {
         updateLoadStatus('Creating game...', '#ffaa00');
         const game = new Game(canvas);
         window.addEventListener('keydown', event => {
+            if (window.ConductedA11y && typeof window.ConductedA11y.shouldCaptureGameKey === 'function' && !window.ConductedA11y.shouldCaptureGameKey(event)) {
+                return;
+            }
             game.audio.unlock();
             if (event.key === 'Enter' || event.key.toLowerCase() === 'z') game.audio.playSound('select');
             if (event.key.toLowerCase() === 'x' || event.key === 'Backspace') game.audio.playSound('cancel');
@@ -208,7 +211,7 @@ function setupSaveLoadButtons(game) {
         exportBtn.addEventListener('click', () => {
             const token = game.exportSaveToken();
             if (token) {
-                showExportModal(token);
+                showExportModal(token, exportBtn);
                 showStatus('📤 Token Generated!');
             } else {
                 showStatus('❌ No save to export!');
@@ -218,15 +221,29 @@ function setupSaveLoadButtons(game) {
 
     if (importBtn) {
         importBtn.addEventListener('click', () => {
-            showImportModal(game);
+            showImportModal(game, importBtn);
         });
     }
+}
+
+let exportModalController = null;
+let importModalController = null;
+
+function getModalController(modal, current) {
+    if (current) return current;
+    if (typeof window !== 'undefined' && window.ConductedA11y && typeof window.ConductedA11y.createModalController === 'function') {
+        return window.ConductedA11y.createModalController(modal, { inertSelector: '#game-container' });
+    }
+    return {
+        open() { modal.classList.remove('hidden'); },
+        close() { modal.classList.add('hidden'); },
+    };
 }
 
 /**
  * Show export token modal
  */
-function showExportModal(token) {
+function showExportModal(token, triggerEl) {
     const modal = document.getElementById('token-modal');
     const textarea = document.getElementById('token-textarea');
     const copyBtn = document.getElementById('btn-copy-token');
@@ -234,7 +251,8 @@ function showExportModal(token) {
 
     if (modal && textarea) {
         textarea.value = token;
-        modal.classList.remove('hidden');
+        exportModalController = getModalController(modal, exportModalController);
+        exportModalController.open(triggerEl || document.getElementById('btn-export'));
 
         copyBtn.onclick = () => {
             textarea.select();
@@ -246,13 +264,7 @@ function showExportModal(token) {
         };
 
         closeBtn.onclick = () => {
-            modal.classList.add('hidden');
-        };
-
-        modal.onclick = (e) => {
-            if (e.target === modal) {
-                modal.classList.add('hidden');
-            }
+            exportModalController.close();
         };
     }
 }
@@ -260,7 +272,7 @@ function showExportModal(token) {
 /**
  * Show import token modal
  */
-function showImportModal(game) {
+function showImportModal(game, triggerEl) {
     const modal = document.getElementById('import-modal');
     const textarea = document.getElementById('import-textarea');
     const importBtn = document.getElementById('btn-import-confirm');
@@ -269,14 +281,15 @@ function showImportModal(game) {
 
     if (modal && textarea) {
         textarea.value = '';
-        modal.classList.remove('hidden');
+        importModalController = getModalController(modal, importModalController);
+        importModalController.open(triggerEl || document.getElementById('btn-import'));
 
         importBtn.onclick = () => {
             const token = textarea.value.trim();
             if (token) {
                 if (game.importSaveToken(token)) {
                     alert('✅ Save imported successfully!');
-                    modal.classList.add('hidden');
+                    importModalController.close();
                     if (statusEl) statusEl.textContent = '✅ Save Imported!';
                 } else {
                     alert('❌ Invalid save token!');
@@ -285,13 +298,7 @@ function showImportModal(game) {
         };
 
         closeBtn.onclick = () => {
-            modal.classList.add('hidden');
-        };
-
-        modal.onclick = (e) => {
-            if (e.target === modal) {
-                modal.classList.add('hidden');
-            }
+            importModalController.close();
         };
     }
 }

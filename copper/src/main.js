@@ -209,8 +209,10 @@
       if (!isTouchMode()) setTouchMode(true);
     });
     window.addEventListener('keydown', e => {
+      if (e.key === 'Tab' || e.code === 'Tab') return;
+      if (typeof window !== 'undefined' && window.ConductedA11y && !window.ConductedA11y.shouldCaptureGameKey(e)) return;
       if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-      if (e.target && e.target.closest && e.target.closest('#pad-toggle')) return;
+      if (e.target && e.target.closest && e.target.closest('#pad-toggle, #pad')) return;
       if (isTouchMode()) setTouchMode(false);
     });
   }

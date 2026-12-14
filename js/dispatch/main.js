@@ -109,6 +109,7 @@
     };
     window.addEventListener('keydown', e => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (window.ConductedA11y && typeof window.ConductedA11y.shouldCaptureGameKey === 'function' && !window.ConductedA11y.shouldCaptureGameKey(e)) return;
         sound.unlock();
         const k = e.key;
         if (KEYS[k]) { held[KEYS[k]] = true; e.preventDefault(); return; }
@@ -122,7 +123,10 @@
         if (up === 'A' || up === 'B' || up === 'C') gate(up);
     });
     window.addEventListener('keyup', e => { if (KEYS[e.key]) held[KEYS[e.key]] = false; });
-    window.addEventListener('blur', () => { held.power = held.brake = false; });
+    window.addEventListener('blur', () => {
+        held.power = held.brake = false;
+        for (const btn of document.querySelectorAll('[data-hold]')) btn.classList.remove('down');
+    });
 
     // Tap the map: the nearest set of points or gate within reach toggles.
     canvas.addEventListener('pointerdown', e => {
@@ -144,13 +148,18 @@
 
     for (const btn of document.querySelectorAll('[data-hold]')) {
         const k = btn.getAttribute('data-hold');
-        const on = e => { e.preventDefault(); sound.unlock(); held[k] = true; btn.classList.add('down'); if (btn.setPointerCapture) try { btn.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ } };
+        const on = () => { sound.unlock(); held[k] = true; btn.classList.add('down'); };
         const off = () => { held[k] = false; btn.classList.remove('down'); };
-        btn.addEventListener('pointerdown', on);
-        btn.addEventListener('pointerup', off);
-        btn.addEventListener('pointercancel', off);
-        btn.addEventListener('lostpointercapture', off);
-        btn.addEventListener('contextmenu', e => e.preventDefault());
+        if (window.ConductedA11y && typeof window.ConductedA11y.bindAccessibleControl === 'function') {
+            window.ConductedA11y.bindAccessibleControl(btn, { onPress: on, onRelease: off });
+        } else {
+            const pOn = e => { e.preventDefault(); on(); if (btn.setPointerCapture) try { btn.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ } };
+            btn.addEventListener('pointerdown', pOn);
+            btn.addEventListener('pointerup', off);
+            btn.addEventListener('pointercancel', off);
+            btn.addEventListener('lostpointercapture', off);
+            btn.addEventListener('contextmenu', e => e.preventDefault());
+        }
     }
     const ACTIONS = {
         next: throwNext, reverse, pause: togglePause, mute: toggleMute, start: primary,

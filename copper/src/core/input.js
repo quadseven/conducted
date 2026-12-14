@@ -65,14 +65,21 @@
   // Eat all current input until every button is released (used on scene changes)
   function swallow() { clear(); for (const b of BTNS) prev[b] = true; }
 
+  function getA11y(win) {
+    if (win && win.ConductedA11y) return win.ConductedA11y;
+    return typeof window !== 'undefined' ? window.ConductedA11y : null;
+  }
+
   function bindKeyboard(target) {
     target.addEventListener('keydown', e => {
+      const a11y = getA11y(target);
+      if (a11y && typeof a11y.shouldCaptureGameKey === 'function' && !a11y.shouldCaptureGameKey(e)) return;
       if (e.code === 'KeyM' && !e.repeat && CD.state && CD.audio) {   // M toggles sound
         CD.state.options.sound = !CD.state.options.sound; CD.audio.setMuted(!CD.state.options.sound); return;
       }
       const b = KEYMAP[e.code] || KEYMAP[e.key];
       if (!b) return;
-      if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+      if (!a11y && e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
       e.preventDefault();
       set('key', b, true);
       if (CD.audio) CD.audio.unlock();
@@ -91,17 +98,24 @@
     }
   }
 
-  // On-screen controller: any element with data-btn is a button; #dpad is an 8-way pad
+  // On-screen controller: any element with data-btn is a button; #dpad supports thumb-sliding
   function bindTouch(doc, win) {
-    const pointers = new Map(); // pointerId -> {el, btn}
-    function release(id) {
+    const pointers = new Map(); // pointerId -> {el, btns, handle}
+    const controlButtons = new Map(); // element -> btn name (keyboard/accessible holds)
+    const boundHandles = [];
+    const w = win || doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const a11y = getA11y(w);
+
+    function release(id, event) {
       const p = pointers.get(id); if (!p) return;
       pointers.delete(id);
+      if (p.handle && typeof p.handle.release === 'function') p.handle.release(event || { pointerId: id });
       recompute();
     }
     function recompute() {
       const t = {};
       for (const p of pointers.values()) for (const b of p.btns) t[b] = true;
+      for (const b of controlButtons.values()) t[b] = true;
       for (const b of BTNS) set('touch', b, !!t[b]);
       const dp = doc.getElementById('dpad');
       if (dp) for (const d of ['up', 'down', 'left', 'right']) dp.classList.toggle(d, !!t[d]);
@@ -109,6 +123,8 @@
     }
     function clearAll() {
       pointers.clear();
+      controlButtons.clear();
+      for (const h of boundHandles) if (h && typeof h.release === 'function') h.release();
       for (const b of BTNS) {
         sources.touch[b] = false;
         latched[b] = false;
@@ -124,7 +140,49 @@
       // four-way only: the grid game moves in cardinal steps
       return Math.abs(dx) > Math.abs(dy) ? [dx < 0 ? 'left' : 'right'] : [dy < 0 ? 'up' : 'down'];
     }
+
+    if (a11y && typeof a11y.bindAccessibleControl === 'function') {
+      const dpadEl = doc.getElementById('dpad');
+      for (const el of doc.querySelectorAll('[data-btn]')) {
+        if (!el || typeof el.addEventListener !== 'function') continue;
+        const btnName = el.dataset && el.dataset.btn;
+        if (!btnName) continue;
+        const inDpad = !!(dpadEl && ((typeof dpadEl.contains === 'function' && dpadEl.contains(el)) || (el.closest && el.closest('#dpad') === dpadEl)));
+        let handle = null;
+        handle = a11y.bindAccessibleControl(el, {
+          capturePointer: !inDpad,
+          onPress(e) {
+            if (e) e._conductedA11yHandled = true;
+            if (CD.audio) CD.audio.unlock();
+            if (e && e.type === 'pointerdown') {
+              if (inDpad && dpadEl) {
+                if (dpadEl.setPointerCapture && e.pointerId !== undefined) {
+                  try { dpadEl.setPointerCapture(e.pointerId); } catch (_) { /* capture is best-effort */ }
+                }
+                pointers.set(e.pointerId, { el: dpadEl, btns: [btnName], handle });
+              } else {
+                pointers.set(e.pointerId, { el, btns: [btnName] });
+              }
+            } else {
+              controlButtons.set(el, btnName);
+            }
+            if (typeof navigator !== 'undefined' && navigator.vibrate) try { navigator.vibrate(8); } catch (_) { /* haptics optional */ }
+            recompute();
+          },
+          onRelease(e) {
+            if (e && e.pointerId !== undefined && pointers.has(e.pointerId)) {
+              pointers.delete(e.pointerId);
+            }
+            controlButtons.delete(el);
+            recompute();
+          },
+        });
+        boundHandles.push(handle);
+      }
+    }
+
     function down(e) {
+      if (e && e._conductedA11yHandled) return;
       // a tap on the game screen itself acts as A: handy for reading text on a phone
       if (e.target && e.target.id === 'screen') {
         const touchPointer = e.pointerType === 'touch' || e.pointerType === 'pen';
@@ -134,12 +192,15 @@
       }
       const el = e.target && e.target.closest ? e.target.closest('[data-btn], #dpad') : null;
       if (!el) return;
+      const dpadEl = doc.getElementById('dpad');
+      const isDpadChild = !!(dpadEl && el !== dpadEl && ((typeof dpadEl.contains === 'function' && dpadEl.contains(el)) || (el.closest && el.closest('#dpad') === dpadEl)));
+      const targetEl = isDpadChild ? dpadEl : el;
       e.preventDefault();
       if (CD.audio) CD.audio.unlock();
-      if (el.setPointerCapture) try { el.setPointerCapture(e.pointerId); } catch (_) { /* capture is best-effort */ }
-      const btns = el.id === 'dpad' ? dpadDirs(el, e) : [el.dataset.btn];
-      pointers.set(e.pointerId, { el, btns });
-      if (navigator.vibrate && btns.length) try { navigator.vibrate(8); } catch (_) { /* haptics optional */ }
+      if (targetEl.setPointerCapture) try { targetEl.setPointerCapture(e.pointerId); } catch (_) { /* capture is best-effort */ }
+      const btns = targetEl.id === 'dpad' ? (isDpadChild && el.dataset && el.dataset.btn ? [el.dataset.btn] : dpadDirs(targetEl, e)) : [el.dataset.btn];
+      pointers.set(e.pointerId, { el: targetEl, btns });
+      if (typeof navigator !== 'undefined' && navigator.vibrate && btns.length) try { navigator.vibrate(8); } catch (_) { /* haptics optional */ }
       recompute();
     }
     function move(e) {
@@ -150,11 +211,10 @@
     }
     doc.addEventListener('pointerdown', down, { passive: false });
     doc.addEventListener('pointermove', move);
-    doc.addEventListener('pointerup', e => release(e.pointerId));
-    doc.addEventListener('pointercancel', e => release(e.pointerId));
+    doc.addEventListener('pointerup', e => release(e.pointerId, e));
+    doc.addEventListener('pointercancel', e => release(e.pointerId, e));
     doc.addEventListener('contextmenu', e => { if (e.target && e.target.closest && e.target.closest('#pad')) e.preventDefault(); });
     doc.addEventListener('visibilitychange', () => { if (doc.hidden || doc.visibilityState === 'hidden') clearAll(); });
-    const w = win || doc.defaultView || (typeof window !== 'undefined' ? window : null);
     if (w && w.addEventListener) {
       w.addEventListener('blur', clearAll);
       w.addEventListener('pagehide', clearAll);

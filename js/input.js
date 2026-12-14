@@ -16,6 +16,9 @@ class InputHandler {
         if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
 
         window.addEventListener('keydown', (e) => {
+            if (window.ConductedA11y && typeof window.ConductedA11y.shouldCaptureGameKey === 'function' && !window.ConductedA11y.shouldCaptureGameKey(e)) {
+                return;
+            }
             if (!this.keys[e.key]) {
                 this.keyJustPressed[e.key] = true;
             }
