@@ -156,6 +156,69 @@
     map(mapId).interact = (x, y, cell) => (cell && props[cell.ch]) ? U.say(props[cell.ch]) : null;
   }
 
+  // Field technique bonus stashes: each of the five interactable gym
+  // techniques unlocks a one-time railway supply cache on an existing prop.
+  const TECH_STASHES = [
+    {
+      mapId: 'CoalHarbor', x: 9, y: 6, ch: 'C',
+      technique: 'CARGO PULL', flag: 'techCargoPull', item: 'superpotion', qty: 2,
+      locked: 'A heavy ironbound freight crate. A train with CARGO PULL could haul it aside.',
+      unlock: "{PLAYER}'s train used CARGO PULL to haul the crate aside and found 2 SUPER POTION!",
+      done: 'The heavy freight crate has already been hauled aside.',
+    },
+    {
+      mapId: 'DieselModShop', x: 5, y: 3, ch: 'Z',
+      technique: 'TORQUE SHIFT', flag: 'techTorqueShift', item: 'boilertonic', qty: 2,
+      locked: 'A seized axle locker sits beneath the lathe. A train with TORQUE SHIFT could wrench it open.',
+      unlock: "{PLAYER}'s train used TORQUE SHIFT to wrench the locker open and found 2 BOILER TONIC!",
+      done: 'The axle locker beneath the lathe is empty.',
+    },
+    {
+      mapId: 'MaglevInstitute', x: 5, y: 3, ch: 'Z',
+      technique: 'MAG LIFT', flag: 'techMagLift', item: 'heavycouple', qty: 1,
+      locked: 'A magnetic lock seals the high-altitude supply pod. A train with MAG LIFT could float it free.',
+      unlock: "{PLAYER}'s train used MAG LIFT to float the supply pod open and found HEAVY COUPLE!",
+      done: 'The high-altitude supply pod has already been emptied.',
+    },
+    {
+      mapId: 'NuclearLab', x: 5, y: 7, ch: 'Z',
+      technique: 'REACTOR SURGE', flag: 'techReactorSurge', item: 'fulloverhaul', qty: 1,
+      locked: 'A shielded containment cache sits unpowered. A train with REACTOR SURGE could energize its latch.',
+      unlock: "{PLAYER}'s train used REACTOR SURGE to energize the latch and found FULL OVERHAUL!",
+      done: 'The shielded containment cache has already been cleared.',
+    },
+    {
+      mapId: 'SummitStation', x: 9, y: 3, ch: 'w',
+      technique: 'SUMMIT CLIMB', flag: 'techSummitClimb', item: 'turbocouple', qty: 1,
+      locked: 'A high-grade monorail winch holds a summit reserve pack. A train with SUMMIT CLIMB could hoist it down.',
+      unlock: "{PLAYER}'s train used SUMMIT CLIMB to hoist the reserve pack and found TURBO COUPLE!",
+      done: 'The summit reserve winch has already been hoisted.',
+    },
+  ];
+  for (const stash of TECH_STASHES) {
+    const m = map(stash.mapId);
+    const prevInteract = m.interact;
+    m.interact = (x, y, cell) => {
+      if (cell && x === stash.x && y === stash.y && cell.ch === stash.ch) {
+        return (function* () {
+          const st = CD.state;
+          const flags = st.flags || (st.flags = {});
+          if (flags[stash.flag]) { yield* U.say(stash.done); return; }
+          if (!Array.isArray(st.techniques) || !st.techniques.includes(stash.technique)) {
+            yield* U.say(stash.locked);
+            return;
+          }
+          const bag = st.bag || (st.bag = {});
+          flags[stash.flag] = true;
+          bag[stash.item] = (bag[stash.item] || 0) + stash.qty;
+          CD.audio.jingle('item');
+          yield* U.say(stash.unlock);
+        })();
+      }
+      return prevInteract ? prevInteract(x, y, cell) : null;
+    };
+  }
+
   // The one person waiting outside each town, ready to be replaced by the
   // dialogue and quests that the towns still owe.
   const TOWNS = {

@@ -57,8 +57,21 @@
 
   // ---------- player helpers ----------
   function facing(w) { const [dx, dy] = W.DV[w.dir]; return { x: w.x + dx, y: w.y + dy }; }
+  function pickupKey(m, x, y) { return m.id + ':' + x + ':' + y; }
+  function pickupAt(m, x, y) {
+    if (!m || !m.pickups) return null;
+    const collected = CD.state && CD.state.items;
+    for (const pk of m.pickups) {
+      if (pk.x === x && pk.y === y && !(collected && collected[pickupKey(m, x, y)])) return pk;
+    }
+    return null;
+  }
   function stateView() {
-    return { npcs: ow.npcs, player: { map: CD.state.map, x: ow.player.x, y: ow.player.y, tx: ow.player.tx, ty: ow.player.ty }, blocked: (m, x, y) => blockedByTrain(m, x, y) || CD.railSwitch.blocked(CD.state, m.id, x, y) };
+    return {
+      npcs: ow.npcs,
+      player: { map: CD.state.map, x: ow.player.x, y: ow.player.y, tx: ow.player.tx, ty: ow.player.ty },
+      blocked: (m, x, y) => blockedByTrain(m, x, y) || CD.railSwitch.blocked(CD.state, m.id, x, y) || !!pickupAt(m, x, y),
+    };
   }
   function blockedByTrain(m, x, y) {
     const ts = ow.trainState;
@@ -231,6 +244,27 @@
     if (n) { runTalk(n); return; }
     // talk across a counter
     const r = W.cellAt(m, f.x, f.y);
+    if (r) {
+      const pk = pickupAt(r.map, r.x, r.y);
+      if (pk) {
+        const item = CD.items && CD.items.get(pk.item);
+        if (!item) return;
+        const key = pickupKey(r.map, pk.x, pk.y);
+        script(function* () {
+          const qty = pk.qty || 1;
+          const items = CD.state.items || (CD.state.items = {});
+          const bag = CD.state.bag || (CD.state.bag = {});
+          items[key] = true;
+          bag[pk.item] = (bag[pk.item] || 0) + qty;
+          CD.audio.jingle('item');
+          const label = item.name;
+          yield* U.say(qty > 1
+            ? `{PLAYER} unpacked ${qty} ${label} from the rail supply crate!`
+            : `{PLAYER} unpacked ${label} from the rail supply crate!`);
+        }, 'pickup:' + key);
+        return;
+      }
+    }
     if (r && r.cell.counter) {
       const f2 = { x: f.x + (f.x - p.x), y: f.y + (f.y - p.y) };
       const n2 = W.npcAt({ npcs: ow.npcs }, m, f2.x, f2.y);
@@ -355,7 +389,9 @@
           const pressedDir = I.dir();
           if (pressedDir && I.pressed[pressedDir]) ow.queuedDir = pressedDir;
         }
-        p.speed = p.jump ? 2 : (I.held.b && !ow.locked && CD.state.flags.runningShoes !== false ? 2 : 1);
+        const canRun = I.held.b && !ow.locked && CD.state.flags.runningShoes !== false;
+        const hasElectroDash = Array.isArray(CD.state.techniques) && CD.state.techniques.includes('ELECTRO-DASH');
+        p.speed = p.jump ? 2 : (canRun ? (hasElectroDash ? 4 : 2) : 1);
         const prevDir = p.dir;
         if (advance(p)) onArrive(prevDir);
         if (p.moving || ow.locked) {
@@ -434,12 +470,20 @@
     if (con.south) origins.push([W.get(con.south.map), con.south.offset || 0, sz.h]);
     if (con.west) { const n = W.get(con.west.map); origins.push([n, -W.size(n).w, con.west.offset || 0]); }
     if (con.east) origins.push([W.get(con.east.map), sz.w, con.east.offset || 0]);
-    for (const [mm, ox, oy] of origins) for (const b of mm.buildings || []) {
-      const bb = Object.assign({}, b, { x: b.x + ox, y: b.y + oy });
-      if ((bb.x + bb.w) * TS < camX || bb.x * TS > camX + SW || (bb.y + bb.h) * TS < camY || (bb.y - 1) * TS > camY + SH) continue;
-      if (light.windows) bb.lit = true;
-      list.push([(bb.y + bb.h) * TS - 1, () => CD.buildings.draw(s, bb, camX, camY)]);
-      if (light.windows) glows.push([bb.x * TS - camX + bb.w * 8, (bb.y + bb.h) * TS - camY - 12, bb.w * 7, 9]);
+    for (const [mm, ox, oy] of origins) {
+      for (const b of mm.buildings || []) {
+        const bb = Object.assign({}, b, { x: b.x + ox, y: b.y + oy });
+        if ((bb.x + bb.w) * TS < camX || bb.x * TS > camX + SW || (bb.y + bb.h) * TS < camY || (bb.y - 1) * TS > camY + SH) continue;
+        if (light.windows) bb.lit = true;
+        list.push([(bb.y + bb.h) * TS - 1, () => CD.buildings.draw(s, bb, camX, camY)]);
+        if (light.windows) glows.push([bb.x * TS - camX + bb.w * 8, (bb.y + bb.h) * TS - camY - 12, bb.w * 7, 9]);
+      }
+      for (const pk of mm.pickups || []) {
+        if (!pickupAt(mm, pk.x, pk.y)) continue;
+        const px = pk.x + ox, py = pk.y + oy;
+        if ((px + 1) * TS < camX || px * TS > camX + SW || (py + 1) * TS < camY || (py - 1) * TS > camY + SH) continue;
+        list.push([(py + 1) * TS - 0.5, () => CD.props.draw(s, 'crate', px, py, camX, camY, 0)]);
+      }
     }
     for (const n of ow.npcs) if (!n.hidden) list.push([pixel(n).py + TS, () => drawWalker(s, n, camX, camY)]);
     if (!p.hidden) list.push([pp.py + TS + 0.25, () => drawWalker(s, p, camX, camY)]);
