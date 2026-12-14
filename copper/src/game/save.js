@@ -31,6 +31,16 @@
     }
     if (!('musicVolume' in oldOptions) && !('sfxVolume' in oldOptions)) s.options.sound = true;
     if (!Array.isArray(s.techniques)) s.techniques = [];
+    if (!s.flags || typeof s.flags !== 'object' || Array.isArray(s.flags)) s.flags = {};
+    if (!Array.isArray(s.badges)) s.badges = [];
+    if (!Array.isArray(s.hallOfConductors)) s.hallOfConductors = [];
+    else s.hallOfConductors = s.hallOfConductors
+      .filter(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
+      .map((entry, idx) => ({
+        party: Array.isArray(entry.party) ? entry.party : [],
+        frames: Number.isFinite(entry.frames) ? entry.frames : 0,
+        clearCount: Number.isInteger(entry.clearCount) && entry.clearCount > 0 ? entry.clearCount : idx + 1,
+      }));
     if (!s.bag || typeof s.bag !== 'object' || Array.isArray(s.bag)) s.bag = {};
     if (s.flags && s.flags.gotStarter && !s.bag.pass) s.bag.pass = 1;
     if (!s.items || typeof s.items !== 'object' || Array.isArray(s.items)) s.items = {};

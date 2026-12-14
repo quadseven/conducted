@@ -1015,8 +1015,56 @@
     { x: 16, y: 15, item: 'maxjumpstart', qty: 1 },
   ]);
   addSpecial('FrozenTundra', 'FROZEN TUNDRA', 'snow', null);
-  addTown('MonorailMountaintop', 'MONORAIL MOUNTAINTOP', 'snow', 'Route8', 'south', null, GYMS.MonorailMountaintop);
-  addSpecial('VictoryRoad', 'VICTORY ROAD', 'mountain', null);
+  addTown('MonorailMountaintop', 'MONORAIL MOUNTAINTOP', 'snow', 'Route8', 'south', 'TerminusTunnel', GYMS.MonorailMountaintop);
+  D('TerminusTunnel', {
+    name: 'TERMINUS TUNNEL', music: 'route1', base: 'grass',
+    rows: [
+      'TTTTTTTTTTTTTTTTTTTT',
+      'T..RR..BBBBBB..RR..T',
+      'T..""..BBBBBB..""..T',
+      'T..""..BBBBBB..""..T',
+      'T.....IBBBBBB......T',
+      'T..""....==....""..T',
+      'TTTT.....==.....TTTT',
+      'TT..""...==...""..TT',
+      'TT..""...==...""..TT',
+      'TT.......==.......TT',
+      'TT.....i.==.......TT',
+      'TT..""...==...""..TT',
+      'TT..""...==...""..TT',
+      'TT.......==.......TT',
+      'TT..RR...==...RR..TT',
+      'TT..""...==...""..TT',
+      'TTTT.....==.....TTTT',
+      'TTTTTTTTT==TTTTTTTTT',
+    ],
+    connections: { south: { map: 'MonorailMountaintop', offset: 0 } },
+    buildings: [{ x: 7, y: 1, w: 6, h: 4, door: 2, style: 'station', sign: 'TERMINUS', label: 'GRAND TERMINUS' }],
+    warps: [{ x: 9, y: 4, to: 'GrandTerminusLobby', tx: 6, ty: 11, dir: 'up' }],
+    signs: [
+      { x: 6, y: 4, text: 'GRAND TERMINUS\nHome of the Elite Conductors and the Champion.' },
+      { x: 7, y: 10, text: 'TERMINUS TUNNEL\nWild endgame trains ahead. North to the Grand Terminus.' },
+    ],
+  });
+  D('GrandTerminusLobby', {
+    name: 'GRAND TERMINUS LOBBY', indoor: true, floor: 'tile', wallTint: '#d8dce8', carpetTint: '#8b5230', music: 'depot',
+    rows: [
+      'WWWWWWWWWWWWW',
+      'pH..ccccc..Ep',
+      '.NN.ccccc.nn.',
+      '....ccccc....',
+      '....ccccc....',
+      'p...ccccc...p',
+      '....ccccc....',
+      '.Q..ccccc..e.',
+      '....ccccc....',
+      '....ccccc....',
+      'p...ccccc...p',
+      '......M......',
+    ],
+    warps: [{ x: 6, y: 11, to: 'TerminusTunnel', tx: 9, ty: 4, dir: 'down' }],
+  });
+  addSpecial('VictoryRoad', 'TERMINUS TUNNEL', 'mountain', null);
   addSpecial('SpaceStation', 'SPACE STATION', 'city', null);
   addSpecial('WeatherInstitute', 'WEATHER RESEARCH INSTITUTE', 'city', null);
   addSpecial('TrainMuseum', 'TRAIN MUSEUM', 'historic', null);

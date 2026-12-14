@@ -282,7 +282,7 @@
         effect: "With it your trains' DEFENSE reaches its highest tier in battle, steady as the mountain peak.",
         post: [
           'The clouds part every morning at the same moment. I have watched them for thirty years.',
-          'Go to Victory Road. The Elite Conductors will not be as gentle with you as I was.',
+          'Head north into Terminus Tunnel. The Elite Conductors will not be as gentle with you as I was.',
         ],
       },
     },

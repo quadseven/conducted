@@ -25,12 +25,13 @@
     mountain: { table: CD.encounterConfig.ENCOUNTER_TABLES.MOUNTAIN_TRAILS, rate: 26 },
     cave: { table: CD.encounterConfig.ENCOUNTER_TABLES.CAVE_DUNGEONS, rate: 26 },
     late: { table: CD.encounterConfig.ENCOUNTER_TABLES.LATE_GAME, rate: 30 },
+    terminus: { table: CD.encounterConfig.ENCOUNTER_TABLES.GRAND_TERMINUS, rate: 30 },
   };
   const expansionMaps = {
     Route2: 'route2', Route3: 'route3', Route4: 'route4', Route5: 'route5',
     Route6: 'route6', Route7: 'route7', Route8: 'route8',
     WhistlestopForest: 'grass', VoltageValley: 'grass', IronMountainRange: 'mountain',
-    SunsetDesert: 'late', FrozenTundra: 'mountain', VictoryRoad: 'cave',
+    SunsetDesert: 'late', FrozenTundra: 'mountain', TerminusTunnel: 'terminus', VictoryRoad: 'terminus',
     RadioactiveCaves: 'cave', MysteryTower: 'late', PowerPlant: 'late',
     SpaceStation: 'late', WeatherInstitute: 'grass', TrainMuseum: 'grass', HotSprings: 'grass',
   };

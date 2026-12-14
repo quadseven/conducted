@@ -241,4 +241,63 @@
     const greeter = TOWNS[town];
     map(town).npcs = (map(town).npcs || []).concat([Object.assign({ move: 'look' }, greeter)]);
   }
+
+  // 8-badge Conductor Inspector gate at the north exit of MonorailMountaintop.
+  function badgeList(st) { return (st && Array.isArray(st.badges)) ? st.badges : []; }
+  function hasAllEightBadges(st) {
+    const owned = badgeList(st);
+    const required = CD.gyms && Array.isArray(CD.gyms.LIST) ? CD.gyms.LIST : [];
+    return required.length > 0 && required.every(g => owned.includes(g.badge));
+  }
+  function badgeProgressCount(st) {
+    const owned = badgeList(st);
+    const required = CD.gyms && Array.isArray(CD.gyms.LIST) ? CD.gyms.LIST : [];
+    return required.filter(g => owned.includes(g.badge)).length;
+  }
+  function* blockTerminusGate() {
+    const count = badgeProgressCount(CD.state);
+    const total = (CD.gyms && Array.isArray(CD.gyms.LIST)) ? CD.gyms.LIST.length : 8;
+    const inspector = CD.overworld.npc('mtInspector');
+    if (inspector) CD.overworld.faceToward(inspector, CD.ow.player);
+    yield* U.say(
+      `Hold it! Terminus Tunnel leads north to the Grand Terminus Championship. Only conductors with all ${total} Rail Badges may pass. You hold ${count} of ${total} badges. Earn every Stationmaster's badge first!`,
+      { speaker: 'CONDUCTOR INSPECTOR' }
+    );
+    yield* CD.overworld.walk(CD.ow.player, ['down']);
+  }
+  map('MonorailMountaintop').npcs = (map('MonorailMountaintop').npcs || []).concat([
+    {
+      id: 'mtInspector', sprite: 'conductor', x: 8, y: 1, dir: 'right', move: 'still',
+      talk: function* () {
+        const st = CD.state || {};
+        const flags = (st.flags && typeof st.flags === 'object') ? st.flags : {};
+        if (!hasAllEightBadges(st)) {
+          const count = badgeProgressCount(st);
+          const total = (CD.gyms && Array.isArray(CD.gyms.LIST)) ? CD.gyms.LIST.length : 8;
+          yield* U.say(
+            `This north line enters Terminus Tunnel and leads to the Grand Terminus Championship. You have ${count} of ${total} Rail Badges. Collect all ${total} badges and I will clear your signal!`,
+            { speaker: 'CONDUCTOR INSPECTOR' }
+          );
+          return;
+        }
+        if (flags.champion) {
+          yield* U.say(
+            'Welcome back, Champion {PLAYER}! The north signal into Terminus Tunnel is always green for you.',
+            { speaker: 'CONDUCTOR INSPECTOR' }
+          );
+          return;
+        }
+        yield* U.say(
+          'All eight Rail Badges verified! The signal into Terminus Tunnel is green. Good luck at the Grand Terminus Championship!',
+          { speaker: 'CONDUCTOR INSPECTOR' }
+        );
+      },
+    },
+  ]);
+  map('MonorailMountaintop').triggers = (map('MonorailMountaintop').triggers || []).concat([
+    { x: 9, y: 1, cond: s => !hasAllEightBadges(s), script: blockTerminusGate },
+    { x: 10, y: 1, cond: s => !hasAllEightBadges(s), script: blockTerminusGate },
+    { x: 9, y: 0, cond: s => !hasAllEightBadges(s), script: blockTerminusGate },
+    { x: 10, y: 0, cond: s => !hasAllEightBadges(s), script: blockTerminusGate },
+  ]);
 })(window.CD);
