@@ -189,6 +189,30 @@ const sharedSurface = new Surface(W, SH);
     CD.vfx.ring(actual, cx, cy, r, col, a, thick);
     assert.deepStrictEqual(actual.data, expected.data, `ring(${cx},${cy},${r},a=${a}) must be a safe no-op`);
   }
+
+  // Independently derived hand-worked pixel assertions for ring():
+  // Background '#223344' = (34, 51, 68) -> packed 0xff443322.
+  // Ring cx=10, cy=10, r=5, col='#a2b3c4' = (162, 179, 196), a=0.5, thick=2.
+  // On horizontal axis y=10 (dy=0):
+  // - x=15, x=5: d=|5-5|=0 -> pa=0.5 -> (34+64, 51+64, 68+64) = (98, 115, 132) -> 0xff847362
+  // - x=14, x=16, x=4, x=6: d=1 -> pa=0.25 -> (34+32, 51+32, 68+32) = (66, 83, 100) -> 0xff645342
+  // - center (10,10), boundaries (13,10),(17,10),(7,10),(3,10), corners: d>=2 -> untouched 0xff443322
+  {
+    const bg = 0xff443322;
+    const onRing = 0xff847362;
+    const halfFalloff = 0xff645342;
+    const s = new Surface(21, 21).clear('#223344');
+    CD.vfx.ring(s, 10, 10, 5, '#a2b3c4', 0.5, 2);
+
+    assert.strictEqual(s.get(15, 10), onRing, 'ring right on-ring pixel (15,10) matches full-alpha blend');
+    assert.strictEqual(s.get(5, 10), onRing, 'ring left on-ring pixel (5,10) matches full-alpha blend');
+    for (const x of [14, 16, 4, 6]) {
+      assert.strictEqual(s.get(x, 10), halfFalloff, `ring half-falloff pixel (${x},10) matches quarter-alpha blend`);
+    }
+    for (const [x, y] of [[10, 10], [13, 10], [17, 10], [7, 10], [3, 10], [0, 0], [20, 0], [0, 20], [20, 20]]) {
+      assert.strictEqual(s.get(x, y), bg, `ring untouched pixel (${x},${y}) remains background`);
+    }
+  }
 }
 
 console.log('vfx-juice.test: ok');

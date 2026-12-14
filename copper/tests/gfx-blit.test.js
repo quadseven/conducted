@@ -336,4 +336,80 @@ checkEllipseA('rx=0 no-op', 40, 30, 20, 15, 0, 8, '#ff8844', 0.5);
 checkEllipseA('negative ry no-op', 40, 30, 20, 15, 8, -4, '#ff8844', 0.5);
 checkEllipseA('NaN radius no-op', 40, 30, 20, 15, 8, NaN, '#ff8844', 0.5);
 
+// --- Independently derived hand-worked pixel assertions ---
+// Expected packed 0xAABBGGRR values are computed directly from geometry and
+// linear alpha blending (dr + (cr - dr) * a), independent of ref* loops.
+{
+  // Surface.fillA: 6x6 background rgb(20, 40, 60) -> 0xff3c2814,
+  // fill rect (1, 2, 3, 2) with rgb(120, 140, 160) at a=0.5 -> rgb(70, 90, 110) = 0xff6e5a46.
+  const bg = 0xff3c2814;
+  const blended = 0xff6e5a46;
+  const surf = new Surface(6, 6).clear(rgb(20, 40, 60));
+  surf.fillA(1, 2, 3, 2, rgb(120, 140, 160), 0.5);
+  for (let y = 0; y < 6; y++) {
+    for (let x = 0; x < 6; x++) {
+      const inside = x >= 1 && x < 4 && y >= 2 && y < 4;
+      const expectedPx = inside ? blended : bg;
+      assert.strictEqual(
+        surf.get(x, y),
+        expectedPx,
+        `hand-derived fillA pixel (${x},${y}) expected 0x${expectedPx.toString(16)}`,
+      );
+    }
+  }
+}
+
+{
+  // Surface.ellipse: 7x7 background rgb(20, 40, 60) -> 0xff3c2814,
+  // centered circle cx=3.5, cy=3.5, rx=2, ry=2, fg=rgb(200, 100, 50) -> 0xff3264c8.
+  // Pixel center is (x + 0.5, y + 0.5), so nx = (x - 3) / 2, ny = (y - 3) / 2.
+  // Inside iff (x - 3)^2 + (y - 3)^2 <= 4 (center, 4 cardinal, 4 diagonal, 4 axis endpoints).
+  const bg = 0xff3c2814;
+  const fg = 0xff3264c8;
+  const insideSet = new Set([
+    '3,3',
+    '2,3', '4,3', '3,2', '3,4',
+    '2,2', '4,2', '2,4', '4,4',
+    '1,3', '5,3', '3,1', '3,5',
+  ]);
+  const surf = new Surface(7, 7).clear(rgb(20, 40, 60));
+  surf.ellipse(3.5, 3.5, 2, 2, rgb(200, 100, 50));
+  for (let y = 0; y < 7; y++) {
+    for (let x = 0; x < 7; x++) {
+      const expectedPx = insideSet.has(`${x},${y}`) ? fg : bg;
+      assert.strictEqual(
+        surf.get(x, y),
+        expectedPx,
+        `hand-derived ellipse pixel (${x},${y}) expected 0x${expectedPx.toString(16)}`,
+      );
+    }
+  }
+}
+
+{
+  // Surface.ellipseA: same 7x7 circle cx=3.5, cy=3.5, rx=2, ry=2 over rgb(20, 40, 60),
+  // blended with rgb(120, 140, 160) at a=0.5 -> rgb(70, 90, 110) = 0xff6e5a46 inside,
+  // untouched 0xff3c2814 outside/corners.
+  const bg = 0xff3c2814;
+  const blended = 0xff6e5a46;
+  const insideSet = new Set([
+    '3,3',
+    '2,3', '4,3', '3,2', '3,4',
+    '2,2', '4,2', '2,4', '4,4',
+    '1,3', '5,3', '3,1', '3,5',
+  ]);
+  const surf = new Surface(7, 7).clear(rgb(20, 40, 60));
+  surf.ellipseA(3.5, 3.5, 2, 2, rgb(120, 140, 160), 0.5);
+  for (let y = 0; y < 7; y++) {
+    for (let x = 0; x < 7; x++) {
+      const expectedPx = insideSet.has(`${x},${y}`) ? blended : bg;
+      assert.strictEqual(
+        surf.get(x, y),
+        expectedPx,
+        `hand-derived ellipseA pixel (${x},${y}) expected 0x${expectedPx.toString(16)}`,
+      );
+    }
+  }
+}
+
 console.log('gfx-blit.test: ok');
