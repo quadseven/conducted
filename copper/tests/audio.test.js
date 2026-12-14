@@ -200,4 +200,51 @@ assert.strictEqual(c.ev[c.ev.length - 1].midi, 61, 'd- is c#');
   }
 }
 
+// Lazy MML channel compilation, memoization, defensive snapshotting, and jingleSeconds.
+{
+  const lazy = H.load();
+  const lazySongs = lazy.CD.audio.songs;
+
+  // 1. Custom MML input is not compiled during define(), compiles once on first .chans access, and memoizes.
+  let compileReads = 0;
+  const instrumentedMml = {
+    replace(...args) {
+      compileReads++;
+      return 'o4 l4 c d e f'.replace(...args);
+    },
+  };
+  lazy.CD.audio.define('lazy_probe', { bpm: 120, loop: false, ch: [instrumentedMml] });
+  assert.strictEqual(compileReads, 0, 'define() does not eagerly compile MML channels');
+  assert.strictEqual(lazySongs.lazy_probe.id, 'lazy_probe', 'song id is preserved');
+  assert.strictEqual(lazySongs.lazy_probe.bpm, 120, 'song bpm is preserved');
+  assert.strictEqual(lazySongs.lazy_probe.loop, false, 'song loop flag is preserved');
+  assert.strictEqual(compileReads, 0, 'reading song metadata does not trigger channel compilation');
+  const firstChans = lazySongs.lazy_probe.chans;
+  assert.strictEqual(compileReads, 1, 'first .chans access compiles each channel once');
+  assert.strictEqual(firstChans.length, 1, 'compiled channel count matches input');
+  assert.strictEqual(firstChans[0].ev.length, 4, 'compiled channel contains expected notes');
+  const secondChans = lazySongs.lazy_probe.chans;
+  assert.strictEqual(secondChans, firstChans, 'subsequent .chans access returns the memoized array reference');
+  assert.strictEqual(compileReads, 1, 'subsequent .chans access does not recompile');
+  assert.strictEqual(lazySongs.piston.chans, lazySongs.piston.chans, 'production song .chans is memoized');
+
+  // 2. Defensive snapshot: mutating def.ch after define() does not change compiled channels.
+  const mutableCh = ['o4 l4 c e g', 'o3 l2 c g'];
+  lazy.CD.audio.define('snapshot_probe', { bpm: 120, loop: true, ch: mutableCh });
+  mutableCh[0] = 'o5 l1 a';
+  mutableCh.push('o5 l8 c d e f');
+  const snapChans = lazySongs.snapshot_probe.chans;
+  assert.strictEqual(snapChans.length, 2, 'mutating def.ch length after define() does not affect compiled chans');
+  assert.strictEqual(snapChans[0].ev.length, 3, 'mutating def.ch elements after define() does not affect compiled chans');
+  assert.strictEqual(snapChans[0].ev[0].midi, 60, 'compiled chans matches original def.ch snapshot');
+
+  // 3. jingleSeconds(id) works accurately on songs whose chans have not been accessed yet.
+  lazy.CD.audio.define('lazy_jingle', { bpm: 120, loop: false, ch: ['o4 l4 c d e f', 'o3 l2 c g'] });
+  assert.strictEqual(lazy.CD.audio.jingleSeconds('lazy_jingle'), 2, 'jingleSeconds computes duration for lazy custom song');
+  assert.strictEqual(lazy.CD.audio.jingleSeconds('unknown_song_id'), 0, 'jingleSeconds returns 0 for unknown song');
+  const healDuration = lazy.CD.audio.jingleSeconds('heal');
+  const expectedHealDuration = Math.max(...lazySongs.heal.chans.map(ch => ch.len)) * 60 / lazySongs.heal.bpm;
+  assert(healDuration > 0 && Math.abs(healDuration - expectedHealDuration) <= 1e-12, 'jingleSeconds matches compiled length for built-in jingle');
+}
+
 console.log('audio.test: ok (' + ids.length + ' songs)');

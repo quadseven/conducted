@@ -81,9 +81,14 @@
 
   const songs = {};      // id -> {bpm, chans:[{ev,len,loopAt,inst,vol}]}
   function define(id, def) {
+    const sources = Array.isArray(def.ch) ? def.ch.slice() : [];
+    let compiled = null;
     songs[id] = {
       id, bpm: def.bpm, loop: def.loop !== false,
-      chans: def.ch.map(src => compile(src)),
+      get chans() {
+        if (!compiled) compiled = sources.map(src => compile(src));
+        return compiled;
+      },
     };
   }
 
