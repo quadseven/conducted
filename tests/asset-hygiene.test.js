@@ -57,9 +57,11 @@ function stripHtmlComments(source) {
         const start = current.indexOf('<!--');
         if (start === -1) return current;
         const end = current.indexOf('-->', start + 4);
-        current = end === -1
-            ? current.slice(0, start)
-            : current.slice(0, start) + current.slice(end + 3);
+        if (end === -1) {
+            current = current.slice(0, start) + current.slice(start + 4);
+            continue;
+        }
+        current = current.slice(0, start) + current.slice(end + 3);
     }
 }
 
@@ -150,8 +152,8 @@ assert.equal(
     ''
 );
 assert.equal(
-    stripComments('<div><!-- unclosed comment', '.html'),
-    '<div>'
+    stripComments('<div><!-- broken <img src="assets/active.png">', '.html'),
+    '<div> broken <img src="assets/active.png">'
 );
 
 // 1. No tracked files in Git should match .gitignore rules outside deferred .playwright-mcp/.
