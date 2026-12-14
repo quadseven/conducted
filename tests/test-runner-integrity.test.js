@@ -10,9 +10,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { Worker } = require('node:worker_threads');
 
 const RUNNER = path.join(__dirname, '..', 'tools', 'run-tests.js');
+const COPPER_WORKER = path.join(__dirname, '..', 'tools', 'copper-worker.js');
 const source = fs.readFileSync(RUNNER, 'utf8');
+const workerSource = fs.readFileSync(COPPER_WORKER, 'utf8');
 
 // The runner must never assemble a command line, and it must stay importable
 // without running anything. Both are checked before the runner is required
@@ -20,14 +23,22 @@ const source = fs.readFileSync(RUNNER, 'utf8');
 function testNoCommandLines() {
     for (const forbidden of ['child_process', 'spawnSync', 'spawn(', 'execSync', 'execFile', 'exec(']) {
         assert.ok(!source.includes(forbidden), 'the runner must not shell out (' + forbidden + ')');
+        assert.ok(!workerSource.includes(forbidden), 'the copper worker must not shell out (' + forbidden + ')');
+    }
+    for (const forbiddenEval of ['eval:', 'eval(']) {
+        assert.ok(!source.includes(forbiddenEval), 'the runner must stay static without ' + forbiddenEval);
+        assert.ok(!workerSource.includes(forbiddenEval), 'the copper worker must stay static without ' + forbiddenEval);
     }
     assert.ok(source.includes('require.main === module'),
         'the runner runs the suites only when it is the entry point, so this test can require it');
+    assert.ok(workerSource.includes('require.main === module'),
+        'the copper worker attaches parentPort listeners only when it is the entry point');
 }
 
 testNoCommandLines();
 
 const { discover, NOT_HEADLESS, SUITE_DIRS, run, runAll } = require(RUNNER);
+const { resolveCopperSuite } = require(COPPER_WORKER);
 
 // Every suite the runner finds is a plain file in a suite directory. Nothing
 // outside those directories is ever run, and no name can point elsewhere.
@@ -165,6 +176,128 @@ async function testRunAllEnvConcurrency() {
     }
 }
 
+// tools/copper-worker.js strictly rejects invalid or path-traversal suite names.
+async function testCopperWorkerRejectsInvalidPaths() {
+    const invalidPaths = [
+        '',
+        '../package.json',
+        'copper/tests/../../package.json',
+        'tests/test-runner-integrity.test.js',
+        'copper/tests/harness.js',
+        'copper/tests/sub/nested.test.js',
+        'copper/tests\\smoke.test.js',
+        '/etc/passwd',
+        'smoke.test.js\0.txt',
+    ];
+
+    for (const bad of invalidPaths) {
+        assert.equal(resolveCopperSuite(bad), null, 'resolveCopperSuite rejects ' + JSON.stringify(bad));
+    }
+    assert.ok(
+        resolveCopperSuite('copper/tests/smoke.test.js').endsWith(path.join('copper', 'tests', 'smoke.test.js')),
+        'resolveCopperSuite accepts repo-relative copper/tests/*.test.js'
+    );
+    assert.ok(
+        resolveCopperSuite('smoke.test.js').endsWith(path.join('copper', 'tests', 'smoke.test.js')),
+        'resolveCopperSuite accepts basename *.test.js'
+    );
+
+    const w = new Worker(COPPER_WORKER, { stdout: true, stderr: true });
+    try {
+        let nextId = 0;
+        const send = suite => new Promise((resolve, reject) => {
+            const id = ++nextId;
+            const onMsg = msg => {
+                if (!msg || msg.id !== id) return;
+                w.off('message', onMsg);
+                w.off('error', onErr);
+                resolve(msg);
+            };
+            const onErr = err => {
+                w.off('message', onMsg);
+                w.off('error', onErr);
+                reject(err);
+            };
+            w.on('message', onMsg);
+            w.on('error', onErr);
+            w.postMessage({ id, suite });
+        });
+
+        for (const bad of invalidPaths) {
+            const res = await send(bad);
+            assert.equal(res.ok, false, 'worker rejects invalid suite ' + JSON.stringify(bad));
+            assert.match(res.output, /Invalid copper suite path/, 'worker explains invalid suite rejection');
+        }
+
+        const valid = await send('copper/tests/engine.test.js');
+        assert.equal(valid.ok, true, 'worker still runs a valid suite after rejecting invalid paths: ' + valid.output);
+        assert.ok(valid.output.trim().length > 0, 'valid suite output is captured');
+    } finally {
+        await w.terminate();
+    }
+}
+
+// Running multiple copper/tests/*.test.js suites via runAll preserves exact order and output.
+async function testRunAllPersistentCopperOrderAndOutput() {
+    const copperSuites = [
+        'copper/tests/engine.test.js',
+        'copper/tests/harness.test.js',
+    ];
+    const results = await runAll(copperSuites, { concurrency: 1 });
+    assert.deepEqual(
+        results.map(r => r.suite),
+        copperSuites,
+        'persistent Copper worker preserves exact input order'
+    );
+    for (const { suite, outcome } of results) {
+        assert.equal(outcome.ok, true, suite + ' passes on persistent worker: ' + outcome.output);
+        assert.ok(outcome.output.trim().length > 0, suite + ' captures non-empty output');
+    }
+    assert.notEqual(results[0].outcome.output, results[1].outcome.output, 'each suite keeps its own captured output');
+}
+
+// Persistent Copper workers recover cleanly if a suite throws or calls process.exit(1).
+async function testRunAllPersistentCopperRecovery() {
+    const suffix = process.pid + '-' + Date.now();
+    const throwName = '_tmp-copper-throw-' + suffix + '.test.js';
+    const exitName = '_tmp-copper-exit-' + suffix + '.test.js';
+    const okName = '_tmp-copper-ok-' + suffix + '.test.js';
+    const throwFile = path.join(__dirname, '..', 'copper', 'tests', throwName);
+    const exitFile = path.join(__dirname, '..', 'copper', 'tests', exitName);
+    const okFile = path.join(__dirname, '..', 'copper', 'tests', okName);
+
+    fs.writeFileSync(throwFile, 'console.log("before throw"); throw new Error("intentional boom");\n');
+    fs.writeFileSync(exitFile, 'console.log("before exit"); process.exit(1);\n');
+    fs.writeFileSync(okFile, 'console.log("recovered ok");\n');
+    try {
+        const suites = [
+            'copper/tests/' + throwName,
+            'copper/tests/' + okName,
+            'copper/tests/' + exitName,
+            'copper/tests/' + okName,
+        ];
+        const results = await runAll(suites, { concurrency: 1 });
+        assert.deepEqual(results.map(r => r.suite), suites, 'recovery run preserves exact suite order');
+
+        assert.equal(results[0].outcome.ok, false, 'throwing suite reports failure');
+        assert.match(results[0].outcome.output, /before throw/, 'stdout before throw is captured');
+        assert.match(results[0].outcome.output, /intentional boom/, 'thrown error message is captured');
+
+        assert.equal(results[1].outcome.ok, true, 'suite after throwing suite passes: ' + results[1].outcome.output);
+        assert.match(results[1].outcome.output, /recovered ok/, 'recovered worker captures next suite output');
+
+        assert.equal(results[2].outcome.ok, false, 'process.exit(1) suite reports failure');
+        assert.match(results[2].outcome.output, /before exit/, 'stdout before process.exit(1) is captured');
+
+        assert.equal(results[3].outcome.ok, true, 'suite after process.exit(1) passes on respawned worker: ' + results[3].outcome.output);
+        assert.match(results[3].outcome.output, /recovered ok/, 'respawned worker captures next suite output');
+    } finally {
+        fs.rmSync(throwFile, { force: true });
+        fs.rmSync(exitFile, { force: true });
+        fs.rmSync(okFile, { force: true });
+    }
+}
+
 (async () => {
     testDiscovery();
     testSkippedSuitesAreExplained();
@@ -173,6 +306,9 @@ async function testRunAllEnvConcurrency() {
     await testRunAllPreservesOrder();
     await testRunAllPreservesFailures();
     await testRunAllEnvConcurrency();
+    await testCopperWorkerRejectsInvalidPaths();
+    await testRunAllPersistentCopperOrderAndOutput();
+    await testRunAllPersistentCopperRecovery();
     console.log('Test runner integrity tests passed');
 })().catch(err => {
     console.error(err.stack || err);
