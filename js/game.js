@@ -187,6 +187,18 @@ Game.prototype.preloadAssets = function () {
     this.loadingProgress = 1;
 };
 
+Game.prototype.announce = function (message, opts) {
+    if (!message) return;
+    const announcer = (typeof window !== 'undefined' && window.ConductedA11yAnnouncer) ||
+        (typeof globalThis !== 'undefined' && globalThis.ConductedA11yAnnouncer);
+    if (announcer && typeof announcer.announcePolite === 'function') {
+        const res = announcer.announcePolite(message, opts);
+        if (res && typeof res.catch === 'function') {
+            res.catch(() => {});
+        }
+    }
+};
+
 // Central state transition. Clears any stale "just pressed" input so a key
 // buffered during one state can't auto-trigger an action in the next, and runs
 // per-state entry setup in one place.
@@ -202,6 +214,15 @@ Game.prototype.setState = function (next) {
     if (this.input) this.input.reset();
 
     switch (next) {
+        case CONSTANTS.STATES.TITLE:
+            this.announce('Grand Transit title screen. Press Enter to start.');
+            break;
+        case CONSTANTS.STATES.OVERWORLD:
+            this.announce(this.currentMap && this.currentMap.name ? `Overworld: ${this.currentMap.name}` : 'Overworld');
+            break;
+        case CONSTANTS.STATES.BATTLE:
+            this.announce('Battle started');
+            break;
         case CONSTANTS.STATES.MENU:
             this.menuSelection = 0;
             this.menuOverlay = null;
@@ -211,9 +232,17 @@ Game.prototype.setState = function (next) {
             this.saveSelection = 0;
             this.saveMessage = '';
             this.optionsSelection = 0;
+            this.announce(this.menuOptions && this.menuOptions[0] ? `Pause menu: ${this.menuOptions[0]}` : 'Pause menu');
             break;
         case CONSTANTS.STATES.BATTLE_SUMMARY:
             // caughtTrainResult is set by the caller before transitioning.
+            this.announce('Battle summary');
+            break;
+        case CONSTANTS.STATES.FAST_TRAVEL:
+            this.announce('Fast travel map');
+            break;
+        case CONSTANTS.STATES.WHITEOUT:
+            this.announce('All trains fainted. Returning to station.');
             break;
     }
 };
@@ -2143,8 +2172,10 @@ Game.prototype.updateMainMenu = function () {
     // Navigation
     if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
         this.menuSelection = (this.menuSelection - 1 + this.menuOptions.length) % this.menuOptions.length;
+        this.announce(this.menuOptions[this.menuSelection]);
     } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
         this.menuSelection = (this.menuSelection + 1) % this.menuOptions.length;
+        this.announce(this.menuOptions[this.menuSelection]);
     }
 
     // Select core option
@@ -2155,20 +2186,28 @@ Game.prototype.updateMainMenu = function () {
             this.bagMode = 'list';
             this.bagSelection = 0;
             this.selectedItem = null;
+            const itemMap = (this.player && this.player.items) || {};
+            const items = Object.keys(itemMap).filter(k => itemMap[k] > 0);
+            this.announce(items.length > 0 ? `Bag: ${items[0]}` : 'Bag: empty');
         } else if (option === 'TRAINS') {
             this.menuOverlay = 'TRAINS';
             this.trainSelection = 0;
+            const first = this.player && this.player.party && this.player.party[0];
+            this.announce(first ? `Trains: ${first.nickname || (first.species && first.species.name) || ''}` : 'Trains');
         } else if (option === 'SAVE') {
             this.menuOverlay = 'SAVE';
             this.saveSelection = 0;
             this.saveMessage = '';
+            this.announce('Save game: Yes');
         } else if (option === 'OPTIONS') {
             this.menuOverlay = 'OPTIONS';
             this.optionsSelection = 0;
+            this.announce(`Options: Audio ${(this.audio && this.audio.muted) ? 'OFF' : 'ON'}`);
         } else if (option === 'TRAINDEX') {
             this.menuOverlay = 'TRAINDEX';
             this.traindexSelection = 0;
             this.traindexFilter = { status: 'ALL', letter: '' };
+            this.announce('Traindex');
         }
         return;
     }
@@ -2195,10 +2234,15 @@ Game.prototype.updateMenuBag = function () {
                      this.input.isKeyJustPressed('Escape');
 
     if (this.bagMode === 'use_on_train') {
+        const party = (this.player && Array.isArray(this.player.party)) ? this.player.party : [];
         if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
             this.trainSelection = Math.max(0, this.trainSelection - 1);
+            const t = party[this.trainSelection];
+            if (t) this.announce(t.nickname || (t.species && t.species.name) || '');
         } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
-            this.trainSelection = Math.min(this.player.party.length - 1, this.trainSelection + 1);
+            this.trainSelection = Math.min(Math.max(0, party.length - 1), this.trainSelection + 1);
+            const t = party[this.trainSelection];
+            if (t) this.announce(t.nickname || (t.species && t.species.name) || '');
         }
 
         if (this.input.isKeyJustPressed('Enter') || this.input.isKeyJustPressed('z') || this.input.isVirtualKeyJustPressed('a')) {
@@ -2210,13 +2254,24 @@ Game.prototype.updateMenuBag = function () {
         return;
     }
 
-    const items = Object.keys(this.player.items).filter(k => this.player.items[k] > 0);
+    const itemMap = (this.player && this.player.items) ? this.player.items : {};
+    const items = Object.keys(itemMap).filter(k => itemMap[k] > 0);
     this.bagSelection = Math.min(this.bagSelection, Math.max(0, items.length - 1));
     if (items.length > 0) {
         if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
             this.bagSelection = Math.max(0, this.bagSelection - 1);
+            const itemId = items[this.bagSelection];
+            if (itemId) {
+                const def = (typeof Items !== 'undefined' && typeof Items.get === 'function') ? Items.get(itemId) : null;
+                this.announce(`${(def && def.name) || itemId} x${itemMap[itemId]}`);
+            }
         } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
             this.bagSelection = Math.min(items.length - 1, this.bagSelection + 1);
+            const itemId = items[this.bagSelection];
+            if (itemId) {
+                const def = (typeof Items !== 'undefined' && typeof Items.get === 'function') ? Items.get(itemId) : null;
+                this.announce(`${(def && def.name) || itemId} x${itemMap[itemId]}`);
+            }
         }
 
         if (this.input.isKeyJustPressed('Enter') || this.input.isKeyJustPressed('z') || this.input.isVirtualKeyJustPressed('a')) {
@@ -2428,8 +2483,14 @@ Game.prototype.updateMenuOptions = function () {
 
     if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
         this.optionsSelection = (this.optionsSelection - 1 + 2) % 2;
+        this.announce(this.optionsSelection === 0
+            ? `Audio ${(this.audio && this.audio.muted) ? 'OFF' : 'ON'}`
+            : `Text speed ${this.textSpeedSetting || 'MID'}`);
     } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
         this.optionsSelection = (this.optionsSelection + 1) % 2;
+        this.announce(this.optionsSelection === 0
+            ? `Audio ${(this.audio && this.audio.muted) ? 'OFF' : 'ON'}`
+            : `Text speed ${this.textSpeedSetting || 'MID'}`);
     }
 
     const toggle = this.input.isKeyJustPressed('ArrowLeft') || this.input.isVirtualKeyJustPressed('left') ||
@@ -2439,12 +2500,15 @@ Game.prototype.updateMenuOptions = function () {
 
     if (toggle) {
         if (this.optionsSelection === 0) {
+            if (!this.audio) return;
             this.audio.muted = !this.audio.muted;
             if (this.audio.muted) {
-                this.audio.stopMusic();
+                if (typeof this.audio.stopMusic === 'function') this.audio.stopMusic();
             } else {
-                this.audio.playMusic('overworld');
+                if (typeof this.audio.playMusic === 'function') this.audio.playMusic('overworld');
             }
+            if (typeof this.onMuteChange === 'function') this.onMuteChange(this.audio.muted);
+            this.announce(this.audio.muted ? 'Audio muted' : 'Audio unmuted', { force: true });
         } else if (this.optionsSelection === 1) {
             const speeds = ['SLOW', 'MID', 'FAST'];
             const speedValues = { SLOW: 20, MID: 35, FAST: 60 };
@@ -2454,6 +2518,7 @@ Game.prototype.updateMenuOptions = function () {
             if (this.dialogueBox) {
                 this.dialogueBox.textSpeed = speedValues[this.textSpeedSetting];
             }
+            this.announce(`Text speed ${this.textSpeedSetting}`, { force: true });
         }
         if (this.audio && typeof this.audio.playSound === 'function') {
             this.audio.playSound('select');

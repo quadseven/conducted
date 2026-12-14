@@ -199,7 +199,7 @@ C.overworld.script(C.menu.card(), 'card'); h.step(3); h.draw(); h.press('a', 4);
 {
   // Escape Ticket warps to CD.state.lastHeal, consumes the item, and closes the bag
   assert.strictEqual(C.items.get('escape').fx.escape, true, 'escape item carries fx.escape');
-  assert.strictEqual(C.items.get('mapcase'), undefined, 'unused mapcase item is removed');
+  assert.strictEqual(C.items.get('mapcase').name, 'RAIL MAP', 'mapcase item is RAIL MAP');
   C.newState();
   C.state.flags.gotStarter = true;
   C.state.party.push(C.train.make(1, 10));

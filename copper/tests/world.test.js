@@ -78,7 +78,7 @@ console.log('world.test: ok (' + ids.length + ' maps)');
 {
   const fs = require('fs'), path = require('path');
   const root = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');
-  const own = H.scripts().map(s => 'copper/' + s);
+  const own = H.scripts().map(s => path.posix.normalize('copper/' + s));
   const main = [];
   let i = 0;
   while ((i = root.indexOf('<script', i)) >= 0) { const e = root.indexOf('>', i), tag = root.slice(i, e), a = tag.indexOf('src="'); if (a >= 0) main.push(tag.slice(a + 5, tag.indexOf('"', a + 5))); i = e; }

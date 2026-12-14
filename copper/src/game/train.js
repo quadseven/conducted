@@ -94,12 +94,20 @@
     const b = CD.species.get(fromSpecies).base;
     for (const k of STATS) t.ev[k] = Math.min(65535, (t.ev[k] || 0) + b[k]);
   }
-  // Level evolution fires only at or after the threshold; item evolution only with its item
+  // Level evolution fires only at or after the threshold; item evolution only with its item.
+  // For branched evolutions (array `into`), select deterministically by stat comparison
+  // (atk > def selects the second branch, otherwise the first branch as tie-breaker).
   function evolveTarget(t, item) {
     const e = CD.species.get(t.id).evo;
     if (!e) return null;
     if (e.item) return item === e.item ? e.into : null;
-    return !item && t.level >= e.level ? (Array.isArray(e.into) ? e.into[0] : e.into) : null;
+    if (item || t.level < e.level) return null;
+    if (Array.isArray(e.into)) {
+      if (e.into.length < 2) return e.into[0] || null;
+      const stats = t.stats || calcStats(t);
+      return stats.atk > stats.def ? e.into[1] : e.into[0];
+    }
+    return e.into;
   }
   function evolve(t, into) {
     t.id = into;

@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1a1422">
 <meta name="description" content="CONDUCTED: Copper Version. A train-collecting adventure where every pixel, tile and song is made in code.">
 <title>Conducted: Copper Version</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231a1422'/%3E%3Crect x='3' y='6' width='9' height='5' fill='%23c07a4a'/%3E%3Crect x='9' y='3' width='4' height='8' fill='%238b5230'/%3E%3Crect x='4' y='3' width='2' height='3' fill='%233a3440'/%3E%3Ccircle cx='5' cy='12' r='1.6' fill='%23f7f0dc'/%3E%3Ccircle cx='10' cy='12' r='1.6' fill='%23f7f0dc'/%3E%3C/svg%3E">
 <style>
-  :root { --bg: #1a1422; --bg2: #231a2e; --ink: #f7f0dc; --dim: #8a7a90; --copper: #c07a4a; --screen-bottom: 70vh;
+  :root { --bg: #1a1422; --bg2: #231a2e; --ink: #f7f0dc; --dim: #a99bb0; --dpad-arrow: #b8afd4; --copper: #c07a4a; --screen-bottom: 70vh;
     --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); }
-  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; color: var(--ink); font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  html, body { margin: 0; height: 100%; min-height: 100dvh; background: var(--bg); overflow: auto; color: var(--ink); font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
   body { background:
       repeating-linear-gradient(90deg, transparent 0 22px, rgba(255,255,255,.018) 22px 26px),
       radial-gradient(ellipse at 50% 35%, #2c2138 0%, var(--bg) 70%); }
@@ -27,6 +27,7 @@
   #dpad, #pad .btn { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
   #dpad { width: clamp(112px, 36vw, 144px); height: clamp(112px, 36vw, 144px); left: max(20px, env(safe-area-inset-left)); top: calc(50% - 76px); }
   #dpad svg { width: 100%; height: 100%; display: block; }
+  #dpad .dpad-arrows { fill: var(--dpad-arrow); }
   #dpad .hl { opacity: 0; transition: opacity .05s; }
   #dpad.up .hl.u, #dpad.down .hl.d, #dpad.left .hl.l, #dpad.right .hl.r { opacity: .28; }
   #pad .btn { border: 0; padding: 0; margin: 0; cursor: pointer; font: 800 20px/1 ui-sans-serif, system-ui, sans-serif; }
@@ -58,26 +59,52 @@
   #pad-toggle:hover, #pad-toggle[aria-pressed="true"] { color: #cfc6e6; border-color: #6b5f8a; }
   #pad-toggle:active { transform: scale(0.94); }
   #pad-toggle svg { width: 16px; height: 16px; display: block; }
+
+  /* persistent audio mute bar */
+  #top-bar { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 12; display: flex; align-items: center; }
+  body.landscape #top-bar { top: auto; right: auto; left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); }
+  #mute-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--copper);
+    background: rgba(35, 26, 46, 0.94); color: var(--ink); font: 600 11px/1 ui-monospace, monospace; letter-spacing: .04em; cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0,0,0,.45); -webkit-tap-highlight-color: transparent; transition: background .15s, border-color .15s, transform .1s; }
+  #mute-toggle:hover { background: #332542; border-color: #e09a6c; }
+  #mute-toggle[aria-pressed="true"] { border-color: #9b90b8; color: #d8cee8; }
+  #mute-toggle:active { transform: scale(0.96); }
+  #mute-toggle svg { width: 14px; height: 14px; color: #e09a6c; flex: 0 0 auto; display: block; }
+  #mute-toggle[aria-pressed="true"] svg { color: #b8afd4; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 </style>
+<link rel="stylesheet" href="focus-tokens.css">
 </head>
 <body>
-<canvas id="screen" width="240" height="160" aria-label="Conducted game screen"></canvas>
+<header id="top-bar">
+  <button id="mute-toggle" type="button" aria-pressed="false" title="Toggle game audio (M)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+    </svg>
+    <span id="mute-toggle-label">Mute audio</span>
+  </button>
+</header>
+<main id="game-main">
+<canvas id="screen" width="240" height="160" aria-label="Conducted: Copper Version game screen"></canvas>
 <p id="help"><kbd>&#8593;&#8595;&#8592;&#8594;</kbd>/<kbd>WASD</kbd> move &nbsp; <kbd>Z</kbd> A &nbsp; <kbd>X</kbd> B (hold to run) &nbsp; <kbd>Enter</kbd> START &nbsp; <kbd>M</kbd> sound &nbsp;&middot;&nbsp; every pixel and note is made in code</p>
-<div id="pad" hidden>
+</main>
+<nav id="pad" aria-label="Touch game controls" hidden>
   <div id="dpad" role="group" aria-label="Direction pad">
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <g fill="#0a0812" transform="translate(0 4)"><rect x="33" y="0" width="34" height="100" rx="8"/><rect x="0" y="33" width="100" height="34" rx="8"/></g>
       <g fill="#3c3450"><rect x="33" y="0" width="34" height="100" rx="8"/><rect x="0" y="33" width="100" height="34" rx="8"/></g>
       <g fill="#fff"><rect class="hl u" x="33" y="0" width="34" height="34" rx="8"/><rect class="hl d" x="33" y="66" width="34" height="34" rx="8"/><rect class="hl l" x="0" y="33" width="34" height="34" rx="8"/><rect class="hl r" x="66" y="33" width="34" height="34" rx="8"/></g>
       <circle cx="50" cy="50" r="9" fill="#2a2438"/>
-      <g fill="#7a7098"><path d="M50 8l7 9H43z"/><path d="M50 92l7-9H43z"/><path d="M8 50l9-7v14z"/><path d="M92 50l-9-7v14z"/></g>
+      <g class="dpad-arrows" fill="#b8afd4"><path d="M50 8l7 9H43z"/><path d="M50 92l7-9H43z"/><path d="M8 50l9-7v14z"/><path d="M92 50l-9-7v14z"/></g>
     </svg>
   </div>
   <button class="btn ab" data-btn="b" aria-label="B">B</button>
   <button class="btn ab" data-btn="a" aria-label="A">A</button>
   <button class="btn pill" data-btn="select" aria-label="Select">SELECT</button>
   <button class="btn pill" data-btn="start" aria-label="Start">START</button>
-</div>
+</nav>
 <button id="pad-toggle" type="button" aria-label="Toggle touch controller" aria-pressed="false" title="Toggle on-screen controller">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <rect x="2" y="6" width="20" height="12" rx="4"/>
@@ -87,6 +114,9 @@
     <line x1="18" y1="11" x2="18.01" y2="11"/>
   </svg>
 </button>
+<div id="a11y-live-polite" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="a11y-live-assertive" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+<script src="js/a11y-announcer.js"></script>
 <script src="copper/src/core/gfx.js"></script>
 <script src="copper/src/core/font.js"></script>
 <script src="copper/src/core/input.js"></script>

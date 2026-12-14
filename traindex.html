@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Traindex - All 151 Train Species</title>
     <style>
+        :root {
+            --badge-ink-dark: #1a1a1a;
+            --evo-ink-1: #3b1024;
+            --evo-ink-2: #0f2942;
+            --evo-ink-3: #2e1505;
+            --train-number-muted: #595959;
+        }
+
         * {
             margin: 0;
             padding: 0;
@@ -77,13 +85,6 @@
             max-width: 100%;
         }
 
-        .controls input:focus-visible,
-        .controls select:focus-visible,
-        .back-button:focus-visible {
-            outline: 3px solid #ffd700;
-            outline-offset: 2px;
-        }
-
         .catalog-status {
             text-align: center;
             font-size: 15px;
@@ -148,7 +149,7 @@
 
         .evolution-stage-label {
             font-size: 11px;
-            color: #fff;
+            color: var(--badge-ink-dark);
             font-weight: bold;
             margin-bottom: 5px;
             text-transform: uppercase;
@@ -158,14 +159,17 @@
         }
 
         .evolution-stage:nth-child(1) .evolution-stage-label {
+            color: var(--evo-ink-1);
             background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
         }
 
         .evolution-stage:nth-child(2) .evolution-stage-label {
+            color: var(--evo-ink-2);
             background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%);
         }
 
         .evolution-stage:nth-child(3) .evolution-stage-label {
+            color: var(--evo-ink-3);
             background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
         }
 
@@ -183,7 +187,7 @@
 
         .train-number {
             font-size: 14px;
-            color: #888;
+            color: var(--train-number-muted);
             font-weight: bold;
         }
 
@@ -210,14 +214,14 @@
             text-transform: uppercase;
         }
 
-        .type-STEAM { background: #B0B0B0; }
+        .type-STEAM { background: #B0B0B0; color: var(--badge-ink-dark); }
         .type-ELECTRIC { background: #F8D030; color: #000; }
         .type-DIESEL { background: #705848; }
-        .type-MAGLEV { background: #A890F0; }
-        .type-FREIGHT { background: #B8A038; }
-        .type-PASSENGER { background: #A8A878; }
+        .type-MAGLEV { background: #A890F0; color: var(--badge-ink-dark); }
+        .type-FREIGHT { background: #B8A038; color: var(--badge-ink-dark); }
+        .type-PASSENGER { background: #A8A878; color: var(--badge-ink-dark); }
         .type-NUCLEAR { background: #A040A0; }
-        .type-MONORAIL { background: #A8B820; }
+        .type-MONORAIL { background: #A8B820; color: var(--badge-ink-dark); }
 
         .train-stats {
             font-size: 11px;
@@ -265,6 +269,7 @@
             display: block;
         }
     </style>
+    <link rel="stylesheet" href="focus-tokens.css">
 </head>
 <body>
     <nav aria-label="Breadcrumb">

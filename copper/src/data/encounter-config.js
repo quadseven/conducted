@@ -46,6 +46,110 @@
       { species: 34, minLevel: 6, maxLevel: 7, weight: 3 }, // BRAWLCAR (Diesel)
     ],
 
+    // Route 2 - Coastal Line (between Coal Harbor and Voltage City)
+    ROUTE_2_COASTAL: [
+      { species: 87, minLevel: 8, maxLevel: 11, weight: 14 }, // SCHOOLBUS (Passenger)
+      { species: 91, minLevel: 9, maxLevel: 12, weight: 13 }, // TRAMSIT (Electric/Passenger)
+      { species: 97, minLevel: 9, maxLevel: 12, weight: 12 }, // UNITRAIN (Passenger)
+      { species: 80, minLevel: 8, maxLevel: 11, weight: 11 }, // GRAINERY (Freight)
+      { species: 117, minLevel: 9, maxLevel: 12, weight: 11 }, // BRANCHWAY (Passenger)
+      { species: 107, minLevel: 9, maxLevel: 12, weight: 10 }, // CLASSIQUE (Passenger)
+      { species: 115, minLevel: 9, maxLevel: 12, weight: 9 }, // SIDETRACK (Diesel)
+      { species: 99, minLevel: 10, maxLevel: 12, weight: 8 }, // VERSATILE (Passenger)
+      { species: 86, minLevel: 10, maxLevel: 12, weight: 5 }, // HOSPITRAIN (Passenger)
+      { species: 70, minLevel: 11, maxLevel: 12, weight: 4 }, // MARINETRAIN (Freight/Monorail)
+      { species: 75, minLevel: 10, maxLevel: 12, weight: 3 }, // EUROSTEAM (Steam/Passenger)
+    ],
+
+    // Route 3 - Voltage Valley (beyond Voltage City)
+    ROUTE_3_VOLTAGE_VALLEY: [
+      { species: 136, minLevel: 14, maxLevel: 17, weight: 14 }, // TELEGRAF (Electric)
+      { species: 125, minLevel: 14, maxLevel: 17, weight: 13 }, // SIGNALER (Electric)
+      { species: 129, minLevel: 15, maxLevel: 18, weight: 12 }, // TICKETRON (Electric)
+      { species: 71, minLevel: 15, maxLevel: 18, weight: 11 }, // BULLETER (Electric)
+      { species: 134, minLevel: 15, maxLevel: 18, weight: 10 }, // LAMPLIGHT (Electric)
+      { species: 89, minLevel: 15, maxLevel: 18, weight: 9 }, // POLICAR (Electric)
+      { species: 98, minLevel: 15, maxLevel: 18, weight: 8 }, // OMNIBUS (Passenger/Electric)
+      { species: 103, minLevel: 16, maxLevel: 18, weight: 7 }, // MODERNIA (Electric)
+      { species: 113, minLevel: 16, maxLevel: 18, weight: 6 }, // JUNCTION (Electric/Freight)
+      { species: 122, minLevel: 16, maxLevel: 18, weight: 5 }, // CONDUCTOR (Passenger)
+      { species: 4, minLevel: 14, maxLevel: 16, weight: 5 }, // SPARKART (Electric)
+    ],
+
+    // Route 4 - Whistlestop Way (approaching Steamspring Village)
+    ROUTE_4_WHISTLESTOP: [
+      { species: 19, minLevel: 18, maxLevel: 21, weight: 14 }, // EMBERN (Steam)
+      { species: 81, minLevel: 18, maxLevel: 21, weight: 13 }, // LUMBERYARD (Freight/Passenger)
+      { species: 101, minLevel: 19, maxLevel: 22, weight: 12 }, // HERITAGER (Steam)
+      { species: 95, minLevel: 19, maxLevel: 22, weight: 11 }, // DUALRAIL (Passenger)
+      { species: 123, minLevel: 19, maxLevel: 22, weight: 10 }, // ENGINEAR (Steam)
+      { species: 128, minLevel: 19, maxLevel: 22, weight: 9 }, // PORTERWAY (Freight/Passenger)
+      { species: 88, minLevel: 20, maxLevel: 22, weight: 8 }, // FIRETRUCK (Steam/Diesel)
+      { species: 73, minLevel: 20, maxLevel: 22, weight: 7 }, // ORIENTALIST (Passenger)
+      { species: 76, minLevel: 20, maxLevel: 22, weight: 6 }, // AMTRACTION (Diesel/Passenger)
+      { species: 85, minLevel: 20, maxLevel: 22, weight: 5 }, // PEACELINER (Passenger/Monorail)
+      { species: 1, minLevel: 18, maxLevel: 20, weight: 5 }, // STEAMINI (Steam)
+    ],
+
+    // Route 5 - Iron Mountain (between Diesel Den and Maglev Heights)
+    ROUTE_5_IRON_MOUNTAIN: [
+      { species: 82, minLevel: 24, maxLevel: 27, weight: 13 }, // IRONCROSS (Freight)
+      { species: 84, minLevel: 24, maxLevel: 27, weight: 12 }, // ARMORDILLO (Freight/Diesel)
+      { species: 105, minLevel: 24, maxLevel: 27, weight: 12 }, // PIONEAR (Diesel)
+      { species: 114, minLevel: 25, maxLevel: 28, weight: 11 }, // SWITCHBACK (Monorail/Diesel)
+      { species: 93, minLevel: 25, maxLevel: 28, weight: 10 }, // FUNICULAR (Monorail/Freight)
+      { species: 120, minLevel: 25, maxLevel: 28, weight: 9 }, // RAILYARD (Freight)
+      { species: 124, minLevel: 25, maxLevel: 28, weight: 9 }, // BRAKEMAN (Freight)
+      { species: 77, minLevel: 26, maxLevel: 28, weight: 7 }, // CARGOPLEX (Freight)
+      { species: 83, minLevel: 26, maxLevel: 28, weight: 7 }, // GOLDRUSHER (Freight/Maglev)
+      { species: 31, minLevel: 24, maxLevel: 26, weight: 5 }, // LEVITOT (Maglev)
+      { species: 7, minLevel: 24, maxLevel: 26, weight: 5 }, // DIESLING (Diesel)
+    ],
+
+    // Route 6 - The Old Siding (between Maglev Heights and Ghost Rail Graveyard)
+    ROUTE_6_OLD_SIDING: [
+      { species: 49, minLevel: 30, maxLevel: 33, weight: 13 }, // SHADOWLINE (Diesel)
+      { species: 119, minLevel: 30, maxLevel: 33, weight: 12 }, // LOOPBACK (Maglev)
+      { species: 100, minLevel: 30, maxLevel: 33, weight: 11 }, // TRANSFORMOTIVE (Maglev/Passenger)
+      { species: 121, minLevel: 31, maxLevel: 34, weight: 10 }, // STATIONMASTER (Passenger/Maglev)
+      { species: 112, minLevel: 31, maxLevel: 34, weight: 10 }, // TERMINUS (Freight/Maglev)
+      { species: 131, minLevel: 31, maxLevel: 34, weight: 9 }, // HOROLOGIUM (Maglev)
+      { species: 139, minLevel: 31, maxLevel: 34, weight: 9 }, // SATELLINK (Maglev)
+      { species: 61, minLevel: 32, maxLevel: 34, weight: 7 }, // CHRONOCART (Maglev)
+      { species: 62, minLevel: 32, maxLevel: 34, weight: 7 }, // SPATIALWAY (Maglev)
+      { species: 67, minLevel: 32, maxLevel: 34, weight: 6 }, // HYPERLOOP (Maglev/Electric)
+      { species: 69, minLevel: 32, maxLevel: 34, weight: 6 }, // AEROPRESS (Maglev/Passenger)
+    ],
+
+    // Route 7 - Sunset Desert (between Ghost Rail Graveyard and Nuclear Station)
+    ROUTE_7_SUNSET_DESERT: [
+      { species: 46, minLevel: 36, maxLevel: 39, weight: 14 }, // WYRMCAR (Nuclear)
+      { species: 79, minLevel: 36, maxLevel: 39, weight: 13 }, // OILSLICK (Diesel/Nuclear)
+      { species: 65, minLevel: 37, maxLevel: 40, weight: 12 }, // NUCLEON (Nuclear)
+      { species: 66, minLevel: 37, maxLevel: 40, weight: 11 }, // FUSIONEER (Nuclear/Steam)
+      { species: 68, minLevel: 37, maxLevel: 40, weight: 11 }, // SUBWAYVERN (Nuclear/Diesel)
+      { species: 64, minLevel: 38, maxLevel: 40, weight: 10 }, // QUANTUMLINE (Maglev/Nuclear)
+      { species: 63, minLevel: 38, maxLevel: 40, weight: 9 }, // GRAVITRAK (Maglev/Freight)
+      { species: 149, minLevel: 38, maxLevel: 40, weight: 8 }, // MYTHRILWAY (Maglev/Nuclear)
+      { species: 150, minLevel: 39, maxLevel: 40, weight: 6 }, // ADAMANTRAIN (Freight/Nuclear)
+      { species: 151, minLevel: 39, maxLevel: 40, weight: 6 }, // MEGALOCOMOTIVE (Steam/Nuclear)
+    ],
+
+    // Route 8 - Frozen Tundra (between Nuclear Station and Monorail Mountaintop)
+    ROUTE_8_FROZEN_TUNDRA: [
+      { species: 37, minLevel: 42, maxLevel: 45, weight: 12 }, // CHILLDREN (Monorail)
+      { species: 55, minLevel: 42, maxLevel: 45, weight: 12 }, // TWINKLEWAY (Monorail)
+      { species: 92, minLevel: 42, maxLevel: 46, weight: 11 }, // CABLEWAY (Monorail)
+      { species: 94, minLevel: 43, maxLevel: 46, weight: 11 }, // MONORIDER (Monorail)
+      { species: 90, minLevel: 43, maxLevel: 46, weight: 10 }, // AMBULANCHE (Passenger/Monorail)
+      { species: 74, minLevel: 44, maxLevel: 47, weight: 10 }, // TRANSIBERIAN (Diesel/Monorail)
+      { species: 111, minLevel: 44, maxLevel: 47, weight: 9 }, // PRIMERIDIAN (Monorail)
+      { species: 144, minLevel: 44, maxLevel: 47, weight: 8 }, // SILVERSTREAM (Monorail)
+      { species: 110, minLevel: 45, maxLevel: 48, weight: 7 }, // EXCELSIOR (Maglev/Monorail)
+      { species: 148, minLevel: 46, maxLevel: 48, weight: 5 }, // CRYSTALLINE (Monorail/Maglev)
+      { species: 147, minLevel: 46, maxLevel: 48, weight: 5 }, // DIAMONDEXPRESS (Monorail/Nuclear)
+    ],
+
     // Route 5-10: Mix of types as player explores
     MID_GAME_GRASS: [
       { species: 59, minLevel: 11, maxLevel: 13, weight: 25 }, // ROUTINER (Passenger)
@@ -190,12 +294,53 @@
       },
     },
 
-    // Later routes will be added here as the game progresses
-    // These are placeholders showing the structure
+    // Dedicated reachable route tables
+    'Route2': {
+      grass: {
+        table: ENCOUNTER_TABLES.ROUTE_2_COASTAL,
+        rate: 26,
+      },
+    },
+
+    'Route3': {
+      grass: {
+        table: ENCOUNTER_TABLES.ROUTE_3_VOLTAGE_VALLEY,
+        rate: 26,
+      },
+    },
+
+    'Route4': {
+      grass: {
+        table: ENCOUNTER_TABLES.ROUTE_4_WHISTLESTOP,
+        rate: 26,
+      },
+    },
+
     'Route5': {
       grass: {
-        table: ENCOUNTER_TABLES.MID_GAME_GRASS,
+        table: ENCOUNTER_TABLES.ROUTE_5_IRON_MOUNTAIN,
         rate: 26,
+      },
+    },
+
+    'Route6': {
+      grass: {
+        table: ENCOUNTER_TABLES.ROUTE_6_OLD_SIDING,
+        rate: 28,
+      },
+    },
+
+    'Route7': {
+      grass: {
+        table: ENCOUNTER_TABLES.ROUTE_7_SUNSET_DESERT,
+        rate: 28,
+      },
+    },
+
+    'Route8': {
+      grass: {
+        table: ENCOUNTER_TABLES.ROUTE_8_FROZEN_TUNDRA,
+        rate: 30,
       },
     },
 

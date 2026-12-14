@@ -434,26 +434,37 @@
 
   function useItem(ev, b, si, a) {
     const item = CD.items.get(a.id);
+    if (!item) return;
     const s = b.sides[si];
     if (si === 1) {
       const t = act(s);
+      if (!t) return;
       ev.push({ t: 'text', s: `${b.trainer.name} used a ${item.name}!` });
-      healHp(ev, b, 1, item.fx.hp || 50);
+      healHp(ev, b, 1, item.fx.full ? t.stats.hp : (item.fx.hp || 50));
       return;
     }
     if (item.kind === 'ball') { ev.push({ t: 'ball', result: a.result }); if (a.result && a.result.caught) { b.over = true; b.outcome = 'caught'; } return; }
     const target = s.party[a.target === undefined ? s.active : a.target];
+    if (!target) return;
     ev.push({ t: 'text', s: `{PLAYER} used a ${item.name}!` });
-    if (item.fx.hp) {
-      const from = target.hp; target.hp = Math.min(target.stats.hp, target.hp + item.fx.hp);
-      if (target === act(s)) ev.push({ t: 'hp', side: 0, from, to: target.hp });
-      ev.push({ t: 'text', s: `${T.name(target)} recovered ${target.hp - from} HP!` });
-    } else if (item.fx.cure) {
-      target.status = null; if (target === act(s)) { ev.push({ t: 'status', side: 0, st: null }); s.vol.conf = 0; }
-      ev.push({ t: 'text', s: `${T.name(target)} is back in working order!` });
-    } else if (item.fx.revive) {
-      target.hp = Math.floor(target.stats.hp * item.fx.revive);
+    if (item.fx.revive) {
+      target.hp = Math.max(1, Math.floor(target.stats.hp * item.fx.revive));
+      target.status = null;
       ev.push({ t: 'text', s: `${T.name(target)} is running again!` });
+    } else {
+      if (item.fx.full || item.fx.hp) {
+        const from = target.hp;
+        target.hp = item.fx.full ? target.stats.hp : Math.min(target.stats.hp, target.hp + item.fx.hp);
+        if (target.hp > from) {
+          if (target === act(s)) ev.push({ t: 'hp', side: 0, from, to: target.hp });
+          ev.push({ t: 'text', s: `${T.name(target)} recovered ${target.hp - from} HP!` });
+        }
+      }
+      if (item.fx.cure && target.status && (item.fx.cure === 'all' || item.fx.cure === target.status)) {
+        target.status = null;
+        if (target === act(s)) { ev.push({ t: 'status', side: 0, st: null }); s.vol.conf = 0; }
+        ev.push({ t: 'text', s: `${T.name(target)} is back in working order!` });
+      }
     }
   }
 

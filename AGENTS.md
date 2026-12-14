@@ -240,7 +240,6 @@ For anyone changing this code, human or model. Conducted is a train-collecting b
     copper/tests, tests             Node suites, run by tools/run-tests.js
     runaway.html, js/dispatch       Runaway Junction
     grand-transit.html, js/         Grand Transit, the earlier browser build, still served
-    main.py, game/                  an abandoned pygame start; main.py imports a module that is gone
 
 ## Commands
 
@@ -268,7 +267,7 @@ Required on `main`: a PR, `node-tests` and `Grug - Chief`. The leak scan, `Grug 
 
 ## Traps
 
-- `.claude/CLAUDE.md` and the dated reports at the root and in `DOCS/` describe an earlier build. Trust the code, `README.md` and this file. In particular, that file's `Fixes #N` rule is out, because closing keywords are out, and its `.claude/hooks.json` enforces nothing in CI.
+- The dated reports at the root and in `DOCS/` describe an earlier build. Trust the code, `README.md` and this file.
 - The current game lives in `copper/src`. A fix in `js/` reaches Grand Transit and the old test pages, not Conducted.
 - `index.html` and `copper/index.html` each list the scripts by hand. A new module goes into both.
 - Saves live in browser local storage. `deserialize` in `copper/src/game/save.js` upgrades old saves field by field, so a new state field needs a default there or existing saves break.
@@ -296,6 +295,5 @@ The section `How work moves here` above is synced. These lines are where this re
 
 One line per trap that cost an agent a retry or a wrong turn: the trap, the symptom, the fix. Add a regression test or check where code can catch it.
 - Hand edits above `<!-- repo-specific below -->`: the next sync PR replaces them and the change silently disappears. Change the shared template in infra-public, or write below the marker.
-- `python3 main.py` as a way to play: it stops with `ModuleNotFoundError: No module named 'pygame'`, and past that it imports a `game.game_manager` that no longer exists. Serve the root with `python3 -m http.server 8765` instead.
 - `python3 tools/test_leak_scan_seeded_negative.py` with no scanner set: it exits 1 with `CONDUCTED_LEAK_SCANNER must name the fetched scanner file`. Point the variable at `.github/scripts/check_private_leaks.py` in an infra-public checkout.
-- `Fixes #N` copied from `.claude/CLAUDE.md` into a PR body: merging closes the ticket before its boxes are proven. Write `Refs #N`.
+- `Fixes #N` in a PR body: merging closes the ticket before its boxes are proven. Write `Refs #N`.

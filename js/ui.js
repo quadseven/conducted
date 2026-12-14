@@ -615,7 +615,15 @@ class DialogueBox {
     startDialogue(dialogue) {
         this.charIndex = 0;
         this.currentText = '';
-        this.textSpeed = dialogue.speed || 30;
+        this.textSpeed = (dialogue && dialogue.speed) || 30;
+        if (dialogue && dialogue.text) {
+            const announcer = (typeof window !== 'undefined' && window.ConductedA11yAnnouncer) ||
+                (typeof globalThis !== 'undefined' && globalThis.ConductedA11yAnnouncer);
+            if (announcer && typeof announcer.announcePolite === 'function') {
+                const msg = dialogue.speaker ? `${dialogue.speaker}: ${dialogue.text}` : dialogue.text;
+                announcer.announcePolite(msg);
+            }
+        }
     }
 
     update(deltaTime) {
