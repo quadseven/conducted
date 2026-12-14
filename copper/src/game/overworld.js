@@ -9,12 +9,14 @@
   const TS = 16;
   const SW = CD.gfx.W, SH = CD.gfx.H;
 
+  const MAX_PARTICLES = 32;
+
   // A walker moves one tile at a time. prog counts pixels travelled into the step.
   // Normal speed: 1 pixel/frame for 16px tile = 16 frames (256ms at 60fps) for smooth Pokemon-style scrolling
   // Running speed: 2 pixels/frame = 8 frames (128ms at 60fps)
   // animPhase: current walking frame (0-3) - set to 0 in startStep, cycles during advance
   function walker(o) {
-    return Object.assign({ x: 0, y: 0, dir: 'down', moving: false, prog: 0, speed: 1, anim: 0, tx: 0, ty: 0, jump: 0, hidden: false, animPhase: 0 }, o);
+    return Object.assign({ x: 0, y: 0, dir: 'down', moving: false, prog: 0, speed: 1, anim: 0, tx: 0, ty: 0, jump: 0, hidden: false, animPhase: 0, bumpX: 0, bumpY: 0, bumpT: 0 }, o);
   }
   const ow = {
     player: walker({ sprite: 'player' }),
@@ -23,6 +25,7 @@
     queuedDir: null,    // most recent direction tapped during a player step
     banner: null,      // location name banner {text, t}
     emotes: [],        // {who, kind, t}
+    particles: [],     // transient pixel particles {x, y, vx, vy, life, maxLife, color, size}
     hooks: { afterStep: [], beforeStep: [] },
     trainState: null,  // ambient trains on the current map
   };
@@ -42,7 +45,8 @@
     CD.state.map = id; CD.state.x = x; CD.state.y = y; if (dir) CD.state.dir = dir;
     const p = ow.player;
     ow.queuedDir = null;
-    p.x = x; p.y = y; p.tx = x; p.ty = y; p.moving = false; p.prog = 0; if (dir) p.dir = dir;
+    ow.particles = [];
+    p.x = x; p.y = y; p.tx = x; p.ty = y; p.moving = false; p.prog = 0; p.bumped = 0; p.bumpX = 0; p.bumpY = 0; p.bumpT = 0; if (dir) p.dir = dir;
     const m = map();
     if (!opts.keepNpcs) loadNpcs(m);
     if (m.music) CD.audio.playMusic(typeof m.music === 'function' ? m.music(CD.state) : m.music);
@@ -72,14 +76,109 @@
     if (r.ledge) CD.audio.sfx('ledge');
     return r;
   }
+  // ---------- overworld particles ----------
+  function spawnParticle(pt) {
+    if (ow.particles.length >= MAX_PARTICLES) ow.particles.shift();
+    ow.particles.push(pt);
+  }
+  function updateParticles() {
+    for (let i = ow.particles.length - 1; i >= 0; i--) {
+      const pt = ow.particles[i];
+      pt.x += pt.vx;
+      pt.y += pt.vy;
+      if (pt.ay) pt.vy += pt.ay;
+      if (--pt.life <= 0) ow.particles.splice(i, 1);
+    }
+  }
+  function drawParticles(s, camX, camY) {
+    for (const pt of ow.particles) {
+      const a = Math.max(0.2, Math.min(1, pt.life / pt.maxLife));
+      const sz = pt.size || 1;
+      s.fillA(Math.round(pt.x - camX), Math.round(pt.y - camY), sz, sz, pt.color, a);
+    }
+  }
+  function emitRunDust(w) {
+    const [dx, dy] = W.DV[w.dir];
+    const bx = w.x * TS + 8 - dx * 5;
+    const by = w.y * TS + 13 - dy * 3;
+    const cols = [P.pathL, P.paper2];
+    for (let i = 0; i < 2; i++) {
+      const life = 12 + (i * 3);
+      spawnParticle({
+        x: bx + (i === 0 ? -1 : 1) * (dy ? 2 : 0),
+        y: by + (i === 0 ? -1 : 1) * (dx ? 1 : 0),
+        vx: -dx * 0.25 + (Math.random() - 0.5) * 0.2,
+        vy: -dy * 0.15 - 0.15 - Math.random() * 0.1,
+        life, maxLife: life,
+        color: cols[i], size: i === 0 ? 2 : 1,
+      });
+    }
+  }
+  function emitLandingDust(w) {
+    const cx = w.x * TS + 8, cy = w.y * TS + 14;
+    const dirs = [[-0.65, -0.35], [0.65, -0.35], [-0.35, -0.15], [0.35, -0.15]];
+    const cols = [P.pathL, P.paper2, P.sand, P.pathL];
+    for (let i = 0; i < dirs.length; i++) {
+      const life = 14 + (i % 2) * 3;
+      spawnParticle({
+        x: cx + (i % 2 === 0 ? -3 : 3),
+        y: cy,
+        vx: dirs[i][0],
+        vy: dirs[i][1],
+        ay: 0.03,
+        life, maxLife: life,
+        color: cols[i], size: i < 2 ? 2 : 1,
+      });
+    }
+  }
+  function emitGrassRustle(tx, ty) {
+    const cx = tx * TS + 8, cy = ty * TS + 12;
+    const cols = [P.tallL, P.tallLL, P.leafL];
+    for (let i = 0; i < 3; i++) {
+      const life = 18 + i * 2;
+      spawnParticle({
+        x: cx + (i - 1) * 3,
+        y: cy - (i % 2),
+        vx: (i - 1) * 0.28 + (Math.random() - 0.5) * 0.12,
+        vy: -0.65 - (i % 2) * 0.18,
+        ay: 0.06,
+        life, maxLife: life,
+        color: cols[i], size: i === 1 ? 2 : 1,
+      });
+    }
+  }
+  function emitTrainSparks(at, ts) {
+    const wx = ts.x + (at.dir > 0 ? 8 : 20) + (Math.random() - 0.5) * 8;
+    const wy = at.row * TS + 11;
+    const cols = [P.brassL, P.cream, P.copperL];
+    const life = 9 + Math.floor(Math.random() * 4);
+    spawnParticle({
+      x: wx,
+      y: wy,
+      vx: -at.dir * (0.45 + Math.random() * 0.45),
+      vy: -(0.25 + Math.random() * 0.4),
+      ay: 0.05,
+      life, maxLife: life,
+      color: cols[CD.frame % cols.length],
+      size: 1,
+    });
+  }
+
   function advance(w) {
     if (!w.moving) return false;
     const dist = w.jump ? 32 : 16;
+    const prevProg = w.prog;
+    const wasJump = w.jump;
+    if (prevProg === 0 && w === ow.player && !w.jump && w.speed > 1) emitRunDust(w);
     w.prog += w.speed;
     const t = w.prog / dist;
     w.animPhase = Math.floor(t * 4);
     if (w.prog >= dist) {
       w.x = w.tx; w.y = w.ty; w.moving = false; w.prog = 0; w.jump = 0; w.anim++; w.animPhase = 0;
+      if (wasJump) emitLandingDust(w);
+      const m = W.get(w.map || CD.state.map);
+      const arrived = m && W.cellAt(m, w.x, w.y);
+      if (arrived && arrived.cell.g === 'tall') emitGrassRustle(w.x, w.y);
       return true;
     }
     return false;
@@ -224,6 +323,7 @@
     }
     ts.x += at.dir * at.speed;
     const w = W.size(map()).w * TS;
+    if (ts.x > -24 && ts.x < w + 24 && CD.frame % 5 === 0) emitTrainSparks(at, ts);
     if ((at.dir > 0 && ts.x > w + 64) || (at.dir < 0 && ts.x < -at.cars * 32 - 64)) { ts.x = null; ts.t = at.every; }
   }
 
@@ -234,9 +334,14 @@
       CD.state.frames++;
       updateNpcs();
       updateTrain();
+      updateParticles();
       if (ow.banner && --ow.banner.t <= 0) ow.banner = null;
       ow.emotes = ow.emotes.filter(e => --e.t > 0);
       const p = ow.player;
+      if (p.bumpT > 0) {
+        p.bumpT--;
+        if (p.bumpT === 0) { p.bumpX = 0; p.bumpY = 0; }
+      }
       if (p.scripted) return;
       if (p.moving) {
         if (active && !ow.locked) {
@@ -264,7 +369,14 @@
         const r = startStep(p, d, 'player');
         if (!r.ok) {
           p.dir = d;
-          if (!p.bumped || CD.frame - p.bumped > 18) { CD.audio.sfx('bump'); p.bumped = CD.frame; }
+          if (!p.bumped || CD.frame - p.bumped > 18) {
+            CD.audio.sfx('bump');
+            p.bumped = CD.frame;
+            const [dx, dy] = W.DV[d];
+            p.bumpX = dx * 2;
+            p.bumpY = dy * 2;
+            p.bumpT = 6;
+          }
           // pressing into a doormat from inside exits even though the mat is the last cell
           const m = map(), c = W.cellAt(m, p.x, p.y);
           const wp = W.warpAt(m, p.x, p.y);
@@ -327,6 +439,7 @@
     if (at && ts && ts.x !== null) list.push([(at.row + 1) * TS - 0.1, () => drawAmbientTrain(s, at, ts.x - camX, at.row * TS - camY)]);
     list.sort((a, b) => a[0] - b[0]);
     for (const [, fn] of list) fn();
+    drawParticles(s, camX, camY);
     // emotes ('!' bubbles)
     for (const e of ow.emotes) {
       const q = pixel(e.who);
@@ -359,8 +472,11 @@
       fr = CD.chars.frameFor(w.anim * 2);
     }
     const q = pixel(w);
-    const x = Math.round(q.px - camX), y = Math.round(q.py - camY) - 4 - q.lift;
-    CD.gfx.shadow(s, x + 8, Math.round(q.py - camY) + 14, 5, 2, w.jump ? 0.18 : 0.25);
+    const recoil = w.bumpT > 0 ? w.bumpT / 6 : 0;
+    const bx = Math.round((w.bumpX || 0) * recoil);
+    const by = Math.round((w.bumpY || 0) * recoil);
+    const x = Math.round(q.px - camX) + bx, y = Math.round(q.py - camY) - 4 - q.lift + by;
+    CD.gfx.shadow(s, x + 8, Math.round(q.py - camY) + 14 + by, 5, 2, w.jump ? 0.18 : 0.25);
     s.blit(f[w.dir][fr], x, y);
     // legs vanish into tall grass
     const m = map();
