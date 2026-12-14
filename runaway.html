@@ -49,7 +49,6 @@
         }
         button:active, button.down { transform: translateY(2px); box-shadow: 0 1px 0 #0b1a16; }
         button small { display: block; font-size: 10px; opacity: .75; }
-        button:focus-visible { outline: 2px solid var(--brass-light); outline-offset: 2px; }
         .power { background: linear-gradient(180deg, #3f8f68, #25603f); }
         .brake { background: linear-gradient(180deg, #9a4336, #6b2a22); }
         .panel button.red { background: linear-gradient(180deg, #b8412f, #7d211d); }
@@ -70,6 +69,7 @@
         }
         @media (hover: hover) and (pointer: fine) { .touch-note { display: none; } }
     </style>
+    <link rel="stylesheet" href="focus-tokens.css">
 </head>
 <body>
 <main>

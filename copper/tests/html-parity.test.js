@@ -1,6 +1,6 @@
 // Full HTML, CSS, and script parity between root index.html and copper/index.html.
-// Both shells serve the same game; the only allowed difference is the `copper/`
-// relative path prefix on <script src="..."> tags.
+// Both shells serve the same game; the only allowed difference is relative path
+// prefixes on <script src="..."> and <link href="..."> tags.
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -8,60 +8,73 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 
-// Rewrite every relative `<script src="...">` inside copper/index.html to the
-// equivalent root-relative path using indexOf scanning (no HTML tag regexes).
-function expectedRootHtmlFromCopper(copperHtml) {
+// Rewrite relative URLs on matching tags inside copper/index.html to their
+// equivalent root-relative paths using indexOf scanning (no HTML tag regexes).
+function normalizeTagAttr(html, tagName, attrName) {
+  const openToken = '<' + tagName;
   let out = '';
   let pos = 0;
 
-  while (pos < copperHtml.length) {
-    const start = copperHtml.indexOf('<script', pos);
+  while (pos < html.length) {
+    const start = html.indexOf(openToken, pos);
     if (start === -1) {
-      out += copperHtml.slice(pos);
+      out += html.slice(pos);
       break;
     }
-    const end = copperHtml.indexOf('>', start);
+    const nextChar = html[start + openToken.length];
+    if (nextChar && nextChar !== ' ' && nextChar !== '\t' && nextChar !== '\n' && nextChar !== '\r' && nextChar !== '>') {
+      out += html.slice(pos, start + openToken.length);
+      pos = start + openToken.length;
+      continue;
+    }
+    const end = html.indexOf('>', start);
     if (end === -1) {
-      out += copperHtml.slice(pos);
+      out += html.slice(pos);
       break;
     }
 
-    const tag = copperHtml.slice(start, end + 1);
-    const srcIdx = findSrcAttributeValueStart(tag);
-    if (srcIdx === -1) {
-      out += copperHtml.slice(pos, end + 1);
+    const tag = html.slice(start, end + 1);
+    const valIdx = findAttrValueStart(tag, attrName);
+    if (valIdx === -1) {
+      out += html.slice(pos, end + 1);
       pos = end + 1;
       continue;
     }
 
-    const closeQuote = tag.indexOf('"', srcIdx);
+    const closeQuote = tag.indexOf('"', valIdx);
     if (closeQuote === -1) {
-      out += copperHtml.slice(pos, end + 1);
+      out += html.slice(pos, end + 1);
       pos = end + 1;
       continue;
     }
 
-    const src = tag.slice(srcIdx, closeQuote);
-    const normalizedSrc = isExternalOrAbsolute(src)
-      ? src
-      : path.posix.normalize('copper/' + src);
+    const rawVal = tag.slice(valIdx, closeQuote);
+    const normalizedVal = isExternalOrAbsolute(rawVal)
+      ? rawVal
+      : path.posix.normalize('copper/' + rawVal);
 
-    out += copperHtml.slice(pos, start);
-    out += tag.slice(0, srcIdx) + normalizedSrc + tag.slice(closeQuote);
+    out += html.slice(pos, start);
+    out += tag.slice(0, valIdx) + normalizedVal + tag.slice(closeQuote);
     pos = end + 1;
   }
 
   return out;
 }
 
-function findSrcAttributeValueStart(tag) {
+function expectedRootHtmlFromCopper(copperHtml) {
+  const withScripts = normalizeTagAttr(copperHtml, 'script', 'src');
+  return normalizeTagAttr(withScripts, 'link', 'href');
+}
+
+function findAttrValueStart(tag, attrName) {
+  const needle = attrName + '="';
   let idx = 0;
-  while ((idx = tag.indexOf('src="', idx)) !== -1) {
+  while ((idx = tag.indexOf(needle, idx)) !== -1) {
     const prev = idx > 0 ? tag[idx - 1] : '';
     if (prev === ' ' || prev === '\t' || prev === '\n' || prev === '\r') {
-      return idx + 5;
+      return idx + needle.length;
     }
-    idx += 5;
+    idx += needle.length;
   }
   return -1;
 }
@@ -125,10 +138,19 @@ assert.throws(
   'extra script tag in copper/index.html must fail parity'
 );
 
-// 3. Relative parent paths (../js/...) normalize cleanly to root-relative paths.
+// 3. Relative parent paths (../js/..., ../focus-tokens.css) normalize cleanly to root-relative paths.
 assertHtmlParity(
-  '<html><script src="js/shared.js"></script></html>',
-  '<html><script src="../js/shared.js"></script></html>'
+  '<html><link rel="stylesheet" href="focus-tokens.css"><script src="js/shared.js"></script></html>',
+  '<html><link rel="stylesheet" href="../focus-tokens.css"><script src="../js/shared.js"></script></html>'
+);
+
+assert.throws(
+  () => assertHtmlParity(
+    '<html><link rel="stylesheet" href="focus-tokens.css"></html>',
+    '<html><link rel="stylesheet" href="focus-tokens.css"></html>'
+  ),
+  assert.AssertionError,
+  'missing ../ prefix on root stylesheet link in copper/index.html must fail parity'
 );
 
 console.log('html-parity.test: ok');
