@@ -200,46 +200,90 @@
 
   // ---------- menus drawn over the battle ----------
   class ActionMenu {
-    constructor(sc, name) { this.sc = sc; this.name = name; this.i = ActionMenu.last || 0; }
+    constructor(sc, name) {
+      this.sc = sc;
+      this.name = name;
+      this.i = ActionMenu.last || 0;
+      this.motion = new U.WindowMotion({ mode: 'slideRight' });
+      this.cursor = new U.CursorTrack(this.i % 2, this.i >> 1);
+    }
+    enter() { this.motion.start(this.bornAt); }
+    tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
+      if (this.motion.closing) {
+        if (this.motion.stepClose()) this.done = true;
+        return;
+      }
       if (!a) return;
-      if (I.repeat.left || I.repeat.right) { this.i ^= 1; CD.audio.sfx('cursor'); }
-      if (I.repeat.up || I.repeat.down) { this.i ^= 2; CD.audio.sfx('cursor'); }
-      if (I.pressed.a) { CD.audio.sfx('select'); ActionMenu.last = this.i; this.result = this.i; this.done = true; }
+      this.cursor.update();
+      if (I.repeat.left || I.repeat.right) { this.i ^= 1; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); }
+      if (I.repeat.up || I.repeat.down) { this.i ^= 2; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); }
+      if (I.pressed.a) {
+        CD.audio.sfx('select');
+        ActionMenu.last = this.i;
+        this.result = this.i;
+        if (this.i === 0) this.done = true;
+        else this.motion.close();
+      }
     }
     draw(s) {
       U.frame(s, 4, 112, 232, 46);
       F.draw(s, 'What will', 12, 122, P.ink);
       F.draw(s, this.name + ' do?', 12, 137, P.ink);
-      U.frame(s, 124, 112, 112, 46, { paper: P.cream });
-      const labels = ['FIGHT', 'TRAINS', 'BAG', 'RUN'];
-      labels.forEach((l, i) => { const x = 140 + (i % 2) * 50, y = 123 + (i >> 1) * 16; F.draw(s, l, x, y, P.ink); if (i === this.i) U.cursor(s, x - 8, y); });
+      this.motion.draw(s, 124, 112, 112, 46, (t, ox, oy) => {
+        U.frame(t, ox, oy, 112, 46, { paper: P.cream });
+        const labels = ['FIGHT', 'TRAINS', 'BAG', 'RUN'];
+        labels.forEach((l, i) => {
+          const x = ox + 16 + (i % 2) * 50, y = oy + 11 + (i >> 1) * 16;
+          F.draw(t, l, x, y, P.ink);
+        });
+        U.cursor(t, ox + 8 + Math.round(this.cursor.x * 50), oy + 11 + Math.round(this.cursor.y * 16));
+      }, this.bornAt);
     }
   }
   class MoveMenu {
-    constructor(t) { this.t = t; this.i = Math.min(MoveMenu.last || 0, t.moves.length - 1); }
+    constructor(t, opts) {
+      opts = opts || {};
+      this.t = t;
+      this.i = Math.min(MoveMenu.last || 0, t.moves.length - 1);
+      this.motion = new U.WindowMotion({ mode: 'slideRight', animate: opts.animate !== false });
+      this.cursor = new U.CursorTrack(this.i % 2, this.i >> 1);
+    }
+    enter() { this.motion.start(this.bornAt); }
+    tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
+      if (this.motion.closing) {
+        if (this.motion.stepClose()) this.done = true;
+        return;
+      }
       if (!a) return;
+      this.cursor.update();
       const n = this.t.moves.length;
-      const mv = d => { const j = this.i ^ d; if (j < n) { this.i = j; CD.audio.sfx('cursor'); } };
+      const mv = d => { const j = this.i ^ d; if (j < n) { this.i = j; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); } };
       if (I.repeat.left || I.repeat.right) mv(1);
       if (I.repeat.up || I.repeat.down) mv(2);
-      if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = -1; this.done = true; }
+      if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = -1; this.motion.close(); }
       else if (I.pressed.a) {
         if (this.t.moves[this.i].pp <= 0 && this.t.moves.some(m => m.pp > 0)) { CD.audio.sfx('bump'); this.noPP = 40; return; }
-        CD.audio.sfx('select'); MoveMenu.last = this.i; this.result = this.i; this.done = true;
+        CD.audio.sfx('select'); MoveMenu.last = this.i; this.result = this.i; this.motion.close();
       }
       if (this.noPP) this.noPP--;
     }
     draw(s) {
-      U.frame(s, 4, 112, 160, 46);
-      this.t.moves.forEach((m, i) => { const x = 16 + (i % 2) * 74, y = 122 + (i >> 1) * 16; F.draw(s, m.name.toUpperCase(), x, y, P.ink); if (i === this.i) U.cursor(s, x - 8, y); });
-      U.frame(s, 164, 112, 72, 46, { paper: P.cream });
-      const m = this.t.moves[this.i], mv = CD.moves.get(m.name);
-      if (this.noPP) { F.draw(s, 'No PP left!', 170, 128, P.red); return; }
-      F.draw(s, 'PP', 172, 122, P.copperD); F.drawRight(s, m.pp + '/' + m.max, 228, 122, m.pp === 0 ? P.red : P.ink);
-      s.fill(170, 136, 60, 12, CD.typeColor[mv.type]); s.rect(170, 136, 60, 12, P.ink);
-      F.drawCenter(s, mv.type, 200, 139, P.white, shade(CD.typeColor[mv.type], -0.5));
+      this.motion.draw(s, 4, 112, 232, 46, (t, ox, oy) => {
+        U.frame(t, ox, oy, 160, 46);
+        this.t.moves.forEach((m, i) => {
+          const x = ox + 12 + (i % 2) * 74, y = oy + 10 + (i >> 1) * 16;
+          F.draw(t, m.name.toUpperCase(), x, y, P.ink);
+        });
+        U.cursor(t, ox + 4 + Math.round(this.cursor.x * 74), oy + 10 + Math.round(this.cursor.y * 16));
+        U.frame(t, ox + 160, oy, 72, 46, { paper: P.cream });
+        const m = this.t.moves[this.i], mv = CD.moves.get(m.name);
+        if (this.noPP) { F.draw(t, 'No PP left!', ox + 166, oy + 16, P.red); return; }
+        F.draw(t, 'PP', ox + 168, oy + 10, P.copperD); F.drawRight(t, m.pp + '/' + m.max, ox + 224, oy + 10, m.pp === 0 ? P.red : P.ink);
+        t.fill(ox + 166, oy + 24, 60, 12, CD.typeColor[mv.type]); t.rect(ox + 166, oy + 24, 60, 12, P.ink);
+        F.drawCenter(t, mv.type, ox + 196, oy + 27, P.white, shade(CD.typeColor[mv.type], -0.5));
+      }, this.bornAt);
     }
   }
 
@@ -426,14 +470,26 @@
     if (onField) sc.shown[0].hp = t.hp;
   }
   function* statBox(before, after) {
-    const box = { draw(s) {
-      U.frame(s, 132, 30, 104, 80, { paper: P.paper });
-      [['MAX HP', 'hp'], ['ATTACK', 'atk'], ['DEFENSE', 'def'], ['SPEED', 'spd'], ['SPECIAL', 'spc']].forEach(([l, k], i) => {
-        F.draw(s, l, 140, 38 + i * 13, P.ink);
-        F.drawRight(s, String(after[k]), 204, 38 + i * 13, P.ink);
-        F.drawRight(s, '+' + (after[k] - before[k]), 228, 38 + i * 13, P.copperD);
-      });
-    }, update(a) { if (a && (I.pressed.a || I.pressed.b)) this.done = true; } };
+    const motion = new U.WindowMotion({ mode: 'fadeSlide' });
+    const box = {
+      motion,
+      enter() { motion.start(this.bornAt); },
+      tick() { if (motion.closing && motion.stepClose()) this.done = true; },
+      draw(s) {
+        motion.draw(s, 132, 30, 104, 80, (t, ox, oy) => {
+          U.frame(t, ox, oy, 104, 80, { paper: P.paper });
+          [['MAX HP', 'hp'], ['ATTACK', 'atk'], ['DEFENSE', 'def'], ['SPEED', 'spd'], ['SPECIAL', 'spc']].forEach(([l, k], i) => {
+            F.draw(t, l, ox + 8, oy + 8 + i * 13, P.ink);
+            F.drawRight(t, String(after[k]), ox + 72, oy + 8 + i * 13, P.ink);
+            F.drawRight(t, '+' + (after[k] - before[k]), ox + 96, oy + 8 + i * 13, P.copperD);
+          });
+        }, this.bornAt);
+      },
+      update(a) {
+        if (motion.closing) { if (motion.stepClose()) this.done = true; return; }
+        if (a && (I.pressed.a || I.pressed.b)) motion.close();
+      },
+    };
     yield* E.run(box);
   }
   // Teaching a move, asking which to forget when the list is full
@@ -647,5 +703,5 @@
     }
   }
 
-  CD.battleScene = { battle, Scene, msg, sendOut, learnMove, backdrop, afterCatch, play, hpBar, hpTo, playFx, playHit, playMiss };
+  CD.battleScene = { battle, Scene, ActionMenu, MoveMenu, statBox, msg, sendOut, learnMove, backdrop, afterCatch, play, hpBar, hpTo, playFx, playHit, playMiss };
 })(window.CD);

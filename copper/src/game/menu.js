@@ -14,31 +14,46 @@
 
   function* card() {
     const st = CD.state;
-    const sc = { opaque: false, update(a) { if (a && (I.pressed.a || I.pressed.b)) { CD.audio.sfx('cancel'); this.done = true; } }, draw(s) {
-      CD.overworld.drawWorld(s);
-      U.frame(s, 12, 10, 216, 140, { paper: '#f4ecd8' });
-      s.fill(16, 14, 208, 18, '#8b5230'); s.hline(16, 31, 208, P.brass);
-      F.draw(s, 'CONDUCTOR PASS', 22, 20, P.cream, P.ink);
-      F.drawRight(s, 'No. ' + String((st.name.charCodeAt(0) * 7919) % 100000).padStart(5, '0'), 218, 20, P.brassL);
-      const rows = [['NAME', st.name], ['MONEY', '\x07' + st.money], ['TRAINDEX', Object.keys(st.dex.caught).length + ' caught'], ['TIME', fmtTime(st.frames)]];
-      rows.forEach(([k, v], i) => { F.draw(s, k, 24, 42 + i * 14, '#8a6a52'); F.draw(s, v, 88, 42 + i * 14, P.ink); });
-      const f = CD.chars.frames('player');
-      s.blitScaled(f.down[0], 170, 38, 2);
-      F.draw(s, 'RAIL BADGES', 24, 104, '#8a6a52');
-      for (let i = 0; i < 8; i++) {
-        const x = 26 + i * 24, y = 118;
-        const got = st.badges[i];
-        s.ellipse(x + 8, y + 8, 8, 8, got ? P.brassD : '#d8ccb4');
-        s.ellipse(x + 8, y + 8, 6, 6, got ? P.brass : '#e8dcc4');
-        if (got && CD.badges && CD.badges.draw) CD.badges.draw(s, got, x + 8, y + 8);
-      }
-    } };
+    const motion = new U.WindowMotion({ mode: 'fadeSlide' });
+    const sc = {
+      opaque: false,
+      motion,
+      enter() { motion.start(this.bornAt); },
+      tick() { if (motion.closing && motion.stepClose()) this.done = true; },
+      update(a) {
+        if (motion.closing) { if (motion.stepClose()) this.done = true; return; }
+        if (a && (I.pressed.a || I.pressed.b)) { CD.audio.sfx('cancel'); motion.close(); }
+      },
+      draw(s) {
+        CD.overworld.drawWorld(s);
+        motion.draw(s, 12, 10, 216, 140, (t, ox, oy) => {
+          U.frame(t, ox, oy, 216, 140, { paper: '#f4ecd8' });
+          t.fill(ox + 4, oy + 4, 208, 18, '#8b5230'); t.hline(ox + 4, oy + 21, 208, P.brass);
+          F.draw(t, 'CONDUCTOR PASS', ox + 10, oy + 10, P.cream, P.ink);
+          F.drawRight(t, 'No. ' + String((st.name.charCodeAt(0) * 7919) % 100000).padStart(5, '0'), ox + 206, oy + 10, P.brassL);
+          const rows = [['NAME', st.name], ['MONEY', '\x07' + st.money], ['TRAINDEX', Object.keys(st.dex.caught).length + ' caught'], ['TIME', fmtTime(st.frames)]];
+          rows.forEach(([k, v], i) => { F.draw(t, k, ox + 12, oy + 32 + i * 14, '#8a6a52'); F.draw(t, v, ox + 76, oy + 32 + i * 14, P.ink); });
+          const f = CD.chars.frames('player');
+          t.blitScaled(f.down[0], ox + 158, oy + 28, 2);
+          F.draw(t, 'RAIL BADGES', ox + 12, oy + 94, '#8a6a52');
+          for (let i = 0; i < 8; i++) {
+            const x = ox + 14 + i * 24, y = oy + 108;
+            const got = st.badges[i];
+            t.ellipse(x + 8, y + 8, 8, 8, got ? P.brassD : '#d8ccb4');
+            t.ellipse(x + 8, y + 8, 6, 6, got ? P.brass : '#e8dcc4');
+            if (got && CD.badges && CD.badges.draw) CD.badges.draw(t, got, x + 8, y + 8);
+          }
+        }, this.bornAt);
+      },
+    };
     yield* E.run(sc);
   }
 
   function* options() {
     const st = CD.state;
     const speeds = ['slow', 'mid', 'fast'];
+    let start = 0;
+    let first = true;
     for (;;) {
       const items = [
         'TEXT SPEED: ' + st.options.textSpeed.toUpperCase(),
@@ -47,7 +62,9 @@
         'BATTLE ANIMS: ' + (st.options.battleAnims ? 'ON' : 'OFF'),
         'DONE',
       ];
-      const r = yield* U.choose(items, { x: 60, y: 30, w: 150, cancel: 4 });
+      const r = yield* U.choose(items, { x: 60, y: 30, w: 150, cancel: 4, start, animate: first });
+      first = false;
+      start = r;
       if (r === 0) st.options.textSpeed = speeds[(speeds.indexOf(st.options.textSpeed) + 1) % 3];
       else if (r === 1) { st.options.musicVolume = (st.options.musicVolume + 1) % 11; CD.audio.setMusicVolume(st.options.musicVolume); }
       else if (r === 2) { st.options.sfxVolume = (st.options.sfxVolume + 1) % 11; CD.audio.setSfxVolume(st.options.sfxVolume); }

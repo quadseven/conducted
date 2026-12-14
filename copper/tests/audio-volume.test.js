@@ -68,7 +68,6 @@ console.log('audio-volume.test: ok');
   game.press('a');
   assert.strictEqual(G.state.options.musicVolume, 0);
   game.press('down');
-  game.press('down');
   game.press('a');
   assert.strictEqual(G.state.options.sfxVolume, 0);
 }
@@ -112,7 +111,7 @@ console.log('audio-volume.test: ok');
   game.step(2);
   game.press('down'); game.press('a');
   assert.strictEqual(G.audio.muted, true);
-  game.press('down'); game.press('down'); game.press('a');
+  game.press('down'); game.press('a');
   assert.strictEqual(G.audio.muted, true);
   assert.strictEqual(G.state.options.sound, false);
 }
