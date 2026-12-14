@@ -641,13 +641,63 @@
         this.particles = new Particles();
     }
 
-    // view: { time, trains, cursor: {x,y}|null, hint: tile|null, warnGates: Set, banner, sub, dim }
+    function paintSwitchPulse(s, pulse) {
+        const t = Math.max(0, Math.min(1, pulse.t || 0));
+        const cx = pulse.x * T + 8, cy = pulse.y * T + 8;
+        const recoil = t < 0.35 ? (pulse.locked ? (Math.floor(t * 40) % 2 === 0 ? -1 : 1) : (pulse.diverge ? 1 : -1)) : 0;
+        const color = pulse.locked ? P.red : (t < 0.32 ? P.white : (pulse.diverge ? P.amber : P.green));
+        // Expanding crisp ring around the toggled junction
+        const r = 3 + t * 8;
+        const steps = 24;
+        for (let a = 0; a < steps; a++) {
+            if (t > 0.55 && (a & 1)) continue;
+            const ang = (a / steps) * Math.PI * 2;
+            s.set(Math.round(cx + recoil + Math.cos(ang) * r), Math.round(cy + Math.sin(ang) * r), color);
+        }
+        // Brief core flash accent on initial recoil frames
+        if (t < 0.4) {
+            const ox = cx + recoil, oy = cy;
+            s.set(ox, oy, P.white);
+            s.set(ox - 1, oy, color);
+            s.set(ox + 1, oy, color);
+            s.set(ox, oy - 1, color);
+            s.set(ox, oy + 1, color);
+        }
+    }
+
+    function paintSparks(s, sparks) {
+        if (!sparks || !sparks.length) return;
+        for (const sp of sparks) {
+            const k = sp.life > 0 ? sp.age / sp.life : 1;
+            if (k >= 1) continue;
+            const c = k < 0.35 ? P.white : k < 0.7 ? P.gold : P.amber;
+            const x = Math.round(sp.x), y = Math.round(sp.y);
+            s.set(x, y, c);
+            // Subtle 1px trailing tail for fast sparks
+            if (Math.hypot(sp.vx, sp.vy) > 22) {
+                const tx = x - Math.sign(sp.vx), ty = y - Math.sign(sp.vy);
+                s.set(tx, ty, k < 0.5 ? P.gold : P.amber);
+            }
+        }
+    }
+
+    function paintFlash(s, flash) {
+        if (!flash || !(flash.alpha > 0)) return;
+        const alpha = Math.max(0, Math.min(0.85, flash.alpha));
+        const col = flash.color != null ? flash.color : P.white;
+        for (let i = 0; i < s.data.length; i++) s.data[i] = mix(s.data[i], col, alpha);
+    }
+
+    // view: { time, trains, cursor: {x,y}|null, hint: tile|null, warnGates: Set, banner, sub, dim, switchPulses, sparks, flash }
     Renderer.prototype.draw = function (view) {
         const s = this.frame, layout = this.layout, time = view.time || 0;
         s.data.set(this.bg.data);
         paintWater(s, this.deco.pond, time);
         for (const t of layout.switches) paintTrack(s, t);
         for (const t of layout.switches) paintSwitchLamp(s, t);
+        if (view.switchPulses && view.switchPulses.length) {
+            for (const pulse of view.switchPulses) paintSwitchPulse(s, pulse);
+        }
         const blink = Math.floor(time * 4) % 2 === 0;
         for (const g of layout.gates) {
             const warn = view.warnGates && view.warnGates.has(g.id);
@@ -666,6 +716,8 @@
         if (view.cursor) this.bracket(view.cursor.x, view.cursor.y, P.white, time, false);
         for (const tr of view.trains || []) paintTrain(s, tr, time);
         this.particles.draw(s);
+        paintSparks(s, view.sparks);
+        paintFlash(s, view.flash);
         if (view.dim) for (let i = 0; i < s.data.length; i++) s.data[i] = tone(s.data[i], -0.45);
         if (view.banner) this.banner(view.banner, view.sub, view.bannerColor);
         return s;
