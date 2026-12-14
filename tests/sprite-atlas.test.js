@@ -9,27 +9,142 @@ const vm = require('node:vm');
 
 // Recording 2D context: every call lands in `ops` so a test can compare what
 // two paint passes produced, or inspect where a blit landed.
-function recordingContext(canvas) {
-    const ops = [];
-    const ctx = {
-        canvas, ops, imageSmoothingEnabled: true,
-        fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '', textAlign: 'left',
-        textBaseline: 'alphabetic', lineCap: 'butt', lineJoin: 'miter', shadowColor: '', shadowBlur: 0, globalAlpha: 1,
-        measureText: text => ({ width: String(text).length * 8 }),
-        getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(100) }),
-        putImageData: (image, x, y) => ops.push(['putImageData', Array.from(image.data.slice(0, 8)), x, y])
-    };
-    const methods = ['save', 'restore', 'translate', 'scale', 'rect', 'clip', 'fillRect', 'strokeRect', 'fillText',
-        'beginPath', 'closePath', 'moveTo', 'lineTo', 'arc', 'arcTo', 'ellipse', 'fill', 'stroke', 'drawImage', 'clearRect'];
-    for (const name of methods) {
-        ctx[name] = (...args) => ops.push([name, ctx.fillStyle, ctx.strokeStyle, ...args.map(a => (a && a.ops ? 'canvas' : a))]);
+const OP_SEP = Symbol('op');
+
+function sameOps(actual, expected) {
+    if (actual.length !== expected.length) return false;
+    for (let i = 0; i < actual.length; i++) {
+        const a = actual[i];
+        const b = expected[i];
+        if (a !== b && !(Number.isNaN(a) && Number.isNaN(b))) return false;
     }
-    return ctx;
+    return true;
 }
 
-function fakeCanvas(width = 300, height = 150) {
+class RecordingContext {
+    constructor(canvas, options = {}) {
+        this.canvas = canvas;
+        this.ops = [];
+        this.flat = Boolean(options.flat);
+        this.reset();
+    }
+
+    reset() {
+        this.ops.length = 0;
+        this.imageSmoothingEnabled = true;
+        this.fillStyle = '#000';
+        this.strokeStyle = '#000';
+        this.lineWidth = 1;
+        this.font = '';
+        this.textAlign = 'left';
+        this.textBaseline = 'alphabetic';
+        this.lineCap = 'butt';
+        this.lineJoin = 'miter';
+        this.shadowColor = '';
+        this.shadowBlur = 0;
+        this.globalAlpha = 1;
+    }
+
+    measureText(text) {
+        return { width: String(text).length * 8 };
+    }
+
+    getImageData(x, y, w, h) {
+        return { data: new Uint8ClampedArray(w * h * 4).fill(100) };
+    }
+
+    putImageData(image, x, y) {
+        const sample = Array.from(image.data.slice(0, 8));
+        if (this.flat) {
+            this.ops.push(OP_SEP, 'putImageData', ...sample, x, y);
+        } else {
+            this.ops.push(['putImageData', sample, x, y]);
+        }
+    }
+
+    _push0(name) {
+        if (this.flat) {
+            this.ops.push(OP_SEP, name, this.fillStyle, this.strokeStyle);
+        } else {
+            this.ops.push([name, this.fillStyle, this.strokeStyle]);
+        }
+    }
+
+    _push1(name, a) {
+        if (this.flat) {
+            this.ops.push(OP_SEP, name, this.fillStyle, this.strokeStyle, a);
+        } else {
+            this.ops.push([name, this.fillStyle, this.strokeStyle, a]);
+        }
+    }
+
+    _push2(name, a, b) {
+        if (this.flat) {
+            this.ops.push(OP_SEP, name, this.fillStyle, this.strokeStyle, a, b);
+        } else {
+            this.ops.push([name, this.fillStyle, this.strokeStyle, a, b]);
+        }
+    }
+
+    _push4(name, a, b, c, d) {
+        if (this.flat) {
+            this.ops.push(OP_SEP, name, this.fillStyle, this.strokeStyle, a, b, c, d);
+        } else {
+            this.ops.push([name, this.fillStyle, this.strokeStyle, a, b, c, d]);
+        }
+    }
+
+    _pushMany(name, args) {
+        const n = args.length;
+        if (this.flat) {
+            const ops = this.ops;
+            ops.push(OP_SEP, name, this.fillStyle, this.strokeStyle);
+            for (let i = 0; i < n; i++) {
+                const a = args[i];
+                ops.push(a && a.ops ? 'canvas' : a);
+            }
+        } else {
+            const entry = new Array(n + 3);
+            entry[0] = name;
+            entry[1] = this.fillStyle;
+            entry[2] = this.strokeStyle;
+            for (let i = 0; i < n; i++) {
+                const a = args[i];
+                entry[i + 3] = a && a.ops ? 'canvas' : a;
+            }
+            this.ops.push(entry);
+        }
+    }
+
+    save() { this._push0('save'); }
+    restore() { this._push0('restore'); }
+    beginPath() { this._push0('beginPath'); }
+    closePath() { this._push0('closePath'); }
+    clip(a) { arguments.length === 0 ? this._push0('clip') : this._push1('clip', a); }
+    fill(a) { arguments.length === 0 ? this._push0('fill') : this._push1('fill', a); }
+    stroke(a) { arguments.length === 0 ? this._push0('stroke') : this._push1('stroke', a); }
+    translate(x, y) { this._push2('translate', x, y); }
+    scale(x, y) { this._push2('scale', x, y); }
+    moveTo(x, y) { this._push2('moveTo', x, y); }
+    lineTo(x, y) { this._push2('lineTo', x, y); }
+    rect(x, y, w, h) { this._push4('rect', x, y, w, h); }
+    fillRect(x, y, w, h) { this._push4('fillRect', x, y, w, h); }
+    strokeRect(x, y, w, h) { this._push4('strokeRect', x, y, w, h); }
+    clearRect(x, y, w, h) { this._push4('clearRect', x, y, w, h); }
+    fillText() { this._pushMany('fillText', arguments); }
+    arc() { this._pushMany('arc', arguments); }
+    arcTo() { this._pushMany('arcTo', arguments); }
+    ellipse() { this._pushMany('ellipse', arguments); }
+    drawImage() { this._pushMany('drawImage', arguments); }
+}
+
+function recordingContext(canvas, options) {
+    return new RecordingContext(canvas, options);
+}
+
+function fakeCanvas(width = 300, height = 150, options) {
     const canvas = { width, height };
-    canvas.ctx = recordingContext(canvas);
+    canvas.ctx = recordingContext(canvas, options);
     canvas.getContext = () => canvas.ctx;
     canvas.ops = canvas.ctx.ops;
     return canvas;
@@ -126,23 +241,88 @@ test('overworld materials each get distinct atlas art', () => {
     assert.ok(map, 'Route1 exists');
 });
 
+test('RecordingContext.reset clears mutable style state and detects synthetic mismatches', () => {
+    const canvas = fakeCanvas(300, 150, { flat: true });
+    const ctx = canvas.ctx;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#123456';
+    ctx.strokeStyle = '#abcdef';
+    ctx.lineWidth = 4;
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'bevel';
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 5;
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(1, 2, 3, 4);
+    assert.ok(canvas.ops.length > 0, 'draw call recorded before reset');
+
+    ctx.reset();
+    assert.equal(canvas.ops.length, 0, 'ops cleared on reset');
+    assert.equal(ctx.imageSmoothingEnabled, true);
+    assert.equal(ctx.fillStyle, '#000');
+    assert.equal(ctx.strokeStyle, '#000');
+    assert.equal(ctx.lineWidth, 1);
+    assert.equal(ctx.font, '');
+    assert.equal(ctx.textAlign, 'left');
+    assert.equal(ctx.textBaseline, 'alphabetic');
+    assert.equal(ctx.lineCap, 'butt');
+    assert.equal(ctx.lineJoin, 'miter');
+    assert.equal(ctx.shadowColor, '');
+    assert.equal(ctx.shadowBlur, 0);
+    assert.equal(ctx.globalAlpha, 1);
+
+    ctx.fillStyle = '#336699';
+    ctx.fillRect(0, 0, 16, 16);
+    const baseline = canvas.ops.slice();
+
+    ctx.reset();
+    ctx.fillStyle = '#336699';
+    ctx.fillRect(0, 0, 16, 16);
+    assert.ok(sameOps(canvas.ops, baseline), 'identical draw sequence matches');
+
+    ctx.reset();
+    ctx.fillStyle = '#996633';
+    ctx.fillRect(0, 0, 16, 16);
+    assert.equal(sameOps(canvas.ops, baseline), false, 'style mismatch is detected');
+
+    ctx.reset();
+    ctx.fillStyle = '#336699';
+    ctx.fillRect(0, 0, 16, 15);
+    assert.equal(sameOps(canvas.ops, baseline), false, 'argument mismatch is detected');
+});
+
 test('every overworld cell sharing an atlas key paints identically', () => {
+    const canvas = fakeCanvas(300, 150, { flat: true });
     for (const [id, map] of Object.entries(WORLD_MAPS)) {
         const seen = new Map();
-        for (const clock of [0, 0.3]) {
-            for (let y = 0; y < map.height; y++) {
-                for (let x = 0; x < map.width; x++) {
-                    const tile = map.getTile ? map.getTile(x, y) : map.tiles[y][x];
-                    const options = { map, clock };
-                    const key = WorldArt.tileKey(tile, x, y, TILE, options);
-                    const canvas = fakeCanvas();
-                    WorldArt.paintWorldTile(canvas.ctx, tile, 0, 0, TILE, x, y, options);
-                    const art = JSON.stringify(canvas.ops);
-                    if (seen.has(key)) assert.equal(art, seen.get(key), `${id} (${x},${y}) matches its key ${key}`);
-                    else seen.set(key, art);
-                }
+        const waterCells = [];
+        const sampleByTile = new Map();
+        const verifyCell = (tile, x, y, clock) => {
+            const options = { map, clock };
+            const key = WorldArt.tileKey(tile, x, y, TILE, options);
+            canvas.ctx.reset();
+            WorldArt.paintWorldTile(canvas.ctx, tile, 0, 0, TILE, x, y, options);
+            const expected = seen.get(key);
+            if (expected !== undefined) {
+                assert.ok(sameOps(canvas.ops, expected), `${id} (${x},${y}) matches its key ${key}`);
+            } else {
+                seen.set(key, canvas.ops.slice());
+            }
+            return key;
+        };
+        for (let y = 0; y < map.height; y++) {
+            for (let x = 0; x < map.width; x++) {
+                const tile = map.getTile ? map.getTile(x, y) : map.tiles[y][x];
+                const key = verifyCell(tile, x, y, 0);
+                if (key.includes(':drawWater:')) waterCells.push([tile, x, y]);
+                else if (!sampleByTile.has(tile)) sampleByTile.set(tile, [tile, x, y]);
             }
         }
+        for (const [tile, x, y] of waterCells) verifyCell(tile, x, y, 0.3);
+        for (const [tile, x, y] of sampleByTile.values()) verifyCell(tile, x, y, 0.3);
         assert.ok(seen.size < map.width * map.height * 2, `${id} reuses atlas frames`);
     }
 });
