@@ -1,46 +1,64 @@
 // Shared ARIA live-region announcer for Conducted (Copper) and Grand Transit.
 // Satisfies WCAG 2.2 SC 4.1.3 (Status Messages) using pre-mounted persistent
 // polite (role="status") and assertive (role="alert") live regions.
+// All DOM lookups, attribute writes, and textContent updates are wrapped in
+// defensive try/catch blocks so a missing or throwing DOM node never breaks
+// game execution. Announcements are written strictly via textContent (never innerHTML).
 (function (root) {
   'use strict';
 
   const POLITE_ID = 'a11y-live-polite';
   const ASSERTIVE_ID = 'a11y-live-assertive';
+  const MAX_MESSAGE_LENGTH = 500;
 
   const SR_ONLY_STYLE =
     'position:absolute;width:1px;height:1px;padding:0;margin:-1px;' +
     'overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;';
 
+  // Announcements are written strictly via textContent (never innerHTML);
+  // strip ASCII control characters and cap length to keep live-region output clean.
   function normalizeText(message) {
     if (message === null || message === undefined) return '';
-    return String(message).replace(/\s+/g, ' ').trim();
+    const cleaned = String(message)
+      .replace(/[\x00-\x1f\x7f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return cleaned.length > MAX_MESSAGE_LENGTH ? cleaned.slice(0, MAX_MESSAGE_LENGTH) : cleaned;
   }
 
   function applySrOnly(el) {
     if (!el) return;
-    if (el.classList && typeof el.classList.add === 'function') {
-      el.classList.add('sr-only');
-    }
-    if (el.style && typeof el.style.cssText === 'string' && !el.style.cssText) {
-      el.style.cssText = SR_ONLY_STYLE;
+    try {
+      if (el.classList && typeof el.classList.add === 'function') {
+        el.classList.add('sr-only');
+      }
+      if (el.style && typeof el.style.cssText === 'string' && !el.style.cssText) {
+        el.style.cssText = SR_ONLY_STYLE;
+      }
+    } catch (_) {
+      // Defensive: ignore throwing DOM nodes so announcements never break gameplay.
     }
   }
 
   function ensureRegion(doc, id, role, politeness) {
     if (!doc || typeof doc.getElementById !== 'function') return null;
-    let el = doc.getElementById(id);
-    if (!el && typeof doc.createElement === 'function' && doc.body && typeof doc.body.appendChild === 'function') {
-      el = doc.createElement('div');
-      el.id = id;
-      applySrOnly(el);
-      doc.body.appendChild(el);
+    try {
+      let el = doc.getElementById(id);
+      if (!el && typeof doc.createElement === 'function' && doc.body && typeof doc.body.appendChild === 'function') {
+        el = doc.createElement('div');
+        el.id = id;
+        applySrOnly(el);
+        doc.body.appendChild(el);
+      }
+      if (el && typeof el.setAttribute === 'function') {
+        el.setAttribute('role', role);
+        el.setAttribute('aria-live', politeness);
+        el.setAttribute('aria-atomic', 'true');
+      }
+      return el;
+    } catch (_) {
+      return null;
     }
-    if (el && typeof el.setAttribute === 'function') {
-      el.setAttribute('role', role);
-      el.setAttribute('aria-live', politeness);
-      el.setAttribute('aria-atomic', 'true');
-    }
-    return el;
   }
 
   function createAnnouncer(options) {
@@ -91,8 +109,22 @@
       return politeness === 'assertive' ? channels.assertive : channels.polite;
     }
 
+    function setTextSafe(el, value) {
+      if (!el) return;
+      try {
+        el.textContent = value;
+      } catch (_) {
+        // Defensive: ignore throwing DOM writes so announcements never break gameplay.
+      }
+    }
+
     function init() {
-      const doc = getDoc();
+      let doc = null;
+      try {
+        doc = getDoc();
+      } catch (_) {
+        doc = null;
+      }
       channels.polite.el = ensureRegion(doc, channels.polite.id, 'status', 'polite');
       channels.assertive.el = ensureRegion(doc, channels.assertive.id, 'alert', 'assertive');
       return { polite: channels.polite.el, assertive: channels.assertive.el };
@@ -112,13 +144,13 @@
       }
 
       if (isIdentical) {
-        el.textContent = '';
+        setTextSafe(el, '');
         ch.reannounceTimer = setTimer(() => {
           ch.reannounceTimer = null;
-          el.textContent = text;
+          setTextSafe(el, text);
         }, reannounceDelayMs);
       } else {
-        el.textContent = text;
+        setTextSafe(el, text);
       }
       return true;
     }
@@ -195,7 +227,7 @@
         ch.pendingForce = false;
         ch.lastText = '';
         ch.lastTime = -Infinity;
-        if (ch.el) ch.el.textContent = '';
+        if (ch.el) setTextSafe(ch.el, '');
       }
     }
 
@@ -220,12 +252,16 @@
     getRegions: defaultAnnouncer.getRegions,
   };
 
-  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => defaultAnnouncer.init(), { once: true });
-    } else {
-      defaultAnnouncer.init();
+  try {
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => defaultAnnouncer.init(), { once: true });
+      } else {
+        defaultAnnouncer.init();
+      }
     }
+  } catch (_) {
+    // Defensive: ignore DOM bootstrap errors so module load never breaks gameplay.
   }
 
   if (root) {

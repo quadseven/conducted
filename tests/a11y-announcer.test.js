@@ -1,6 +1,12 @@
-// Verifies shared ARIA live-region announcer behavior, Copper TextBox/Choice and
-// Grand Transit DialogueBox announcement wiring, semantic landmarks, canvas labels,
-// persistent mute controls, and index.html / copper/index.html parity.
+// Verifies WCAG 2.2 accessibility requirements across Copper and Grand Transit:
+// - SC 4.1.3 (Status Messages): shared ARIA live-region announcer, Copper TextBox/Choice,
+//   and Grand Transit DialogueBox/menu announcement wiring.
+// - SC 1.1.1 (Non-text Content): descriptive <canvas> aria-label attributes.
+// - SC 1.4.2 (Audio Control): persistent keyboard-focusable mute controls with aria-pressed.
+// - SC 1.3.1 (Info and Relationships): semantic <main> and labeled <nav> landmarks,
+//   plus index.html / copper/index.html parity.
+// Spec-driven assertions check ARIA roles/states and anti-spam live-region behavior;
+// visible label strings and shortcut copy are marked as UI contract checks.
 // Uses indexOf-based HTML tag scanning (no HTML tag regexes).
 'use strict';
 
@@ -132,9 +138,9 @@ function makeFakeClock() {
 // ---------- 1. Shared announcer core behavior ----------
 
 {
-  // Implementation-constant timing parameters passed explicitly to createAnnouncer
-  // to verify WCAG 2.2 SC 4.1.3 deduplication, throttling, and re-announcement behavior
-  // deterministically against a fake clock.
+  // Explicit test-injected timing parameters (dedupeWindowMs: 400, throttleMs: 80,
+  // reannounceDelayMs: 20) verify the WCAG 2.2 SC 4.1.3 anti-spam and re-announcement
+  // contract deterministically against a fake clock (not echoes of hidden defaults).
   const doc = makeFakeDoc([Announcer.POLITE_ID, Announcer.ASSERTIVE_ID]);
   const clock = makeFakeClock();
   const ann = Announcer.createAnnouncer({
@@ -195,6 +201,16 @@ function makeFakeClock() {
   clock.advance(20);
   assert.equal(regions.polite.textContent, 'ABC', 're-assigns identical message after timeout');
 
+  // Control-character stripping and length capping (500 chars max)
+  clock.advance(500);
+  assert.equal(ann.announcePolite('Line1\x00\x07\x1fLine2\x7f!'), true);
+  assert.equal(regions.polite.textContent, 'Line1 Line2 !', 'strips ASCII control characters before collapsing whitespace');
+
+  clock.advance(500);
+  const longMsg = 'A'.repeat(620);
+  assert.equal(ann.announcePolite(longMsg), true);
+  assert.equal(regions.polite.textContent.length, 500, 'caps announcement length at 500 characters');
+
   // Auto-mount fallback when regions are not pre-mounted
   const emptyDoc = makeFakeDoc([]);
   const fallbackAnn = Announcer.createAnnouncer({ document: emptyDoc, now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
@@ -202,6 +218,31 @@ function makeFakeClock() {
   assert.equal(emptyDoc.appended.length, 2, 'mounts polite and assertive regions when missing');
   assert.ok(created.polite.classList.contains('sr-only'), 'mounted polite region gets sr-only class');
   assert.ok(created.assertive.classList.contains('sr-only'), 'mounted assertive region gets sr-only class');
+
+  // Defensive error handling: throwing DOM lookups/writes must never break callers
+  const throwingDoc = {
+    getElementById() { throw new Error('DOM unavailable'); },
+  };
+  const safeAnn = Announcer.createAnnouncer({ document: throwingDoc, now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
+  assert.doesNotThrow(() => {
+    safeAnn.init();
+    safeAnn.announcePolite('Safe message');
+    safeAnn.clear();
+  }, 'throwing DOM lookups never escape announcer');
+
+  const throwingEl = {
+    setAttribute() { throw new Error('attr error'); },
+    set textContent(_) { throw new Error('write error'); },
+  };
+  const throwingWriteDoc = {
+    getElementById() { return throwingEl; },
+  };
+  const safeWriteAnn = Announcer.createAnnouncer({ document: throwingWriteDoc, now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
+  assert.doesNotThrow(() => {
+    safeWriteAnn.init();
+    safeWriteAnn.announcePolite('Safe write');
+    safeWriteAnn.clear();
+  }, 'throwing DOM attribute/textContent writes never escape announcer');
 }
 
 // ---------- 2. Copper TextBox, Choice, and Mute Control integration ----------
@@ -247,9 +288,10 @@ function makeFakeClock() {
   assert.equal(politeLog[2].msg, 'LOCKED (unavailable)');
   h.CD.engine.remove(ch);
 
-  // Copper persistent mute button syncs with CD.audio.setMuted()
-  // (Implementation-constant labels 'Mute audio' / 'Audio muted' from copper/src/main.js
-  // paired with WCAG 2.2 SC 1.4.2 / ARIA aria-pressed state.)
+  // Copper persistent mute button syncs with CD.audio.setMuted():
+  // aria-pressed toggle semantics are anchored to WCAG 2.2 SC 1.4.2 (Audio Control) /
+  // ARIA toggle-button state; visible label strings ('Mute audio' / 'Audio muted')
+  // are UI contract assertions.
   politeLog.length = 0;
   const btnAttrs = {};
   let clickFn = null;

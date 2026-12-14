@@ -176,6 +176,7 @@ function setupMuteControl(game) {
     }
 
     function resumeStateMusic() {
+        if (!game || !game.audio) return;
         const tracks = {
             [CONSTANTS.STATES.TITLE]: 'title',
             [CONSTANTS.STATES.OVERWORLD]: 'overworld',
@@ -187,6 +188,7 @@ function setupMuteControl(game) {
     }
 
     function toggleAudioMute() {
+        if (!game || !game.audio) return;
         const muted = game.audio.toggleMute();
         if (!muted) resumeStateMusic();
         syncButton(muted);
