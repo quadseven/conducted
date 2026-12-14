@@ -27,7 +27,7 @@
   }
 
   // ---------- fades ----------
-  const fx = { a: 0, color: '#000000', flash: 0, flashColor: '#ffffff', shake: 0 };
+  const fx = { a: 0, color: '#000000', flash: 0, flashColor: '#ffffff' };
   fx.draw = function (s) {
     if (fx.a > 0) { const c = hex(fx.color); if (fx.a >= 1) s.data.fill(c); else for (let i = 0; i < s.data.length; i++) s.data[i] = CD.gfx.mix(s.data[i], c, fx.a); }
     if (fx.flash > 0) { const c = hex(fx.flashColor); for (let i = 0; i < s.data.length; i++) s.data[i] = CD.gfx.mix(s.data[i], c, fx.flash); }

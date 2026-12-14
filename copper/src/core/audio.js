@@ -268,6 +268,26 @@
       case 'hit': noise(B, t, 0.16, 0.5, 'lowpass', 1600); P(0, 0.08, 180, 0.6, 2, { slideTo: 60 }); break;
       case 'hitweak': noise(B, t, 0.1, 0.3, 'lowpass', 900); break;
       case 'hitsuper': noise(B, t, 0.24, 0.6, 'lowpass', 2600); P(0, 0.12, 300, 0.7, 2, { slideTo: 50 }); P(0.1, 0.1, 150, 0.6, 2, { slideTo: 40 }); break;
+      case 'hitcrit':
+        noise(B, t, 0.25, 0.72, 'bandpass', 3600);
+        noise(B, t + 0.04, 0.2, 0.45, 'highpass', 5200);
+        P(0, 0.1, 440, 0.85, 2, { slideTo: 70 });
+        P(0.03, 0.06, 1760, 0.6, 0, { slideTo: 880 });
+        P(0.08, 0.08, 2349, 0.5, 0, { slideTo: 1175 });
+        P(0.13, 0.1, 1568, 0.45, 0, { slideTo: 523 });
+        break;
+      case 'miss': {
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass';
+        f.frequency.setValueAtTime(2800, t); f.frequency.exponentialRampToValueAtTime(420, t + 0.1);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+        src.connect(f); f.connect(g); g.connect(B);
+        src.start(t, Math.random() * 0.5); src.stop(t + 0.12);
+        P(0, 0.09, 640, 0.22, 3, { slideTo: 220 });
+        break;
+      }
+      case 'hptick': P(0, 0.025, 1200 + (arg || 0) * 6, 0.25, 0, { release: 0.01 }); break;
       case 'faint': P(0, 0.6, 700, 0.6, 1, { slideTo: 90, sustain: 1 }); break;
       case 'throw': P(0, 0.25, 300, 0.4, 2, { slideTo: 900 }); break;
       case 'shake': P(0, 0.05, 220, 0.5, 2); P(0.07, 0.05, 180, 0.5, 2); break;
