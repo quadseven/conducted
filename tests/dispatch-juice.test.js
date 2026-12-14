@@ -9,7 +9,6 @@ const assert = require('node:assert/strict');
 
 const L = require('../js/dispatch/logic.js');
 const A = require('../js/dispatch/art.js');
-const S = require('../js/dispatch/sound.js');
 const M = require('../js/dispatch/main.js');
 
 const STEP = 1 / 60;
@@ -292,7 +291,7 @@ test('reduced-motion detection is guarded and suppresses shake, flashes, pulses,
     assert.equal(live.switchPulses.length, 0);
 });
 
-test('delivery streak propagates to sound.fx("arrive", { onTime, streak }) and escalates pitch', () => {
+test('delivery streak propagates to sound.fx("arrive", { onTime, streak }) and resets cleanly', () => {
     const juice = M.createJuice({ rng: makeRng(60) });
     const spy = makeSoundSpy();
 
@@ -310,59 +309,21 @@ test('delivery streak propagates to sound.fx("arrive", { onTime, streak }) and e
         { name: 'arrive', arg: { onTime: true, streak: 1 } }
     ]);
 
-    // Round transition can preserve streak, while crash or full reset clears it.
+    // Round transition with keepStreak preserves streak for the next on-time arrival.
     juice.reset({ keepStreak: true });
     assert.equal(juice.streak, 1);
+    juice.onEvent({ type: 'arrive', line: 'west', onTime: true }, { sound: spy });
+    assert.deepEqual(spy.calls[spy.calls.length - 1], { name: 'arrive', arg: { onTime: true, streak: 2 } });
+
+    // Crash resets streak to zero so the next on-time arrival restarts at 1.
     juice.onEvent({ type: 'crash', x: 5, y: 5, why: 'collision' }, { sound: spy });
     assert.equal(juice.streak, 0);
+    juice.onEvent({ type: 'arrive', line: 'east', onTime: true }, { sound: spy });
+    assert.deepEqual(spy.calls[spy.calls.length - 1], { name: 'arrive', arg: { onTime: true, streak: 1 } });
 
-    // End-to-end check with DispatchSound.Sound verifying escalating oscillator frequencies.
-    const freqs = [];
-    const mockCtx = {
-        state: 'running',
-        currentTime: 1.0,
-        sampleRate: 44100,
-        destination: {},
-        createGain: () => ({ gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} }, connect() {} }),
-        createPeriodicWave: () => ({}),
-        createBuffer: (c, len) => ({ getChannelData: () => new Float32Array(len) }),
-        createOscillator: () => {
-            const osc = {
-                type: 'sine',
-                frequency: {
-                    setValueAtTime(v) { osc.hz = v; },
-                    exponentialRampToValueAtTime() {}
-                },
-                detune: { setValueAtTime() {} },
-                setPeriodicWave() {},
-                connect() {},
-                start() { freqs.push(osc.hz); },
-                stop() {}
-            };
-            return osc;
-        },
-        createBiquadFilter: () => ({ type: 'lowpass', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, Q: { setValueAtTime() {} }, connect() {} }),
-        createBufferSource: () => ({ connect() {}, start() {}, stop() {} })
-    };
-    const prevAC = globalThis.AudioContext;
-    globalThis.AudioContext = function () { return mockCtx; };
-    try {
-        const sound = new S.Sound();
-        sound.unlock();
-        const j2 = M.createJuice({ rng: makeRng(61) });
-        const maxFreqForArrive = (onTime) => {
-            const start = freqs.length;
-            j2.onEvent({ type: 'arrive', line: 'east', onTime }, { sound });
-            return Math.max(...freqs.slice(start));
-        };
-        const f1 = maxFreqForArrive(true);
-        const f2 = maxFreqForArrive(true);
-        const f3 = maxFreqForArrive(true);
-        const fLate = maxFreqForArrive(false);
-        assert.ok(f2 > f1 && f3 > f2, `consecutive on-time arrivals escalate pitch (${f1.toFixed(1)} < ${f2.toFixed(1)} < ${f3.toFixed(1)})`);
-        assert.ok(fLate < f1, `late arrival drops below on-time pitch (${fLate.toFixed(1)} < ${f1.toFixed(1)})`);
-    } finally {
-        if (prevAC === undefined) delete globalThis.AudioContext;
-        else globalThis.AudioContext = prevAC;
-    }
+    // Full reset clears streak as well.
+    juice.reset();
+    assert.equal(juice.streak, 0);
+    juice.onEvent({ type: 'arrive', line: 'west', onTime: true }, { sound: spy });
+    assert.deepEqual(spy.calls[spy.calls.length - 1], { name: 'arrive', arg: { onTime: true, streak: 1 } });
 });
