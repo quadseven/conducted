@@ -14,8 +14,31 @@ const { Worker } = require('node:worker_threads');
 
 const RUNNER = path.join(__dirname, '..', 'tools', 'run-tests.js');
 const COPPER_WORKER = path.join(__dirname, '..', 'tools', 'copper-worker.js');
+const COPPER_TESTS_DIR = path.join(__dirname, '..', 'copper', 'tests');
 const source = fs.readFileSync(RUNNER, 'utf8');
 const workerSource = fs.readFileSync(COPPER_WORKER, 'utf8');
+let tempSuiteSeq = 0;
+
+// Creates unique temporary _tmp-runner-*.test.js files in copper/tests/ for
+// runner/worker tests and guarantees cleanup even if assertions throw.
+async function withTempCopperSuites(specs, fn) {
+    const created = [];
+    const suites = {};
+    try {
+        for (const [label, code] of Object.entries(specs)) {
+            const name = '_tmp-runner-' + label + '-' + process.pid + '-' + Date.now() + '-' + (++tempSuiteSeq) + '.test.js';
+            const file = path.join(COPPER_TESTS_DIR, name);
+            created.push(file);
+            fs.writeFileSync(file, code, 'utf8');
+            suites[label] = 'copper/tests/' + name;
+        }
+        return await fn(suites);
+    } finally {
+        for (const file of created) {
+            fs.rmSync(file, { force: true });
+        }
+    }
+}
 
 // The runner must never assemble a command line, and it must stay importable
 // without running anything. Both are checked before the runner is required
@@ -68,9 +91,14 @@ function testSkippedSuitesAreExplained() {
 
 // Running a suite still works, and a passing suite passes.
 async function testRunningASuite() {
-    const outcome = await run('copper/tests/smoke.test.js');
-    assert.equal(outcome.ok, true, 'a passing suite passes: ' + outcome.output);
-    assert.match(outcome.output, /smoke\.test/, 'its output is captured, so a failure can show it');
+    await withTempCopperSuites(
+        { pass: 'console.log("fixture-run-ok");\n' },
+        async ({ pass }) => {
+            const outcome = await run(pass);
+            assert.equal(outcome.ok, true, 'a passing suite passes: ' + outcome.output);
+            assert.match(outcome.output, /fixture-run-ok/, 'its output is captured, so a failure can show it');
+        }
+    );
 }
 
 // runAll runs suites concurrently up to the configured limit and never exceeds it.
@@ -229,9 +257,15 @@ async function testCopperWorkerRejectsInvalidPaths() {
             assert.match(res.output, /Invalid copper suite path/, 'worker explains invalid suite rejection');
         }
 
-        const valid = await send('copper/tests/engine.test.js');
-        assert.equal(valid.ok, true, 'worker still runs a valid suite after rejecting invalid paths: ' + valid.output);
-        assert.ok(valid.output.trim().length > 0, 'valid suite output is captured');
+        await withTempCopperSuites(
+            { valid: 'console.log("fixture-worker-valid");\n' },
+            async ({ valid: validSuite }) => {
+                const valid = await send(validSuite);
+                assert.equal(valid.ok, true, 'worker still runs a valid suite after rejecting invalid paths: ' + valid.output);
+                assert.ok(valid.output.trim().length > 0, 'valid suite output is captured');
+                assert.match(valid.output, /fixture-worker-valid/, 'valid suite stdout marker is captured');
+            }
+        );
     } finally {
         await w.terminate();
     }
@@ -239,76 +273,72 @@ async function testCopperWorkerRejectsInvalidPaths() {
 
 // Running multiple copper/tests/*.test.js suites via runAll preserves exact order and output.
 async function testRunAllPersistentCopperOrderAndOutput() {
-    const copperSuites = [
-        'copper/tests/engine.test.js',
-        'copper/tests/harness.test.js',
-    ];
-    const results = await runAll(copperSuites, { concurrency: 1 });
-    assert.deepEqual(
-        results.map(r => r.suite),
-        copperSuites,
-        'persistent Copper worker preserves exact input order'
+    await withTempCopperSuites(
+        {
+            first: 'console.log("fixture-order-first");\n',
+            second: 'console.log("fixture-order-second");\n',
+        },
+        async ({ first, second }) => {
+            const copperSuites = [first, second];
+            const results = await runAll(copperSuites, { concurrency: 1 });
+            assert.deepEqual(
+                results.map(r => r.suite),
+                copperSuites,
+                'persistent Copper worker preserves exact input order'
+            );
+            for (const { suite, outcome } of results) {
+                assert.equal(outcome.ok, true, suite + ' passes on persistent worker: ' + outcome.output);
+                assert.ok(outcome.output.trim().length > 0, suite + ' captures non-empty output');
+            }
+            assert.match(results[0].outcome.output, /fixture-order-first/, 'first suite captures its own output');
+            assert.match(results[1].outcome.output, /fixture-order-second/, 'second suite captures its own output');
+            assert.notEqual(results[0].outcome.output, results[1].outcome.output, 'each suite keeps its own captured output');
+        }
     );
-    for (const { suite, outcome } of results) {
-        assert.equal(outcome.ok, true, suite + ' passes on persistent worker: ' + outcome.output);
-        assert.ok(outcome.output.trim().length > 0, suite + ' captures non-empty output');
-    }
-    assert.notEqual(results[0].outcome.output, results[1].outcome.output, 'each suite keeps its own captured output');
 }
 
 // Persistent Copper workers recover cleanly if a suite throws or calls process.exit(0/1).
 async function testRunAllPersistentCopperRecovery() {
-    const suffix = process.pid + '-' + Date.now();
-    const throwName = '_tmp-copper-throw-' + suffix + '.test.js';
-    const exitName = '_tmp-copper-exit-' + suffix + '.test.js';
-    const exitZeroName = '_tmp-copper-exit0-' + suffix + '.test.js';
-    const okName = '_tmp-copper-ok-' + suffix + '.test.js';
-    const throwFile = path.join(__dirname, '..', 'copper', 'tests', throwName);
-    const exitFile = path.join(__dirname, '..', 'copper', 'tests', exitName);
-    const exitZeroFile = path.join(__dirname, '..', 'copper', 'tests', exitZeroName);
-    const okFile = path.join(__dirname, '..', 'copper', 'tests', okName);
+    await withTempCopperSuites(
+        {
+            throwSuite: 'console.log("before throw"); throw new Error("intentional boom");\n',
+            exitSuite: 'console.log("before exit"); process.exit(1);\n',
+            exitZeroSuite: 'console.log("before exit 0"); process.exit(0);\n',
+            okSuite: 'console.log("recovered ok");\n',
+        },
+        async ({ throwSuite, exitSuite, exitZeroSuite, okSuite }) => {
+            const suites = [
+                throwSuite,
+                okSuite,
+                exitSuite,
+                okSuite,
+                exitZeroSuite,
+                okSuite,
+            ];
+            const results = await runAll(suites, { concurrency: 1 });
+            assert.deepEqual(results.map(r => r.suite), suites, 'recovery run preserves exact suite order');
 
-    fs.writeFileSync(throwFile, 'console.log("before throw"); throw new Error("intentional boom");\n');
-    fs.writeFileSync(exitFile, 'console.log("before exit"); process.exit(1);\n');
-    fs.writeFileSync(exitZeroFile, 'console.log("before exit 0"); process.exit(0);\n');
-    fs.writeFileSync(okFile, 'console.log("recovered ok");\n');
-    try {
-        const suites = [
-            'copper/tests/' + throwName,
-            'copper/tests/' + okName,
-            'copper/tests/' + exitName,
-            'copper/tests/' + okName,
-            'copper/tests/' + exitZeroName,
-            'copper/tests/' + okName,
-        ];
-        const results = await runAll(suites, { concurrency: 1 });
-        assert.deepEqual(results.map(r => r.suite), suites, 'recovery run preserves exact suite order');
+            assert.equal(results[0].outcome.ok, false, 'throwing suite reports failure');
+            assert.match(results[0].outcome.output, /before throw/, 'stdout before throw is captured');
+            assert.match(results[0].outcome.output, /intentional boom/, 'thrown error message is captured');
 
-        assert.equal(results[0].outcome.ok, false, 'throwing suite reports failure');
-        assert.match(results[0].outcome.output, /before throw/, 'stdout before throw is captured');
-        assert.match(results[0].outcome.output, /intentional boom/, 'thrown error message is captured');
+            assert.equal(results[1].outcome.ok, true, 'suite after throwing suite passes: ' + results[1].outcome.output);
+            assert.match(results[1].outcome.output, /recovered ok/, 'recovered worker captures next suite output');
 
-        assert.equal(results[1].outcome.ok, true, 'suite after throwing suite passes: ' + results[1].outcome.output);
-        assert.match(results[1].outcome.output, /recovered ok/, 'recovered worker captures next suite output');
+            assert.equal(results[2].outcome.ok, false, 'process.exit(1) suite reports failure');
+            assert.match(results[2].outcome.output, /before exit/, 'stdout before process.exit(1) is captured');
 
-        assert.equal(results[2].outcome.ok, false, 'process.exit(1) suite reports failure');
-        assert.match(results[2].outcome.output, /before exit/, 'stdout before process.exit(1) is captured');
+            assert.equal(results[3].outcome.ok, true, 'suite after process.exit(1) passes on respawned worker: ' + results[3].outcome.output);
+            assert.match(results[3].outcome.output, /recovered ok/, 'respawned worker captures next suite output');
 
-        assert.equal(results[3].outcome.ok, true, 'suite after process.exit(1) passes on respawned worker: ' + results[3].outcome.output);
-        assert.match(results[3].outcome.output, /recovered ok/, 'respawned worker captures next suite output');
+            assert.equal(results[4].outcome.ok, false, 'process.exit(0) without protocol message reports failure');
+            assert.match(results[4].outcome.output, /before exit 0/, 'stdout before process.exit(0) is captured');
+            assert.match(results[4].outcome.output, /worker exited unexpectedly/, 'process.exit(0) reports unexpected worker exit');
 
-        assert.equal(results[4].outcome.ok, false, 'process.exit(0) without protocol message reports failure');
-        assert.match(results[4].outcome.output, /before exit 0/, 'stdout before process.exit(0) is captured');
-        assert.match(results[4].outcome.output, /worker exited unexpectedly/, 'process.exit(0) reports unexpected worker exit');
-
-        assert.equal(results[5].outcome.ok, true, 'suite after process.exit(0) passes on respawned worker: ' + results[5].outcome.output);
-        assert.match(results[5].outcome.output, /recovered ok/, 'respawned worker captures next suite output after process.exit(0)');
-    } finally {
-        fs.rmSync(throwFile, { force: true });
-        fs.rmSync(exitFile, { force: true });
-        fs.rmSync(exitZeroFile, { force: true });
-        fs.rmSync(okFile, { force: true });
-    }
+            assert.equal(results[5].outcome.ok, true, 'suite after process.exit(0) passes on respawned worker: ' + results[5].outcome.output);
+            assert.match(results[5].outcome.output, /recovered ok/, 'respawned worker captures next suite output after process.exit(0)');
+        }
+    );
 }
 
 (async () => {
