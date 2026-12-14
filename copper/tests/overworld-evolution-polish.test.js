@@ -241,11 +241,23 @@ function boot(h, map, x, y, dir) {
   }, 400), 'evolution reached flash climax');
 
   const flickerTotal = CD.frame - startFrame;
-  // 20 frames tween + >200 frames flicker loop = >220 frames
-  assert(flickerTotal > 220, `expected >220 frames (20 tween + >200 flicker), got ${flickerTotal}`);
+  // Spec: 20-frame silhouette tween + flicker loop holding at gap === 2 until elapsed > 200
+  const flickerElapsed = flickerTotal - 20;
+  assert(flickerElapsed > 200, `expected flicker elapsed > 200 frames, got ${flickerElapsed}`);
   const gaps = swapFrames.slice(1).map((f, idx) => f - swapFrames[idx]);
-  const rapidSwaps = gaps.filter(g => g === 2);
-  assert(rapidSwaps.length >= 25, `expected sustained 2-frame climax swaps, got ${rapidSwaps.length}`);
+  const firstRapidIdx = gaps.indexOf(2);
+  assert(firstRapidIdx >= 0, 'flicker reached 2-frame climax gap');
+  assert(
+    gaps.slice(firstRapidIdx).every(g => g === 2),
+    `expected climax to hold at gap === 2 until flash, got trailing gaps ${JSON.stringify(gaps.slice(firstRapidIdx))}`
+  );
+  // Final loop iteration runs one 2-frame gap crossing elapsed > 200, then immediately sets CD.fx.flash = 1
+  const framesAfterLastSwap = CD.frame - swapFrames[swapFrames.length - 1];
+  assert.strictEqual(
+    framesAfterLastSwap,
+    2,
+    `expected flash immediately after final 2-frame climax swap, got ${framesAfterLastSwap} frames`
+  );
 
   // Finish evolution
   assert(h.until(() => task.done, 400, 'a'), 'evolution completed');
