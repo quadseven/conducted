@@ -337,3 +337,58 @@ test('the music composer is deterministic and stays in range', () => {
     assert.equal(S.degToMidi(57, S.MAJOR, 7), 69);
     assert.ok(Math.abs(S.midiHz(69) - 440) < 1e-9);
 });
+
+test('a trailing passenger service holds behind a stopped leading service on the same line', () => {
+    const w = bare();
+    L.toggleGate(w, 'B'); // closes crossing at x = 9 on y = 5
+    const lead = L.addTrain(w, { kind: 'service', line: 'east', x: 6, y: 5, dir: E, cars: 2, speed: 2.5, maxSpeed: 2.5, due: 999 });
+    const trail = L.addTrain(w, { kind: 'service', line: 'east', x: 2, y: 5, dir: E, cars: 2, speed: 2.5, maxSpeed: 2.5, due: 999 });
+    run(w, 6);
+    assert.equal(w.status, 'running');
+    // Leading 2-car train stops at x = 8 (progress ~0.55), spanning back through tile x = 6.
+    assert.equal(headTile(lead).x, 8);
+    assert.ok(lead.waiting && lead.speed < 0.05);
+    // Trailing service holds in tile x = 5, immediately clear of the leading train's tail tile.
+    assert.equal(headTile(trail).x, 5);
+    assert.ok(trail.waiting && trail.speed < 0.05);
+    L.toggleGate(w, 'B');
+    run(w, 25);
+    assert.equal(w.status, 'running');
+    assert.equal(w.trains.length, 0, 'both services cleared the yard without collision');
+    assert.equal(w.onTime, 2);
+});
+
+test('contact preserves coupling and crash distance thresholds', () => {
+    // Straight eastbound track on y = 1: a 2-car runaway at x = 8, progress = 0 has its tail at x = 6.15.
+    // A 1-car player at x = 5, progress = 0.34 has its head at x = 5.34 (gap = 0.81 > 0.80 coupling distance).
+    const far = bare();
+    far.runaway = L.addTrain(far, { kind: 'runaway', x: 8, y: 1, dir: E, cars: 2, progress: 0, speed: 0, maxSpeed: 0, accel: 0 });
+    far.player = L.addTrain(far, { kind: 'player', x: 5, y: 1, dir: E, cars: 1, progress: 0.34, speed: 0, maxSpeed: 5.5 });
+    L.step(far, 1 / 60);
+    assert.equal(far.status, 'running');
+    assert.equal(far.runaway.coupled, false);
+
+    // At progress = 0.36, player head is at x = 5.36 (gap = 0.79 <= 0.80 coupling threshold) with zero speed delta.
+    const withinCouple = bare();
+    withinCouple.runaway = L.addTrain(withinCouple, { kind: 'runaway', x: 8, y: 1, dir: E, cars: 2, progress: 0, speed: 0, maxSpeed: 0, accel: 0 });
+    withinCouple.player = L.addTrain(withinCouple, { kind: 'player', x: 5, y: 1, dir: E, cars: 1, progress: 0.36, speed: 0, maxSpeed: 5.5 });
+    L.step(withinCouple, 1 / 60);
+    assert.equal(withinCouple.status, 'running');
+    assert.equal(withinCouple.runaway.coupled, true);
+    assert.equal(withinCouple.player.coupled, true);
+    assert.ok(L.takeEvents(withinCouple).some(e => e.type === 'couple'));
+
+    // With a high speed delta (4.0 vs 1.0 > 1.6), coupling is rejected; crash triggers only at <= 0.55 tiles.
+    // Starting at player progress = 0.50, one 1/60s tick leaves gap ~0.60 (> 0.55); a second tick closes to <= 0.55.
+    const fast = bare();
+    fast.runaway = L.addTrain(fast, { kind: 'runaway', x: 8, y: 1, dir: E, cars: 2, progress: 0, speed: 1, maxSpeed: 1, accel: 0 });
+    fast.player = L.addTrain(fast, { kind: 'player', x: 5, y: 1, dir: E, cars: 1, progress: 0.50, speed: 4, maxSpeed: 5.5 });
+    fast.player.throttle = 1;
+    L.step(fast, 1 / 60);
+    assert.equal(fast.status, 'running', 'outside 0.55-tile crash distance does not crash');
+    assert.equal(fast.runaway.coupled, false);
+    L.step(fast, 1 / 60);
+    assert.equal(fast.status, 'crashed', 'within 0.55-tile crash distance triggers collision');
+    assert.equal(fast.crash.why, 'collision');
+    assert.equal(fast.runaway.coupled, false);
+});
