@@ -24,75 +24,75 @@
   // Species to use in encounter tables (referenced by species.js IDs)
   // Each type has a curated list of appropriate species
   const ENCOUNTER_TABLES = {
-    // Opening route - common trackies and grass monsters
+    // Opening route - common trackies and field trains
     ROUTE_1_GRASS: [
       { species: 10, minLevel: 2, maxLevel: 4, weight: 32 }, // TRACKIE (Passenger)
-      { species: 58, minLevel: 2, maxLevel: 4, weight: 28 }, // COCOGAT (Passenger)
-      { species: 13, minLevel: 3, maxLevel: 5, weight: 18 }, // SHUH (Firefly)
-      { species: 28, minLevel: 3, maxLevel: 4, weight: 10 }, // CATERPILLUS (Caterpillar)
-      { species: 22, minLevel: 3, maxLevel: 4, weight: 7 }, // BUTTERWING (Moth)
-      { species: 132, minLevel: 3, maxLevel: 4, weight: 5 }, // SPEARLOW (Sparrow)
+      { species: 58, minLevel: 2, maxLevel: 4, weight: 28 }, // COMMUTOT (Passenger)
+      { species: 13, minLevel: 3, maxLevel: 5, weight: 18 }, // CARGOAT (Freight)
+      { species: 28, minLevel: 3, maxLevel: 4, weight: 10 }, // DYNAMINI (Electric)
+      { species: 22, minLevel: 3, maxLevel: 4, weight: 7 }, // SPROUTCAR (Passenger)
+      { species: 132, minLevel: 3, maxLevel: 4, weight: 5 }, // WHISTLE (Steam)
     ],
 
     // Harbor yard - cargo trains and yard workers
     COAL_HARBOR_YARD: [
-      { species: 43, minLevel: 5, maxLevel: 8, weight: 24 }, // MENTALIS (Psychic)
-      { species: 52, minLevel: 6, maxLevel: 8, weight: 18 }, // EXEGGUTOR (Nut)
-      { species: 25, minLevel: 5, maxLevel: 7, weight: 18 }, // PIKACHU ( Electric)
-      { species: 16, minLevel: 5, maxLevel: 7, weight: 14 }, // RATTATA (Mouse)
-      { species: 141, minLevel: 5, maxLevel: 7, weight: 10 }, // CABRIOLET (Goat)
-      { species: 40, minLevel: 6, maxLevel: 8, weight: 8 }, // WIGGLYTUFF (Blob)
-      { species: 78, minLevel: 7, maxLevel: 8, weight: 5 }, // RAPIDASH (Horse)
-      { species: 34, minLevel: 6, maxLevel: 7, weight: 3 }, // CLEFAIRY (Fairy)
+      { species: 43, minLevel: 5, maxLevel: 8, weight: 24 }, // PEBBLEWAY (Freight)
+      { species: 52, minLevel: 6, maxLevel: 8, weight: 18 }, // TINYTANK (Freight)
+      { species: 25, minLevel: 5, maxLevel: 7, weight: 18 }, // TOXICAR (Nuclear)
+      { species: 16, minLevel: 5, maxLevel: 7, weight: 14 }, // PONTOON (Freight)
+      { species: 141, minLevel: 5, maxLevel: 7, weight: 10 }, // STEELWHEEL (Freight)
+      { species: 40, minLevel: 6, maxLevel: 8, weight: 8 }, // SPOOKCAR (Freight/Maglev)
+      { species: 78, minLevel: 7, maxLevel: 8, weight: 5 }, // COALBURNER (Steam)
+      { species: 34, minLevel: 6, maxLevel: 7, weight: 3 }, // BRAWLCAR (Diesel)
     ],
 
     // Route 5-10: Mix of types as player explores
     MID_GAME_GRASS: [
-      { species: 59, minLevel: 11, maxLevel: 13, weight: 25 }, // ARCANINE (Fire)
-      { species: 66, minLevel: 11, maxLevel: 13, weight: 20 }, // MACHOP (Fighting)
-      { species: 69, minLevel: 12, maxLevel: 14, weight: 18 }, // BELSLEB (Mushroom)
-      { species: 72, minLevel: 12, maxLevel: 14, weight: 15 }, // TENTACOOL (Jelly)
-      { species: 92, minLevel: 13, maxLevel: 15, weight: 12 }, // GASTLY (Ghost)
-      { species: 129, minLevel: 13, maxLevel: 15, weight: 10 }, // MAGIKARP (Fish)
+      { species: 59, minLevel: 11, maxLevel: 13, weight: 25 }, // ROUTINER (Passenger)
+      { species: 66, minLevel: 11, maxLevel: 13, weight: 20 }, // FUSIONEER (Nuclear/Steam)
+      { species: 69, minLevel: 12, maxLevel: 14, weight: 18 }, // AEROPRESS (Maglev/Passenger)
+      { species: 72, minLevel: 12, maxLevel: 14, weight: 15 }, // SHINKANSTRIKE (Electric/Maglev)
+      { species: 92, minLevel: 13, maxLevel: 15, weight: 12 }, // CABLEWAY (Monorail)
+      { species: 129, minLevel: 13, maxLevel: 15, weight: 10 }, // TICKETRON (Electric)
     ],
 
     // Mountain routes - rocky terrain species
     MOUNTAIN_TRAILS: [
-      { species: 54, minLevel: 18, maxLevel: 20, weight: 25 }, // ODDISH (Flower)
-      { species: 74, minLevel: 18, maxLevel: 20, weight: 20 }, // GEODUDE (Rock)
-      { species: 95, minLevel: 19, maxLevel: 21, weight: 18 }, // ONIX (Rock)
-      { species: 116, minLevel: 19, maxLevel: 21, weight: 15 }, // HORSEA (Dragon)
-      { species: 128, minLevel: 20, maxLevel: 22, weight: 12 }, // TAuros (Bull)
-      { species: 134, minLevel: 20, maxLevel: 22, weight: 10 }, // VADER (Water)
+      { species: 54, minLevel: 18, maxLevel: 20, weight: 25 }, // WARFORTRESS (Freight/Diesel)
+      { species: 74, minLevel: 18, maxLevel: 20, weight: 20 }, // TRANSIBERIAN (Diesel/Monorail)
+      { species: 95, minLevel: 19, maxLevel: 21, weight: 18 }, // DUALRAIL (Passenger)
+      { species: 116, minLevel: 19, maxLevel: 21, weight: 15 }, // MAINLINER (Diesel/Passenger)
+      { species: 128, minLevel: 20, maxLevel: 22, weight: 12 }, // PORTERWAY (Freight/Passenger)
+      { species: 134, minLevel: 20, maxLevel: 22, weight: 10 }, // LAMPLIGHT (Electric)
     ],
 
     // Cave dungeons - dark/rock/ground species
     CAVE_DUNGEONS: [
-      { species: 74, minLevel: 22, maxLevel: 24, weight: 30 }, // GEODUDE (Rock)
-      { species: 95, minLevel: 23, maxLevel: 25, weight: 25 }, // ONIX (Rock)
-      { species: 83, minLevel: 23, maxLevel: 25, weight: 20 }, // FARFETCHD (Duck)
-      { species: 133, minLevel: 24, maxLevel: 26, weight: 15 }, // EEVEE (Evolution)
+      { species: 74, minLevel: 22, maxLevel: 24, weight: 30 }, // TRANSIBERIAN (Diesel/Monorail)
+      { species: 95, minLevel: 23, maxLevel: 25, weight: 25 }, // DUALRAIL (Passenger)
+      { species: 83, minLevel: 23, maxLevel: 25, weight: 20 }, // GOLDRUSHER (Freight/Maglev)
+      { species: 133, minLevel: 24, maxLevel: 26, weight: 15 }, // BELLRINGER (Steam/Monorail)
       { species: 143, minLevel: 25, maxLevel: 27, weight: 10 }, // BRONZEBOLT (Freight/Diesel)
     ],
 
     // Late game routes - powerful species
     LATE_GAME: [
-      { species: 54, minLevel: 35, maxLevel: 37, weight: 25 }, // ODDISH (Flower)
-      { species: 134, minLevel: 36, maxLevel: 38, weight: 20 }, // VADER (Water)
-      { species: 143, minLevel: 35, maxLevel: 37, weight: 18 }, // ZUBAT (Bat)
-      { species: 150, minLevel: 40, maxLevel: 42, weight: 12 }, // LARVITAR (Rock)
+      { species: 54, minLevel: 35, maxLevel: 37, weight: 25 }, // WARFORTRESS (Freight/Diesel)
+      { species: 134, minLevel: 36, maxLevel: 38, weight: 20 }, // LAMPLIGHT (Electric)
+      { species: 143, minLevel: 35, maxLevel: 37, weight: 18 }, // BRONZEBOLT (Freight/Diesel)
+      { species: 150, minLevel: 40, maxLevel: 42, weight: 12 }, // ADAMANTRAIN (Freight/Nuclear)
       { species: 146, minLevel: 45, maxLevel: 47, weight: 8 }, // PLATINUMLINE (Monorail/Maglev)
     ],
 
-    // Elite Four and Champion -顶级 species
-    ELITE_FOUR: [
-      { species: 150, minLevel: 55, maxLevel: 57, weight: 20 }, // CHARIZARD (Fire)
-      { species: 151, minLevel: 56, maxLevel: 58, weight: 20 }, // BLASTOISE (Water)
+    // Grand Terminus and Champion - top-tier species
+    GRAND_TERMINUS: [
+      { species: 150, minLevel: 55, maxLevel: 57, weight: 20 }, // ADAMANTRAIN (Freight/Nuclear)
+      { species: 151, minLevel: 56, maxLevel: 58, weight: 20 }, // MEGALOCOMOTIVE (Steam/Nuclear)
       { species: 148, minLevel: 55, maxLevel: 57, weight: 18 }, // CRYSTALLINE (Monorail/Maglev)
       { species: 149, minLevel: 58, maxLevel: 60, weight: 15 }, // MYTHRILWAY (Maglev/Nuclear)
-      { species: 130, minLevel: 57, maxLevel: 59, weight: 12 }, // Gyarados (Water)
-      { species: 142, minLevel: 56, maxLevel: 58, weight: 10 }, // AERODACTYL (Rock)
-      { species: 144, minLevel: 58, maxLevel: 60, weight: 5 }, // Articuno (Ice)
+      { species: 130, minLevel: 57, maxLevel: 59, weight: 12 }, // SCHEDULAR (Electric/Maglev)
+      { species: 142, minLevel: 56, maxLevel: 58, weight: 10 }, // IRONCOUPLER (Freight)
+      { species: 144, minLevel: 58, maxLevel: 60, weight: 5 }, // SILVERSTREAM (Monorail)
     ],
   };
 
@@ -215,7 +215,7 @@
 
     'VictoryRoad': {
       darkCave: {
-        table: ENCOUNTER_TABLES.ELITE_FOUR,
+        table: ENCOUNTER_TABLES.GRAND_TERMINUS,
         rate: 30,
       },
     },
@@ -288,7 +288,7 @@
           typeof slot.species !== 'number' ||
           !Number.isInteger(slot.species) ||
           slot.species < 1 ||
-          (hasSpeciesRegistry && CD.species.get(slot.species) === undefined)
+          (hasSpeciesRegistry && !CD.species.get(slot.species))
         ) {
           issues.push(`${name}[${i}]: invalid species ID ${slot.species}`);
         }
@@ -297,6 +297,26 @@
         }
         if (slot.weight <= 0) {
           issues.push(`${name}[${i}]: invalid weight ${slot.weight}`);
+        }
+      });
+    });
+
+    // Check every MAP_ENCOUNTERS entry defines a non-empty table from ENCOUNTER_TABLES and valid rate
+    const validTables = new Set(Object.values(ENCOUNTER_TABLES));
+    Object.entries(MAP_ENCOUNTERS).forEach(([mapName, environments]) => {
+      if (!environments || typeof environments !== 'object') {
+        issues.push(`MAP_ENCOUNTERS.${mapName}: invalid environment configuration`);
+        return;
+      }
+      Object.entries(environments).forEach(([env, entry]) => {
+        if (!entry || !Array.isArray(entry.table) || entry.table.length === 0 || !validTables.has(entry.table)) {
+          issues.push(`MAP_ENCOUNTERS.${mapName}.${env}: missing, empty, or unknown encounter table`);
+        }
+        if (
+          entry &&
+          (typeof entry.rate !== 'number' || !Number.isFinite(entry.rate) || entry.rate < 0 || entry.rate > 256)
+        ) {
+          issues.push(`MAP_ENCOUNTERS.${mapName}.${env}: rate ${entry.rate} is out of range 0-256`);
         }
       });
     });

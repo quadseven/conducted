@@ -1,5 +1,7 @@
 // Test encounter config structure and scaling logic
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const H = require('./harness.js');
 
 function testEncounterConfigStructure() {
@@ -18,6 +20,7 @@ function testEncounterConfigStructure() {
 
   // Test 2: Encounter tables exist and have valid species
   console.log('Testing encounter table structure...');
+  assert.strictEqual(config.ENCOUNTER_TABLES.ELITE_FOUR, undefined, 'ELITE_FOUR should be renamed to GRAND_TERMINUS');
   const tables = [
     'ROUTE_1_GRASS',
     'COAL_HARBOR_YARD',
@@ -25,7 +28,7 @@ function testEncounterConfigStructure() {
     'MOUNTAIN_TRAILS',
     'CAVE_DUNGEONS',
     'LATE_GAME',
-    'ELITE_FOUR',
+    'GRAND_TERMINUS',
   ];
   tables.forEach(tableName => {
     const table = config.ENCOUNTER_TABLES[tableName];
@@ -119,25 +122,29 @@ function testEncounterConfigStructure() {
   assert.strictEqual(scaledParty[0][1], 8, 'Party levels should scale (4 + 2*2 = 8)');
   assert.strictEqual(scaledParty[1][1], 8, 'All party members should scale equally');
 
-  // Test 8: Map encounters configuration exists
+  // Test 8: Map encounters configuration exists and points to valid ENCOUNTER_TABLES
   console.log('Testing map encounter assignments...');
+  const knownTables = new Set(Object.values(config.ENCOUNTER_TABLES));
   const maps = ['Route1', 'CoalHarbor', 'Route5', 'Route10', 'MysteryCave', 'VictoryRoad'];
   maps.forEach(mapName => {
     const mapEncounters = config.MAP_ENCOUNTERS[mapName];
     assert(mapEncounters, `Map ${mapName} should have encounter config`);
-    Object.entries(mapEncounters).forEach(([env, config]) => {
-      assert(config.table, `${mapName}.${env} should have table reference`);
-      assert(config.rate, `${mapName}.${env} should have encounter rate`);
+    Object.entries(mapEncounters).forEach(([env, envConfig]) => {
+      assert(envConfig.table, `${mapName}.${env} should have table reference`);
+      assert(knownTables.has(envConfig.table), `${mapName}.${env} should point to an existing table in ENCOUNTER_TABLES`);
+      assert(envConfig.rate >= 0 && envConfig.rate <= 256, `${mapName}.${env} should have valid encounter rate`);
     });
   });
 
-  // Test 9: validateConfig accepts valid config and rejects invalid species IDs
+  // Test 9: validateConfig accepts valid config and rejects invalid species IDs and missing table refs
   console.log('Testing validateConfig...');
   assert.strictEqual(typeof config.validateConfig, 'function', 'validateConfig should be exported on CD.encounterConfig');
   assert.strictEqual(config.validateConfig(), true, 'validateConfig should return true for valid config');
 
   const sampleSlot = config.ENCOUNTER_TABLES.LATE_GAME[0];
   const originalSpecies = sampleSlot.species;
+  const originalVictoryTable = config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table;
+  const originalVictoryRate = config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate;
   const origConsoleError = h.ctx.console.error;
   try {
     h.ctx.console.error = () => {};
@@ -149,6 +156,33 @@ function testEncounterConfigStructure() {
         `validateConfig should reject invalid species ID ${badId}`
       );
     });
+    sampleSlot.species = originalSpecies;
+
+    // Missing or unregistered MAP_ENCOUNTERS table references must be rejected
+    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = undefined;
+    assert.strictEqual(
+      config.validateConfig(),
+      false,
+      'validateConfig should reject undefined MAP_ENCOUNTERS table reference'
+    );
+    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = [];
+    assert.strictEqual(
+      config.validateConfig(),
+      false,
+      'validateConfig should reject unregistered MAP_ENCOUNTERS table reference'
+    );
+    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = originalVictoryTable;
+
+    // Invalid MAP_ENCOUNTERS rates must be rejected
+    [-1, 257, Number.NaN, undefined].forEach(badRate => {
+      config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate = badRate;
+      assert.strictEqual(
+        config.validateConfig(),
+        false,
+        `validateConfig should reject invalid MAP_ENCOUNTERS rate ${badRate}`
+      );
+    });
+    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate = originalVictoryRate;
 
     // Fallback check when CD.species is unavailable in an isolated load
     const originalSpeciesRegistry = CD.species;
@@ -171,9 +205,11 @@ function testEncounterConfigStructure() {
     }
   } finally {
     sampleSlot.species = originalSpecies;
+    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = originalVictoryTable;
+    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate = originalVictoryRate;
     h.ctx.console.error = origConsoleError;
   }
-  assert.strictEqual(config.validateConfig(), true, 'validateConfig should pass after restoring valid species ID');
+  assert.strictEqual(config.validateConfig(), true, 'validateConfig should pass after restoring valid config');
 
   // Test 10: CD.train.make succeeds for every encounter slot across all maps and tables
   console.log('Testing CD.train.make across all map and table encounter slots...');
@@ -204,11 +240,53 @@ function testEncounterConfigStructure() {
 
   Object.entries(config.ENCOUNTER_TABLES).forEach(([tableName, slots]) => {
     slots.forEach((slot, i) => {
-      const train = CD.train.make(slot.species, slot.minLevel);
-      assert.strictEqual(train.id, slot.species, `${tableName}[${i}]: CD.train.make should succeed`);
-      assert(train.stats.hp > 0, `${tableName}[${i}]: generated train should have positive HP`);
+      assert(slot.species >= 1 && slot.species <= 151, `${tableName}[${i}]: species ID ${slot.species} should be in 1..151`);
+      const minTrain = CD.train.make(slot.species, slot.minLevel);
+      assert.strictEqual(minTrain.id, slot.species, `${tableName}[${i}]: CD.train.make at minLevel should succeed`);
+      assert(minTrain.stats.hp > 0, `${tableName}[${i}]: generated train at minLevel should have positive HP`);
+      const maxTrain = CD.train.make(slot.species, slot.maxLevel);
+      assert.strictEqual(maxTrain.id, slot.species, `${tableName}[${i}]: CD.train.make at maxLevel should succeed`);
+      assert(maxTrain.stats.hp > 0, `${tableName}[${i}]: generated train at maxLevel should have positive HP`);
     });
   });
+
+  // Test 11: encounter-config.js comments match Conducted species registry and stay ASCII-clean
+  console.log('Testing encounter-config.js slot comments against CD.species...');
+  const configSource = fs.readFileSync(
+    path.join(__dirname, '../src/data/encounter-config.js'),
+    'utf8'
+  );
+  assert(!/\bELITE_FOUR\b/.test(configSource), 'encounter-config.js should not reference ELITE_FOUR');
+  assert(!/[^\x00-\x7F]/.test(configSource), 'encounter-config.js should contain only ASCII characters');
+
+  const slotCommentRe = /\{\s*species:\s*(\d+)\s*,\s*minLevel:\s*\d+\s*,\s*maxLevel:\s*\d+\s*,\s*weight:\s*\d+\s*\}\s*,\s*\/\/\s*([A-Z0-9_-]+)\s*\(([^)]+)\)/g;
+  let matchedCommentSlots = 0;
+  let match;
+  while ((match = slotCommentRe.exec(configSource)) !== null) {
+    matchedCommentSlots++;
+    const speciesId = Number(match[1]);
+    const commentName = match[2];
+    const commentTypes = match[3];
+    const sp = CD.species.get(speciesId);
+    assert(sp, `Slot comment species ID ${speciesId} should exist in CD.species`);
+    assert.strictEqual(
+      commentName,
+      sp.name.toUpperCase(),
+      `Slot comment for species ${speciesId} should use Conducted name ${sp.name.toUpperCase()}, got ${commentName}`
+    );
+    const expectedTypes = sp.types.map(t => t.toUpperCase()).join('/');
+    assert.strictEqual(
+      commentTypes.toUpperCase(),
+      expectedTypes,
+      `Slot comment for species ${speciesId} should use types ${expectedTypes}, got ${commentTypes}`
+    );
+  }
+  const totalTableSlots = Object.values(config.ENCOUNTER_TABLES).reduce((sum, slots) => sum + slots.length, 0);
+  assert.strictEqual(
+    matchedCommentSlots,
+    totalTableSlots,
+    `Every ENCOUNTER_TABLES slot (${totalTableSlots}) should have a matching Conducted species comment (matched ${matchedCommentSlots})`
+  );
 
   console.log('All encounter config tests passed!');
   return true;
