@@ -13,6 +13,8 @@ const path = require('path');
 const { Worker } = require('worker_threads');
 
 const ROOT = path.join(__dirname, '..');
+const COPPER_WORKER = path.join(__dirname, 'copper-worker.js');
+const COPPER_PREFIX = 'copper/tests/';
 
 // How long one suite may take before the run gives up on it and moves on.
 const TIMEOUT_MS = 120000;
@@ -74,30 +76,145 @@ function defaultConcurrency() {
   return os.availableParallelism ? os.availableParallelism() : os.cpus().length;
 }
 
+function isCopperSuite(suite) {
+  if (typeof suite !== 'string') return false;
+  if (!suite.startsWith(COPPER_PREFIX) || !suite.endsWith('.test.js')) return false;
+  if (suite.includes('..') || suite.includes('\\')) return false;
+  return suite.indexOf('/', COPPER_PREFIX.length) === -1;
+}
+
+// Lazily owns one persistent tools/copper-worker.js Worker for a pool slot.
+// Reuses the worker across copper/tests/*.test.js suites, discards and respawns
+// it on failure/crash/exit/timeout, and terminates it on close().
+function createCopperSlot(timeoutMs) {
+  let w = null;
+  let nextId = 0;
+
+  function discard(target) {
+    if (w === target) w = null;
+    if (target) target.terminate().catch(() => {});
+  }
+
+  function runCopper(suite) {
+    return new Promise(resolve => {
+      if (!w) {
+        w = new Worker(COPPER_WORKER, { stdout: true, stderr: true });
+      }
+      const target = w;
+      const id = ++nextId;
+      const chunks = [];
+      let failure = null;
+      let timedOut = false;
+      let settled = false;
+
+      function onStdout(chunk) { chunks.push(chunk); }
+      function onStderr(chunk) { chunks.push(chunk); }
+
+      function cleanup() {
+        clearTimeout(timer);
+        target.off('message', onMessage);
+        target.off('error', onError);
+        target.off('exit', onExit);
+        if (target.stdout) target.stdout.off('data', onStdout);
+        if (target.stderr) target.stderr.off('data', onStderr);
+      }
+
+      function finish(outcome, shouldDiscard) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (shouldDiscard) discard(target);
+        resolve(outcome);
+      }
+
+      function onMessage(msg) {
+        if (!msg || msg.id !== id) return;
+        const ok = Boolean(msg.ok);
+        const output = String(msg.output || '');
+        finish({ ok, output }, !ok);
+      }
+
+      function onError(err) {
+        failure = String(err.stack || err);
+        const output = Buffer.concat(chunks).toString('utf8');
+        finish({ ok: false, output: output + failure + '\n' }, true);
+      }
+
+      function onExit(code) {
+        const output = Buffer.concat(chunks).toString('utf8');
+        let reason;
+        if (timedOut) {
+          reason = 'timed out after ' + (timeoutMs / 1000) + 's';
+        } else if (failure) {
+          reason = failure;
+        } else if (code === 0) {
+          // Unexpected protocol end: worker exited cleanly without posting a result message.
+          reason = 'worker exited unexpectedly';
+        } else {
+          reason = 'worker exited with code ' + code;
+        }
+        finish({ ok: false, output: output + reason + '\n' }, true);
+      }
+
+      const timer = setTimeout(() => {
+        timedOut = true;
+        const output = Buffer.concat(chunks).toString('utf8');
+        finish({ ok: false, output: output + 'timed out after ' + (timeoutMs / 1000) + 's\n' }, true);
+      }, timeoutMs);
+
+      target.on('message', onMessage);
+      target.on('error', onError);
+      target.on('exit', onExit);
+      if (target.stdout) target.stdout.on('data', onStdout);
+      if (target.stderr) target.stderr.on('data', onStderr);
+
+      target.postMessage({ id, suite });
+    });
+  }
+
+  async function close() {
+    const target = w;
+    w = null;
+    if (target) await target.terminate().catch(() => {});
+  }
+
+  return { runCopper, close };
+}
+
 // Run a list of suites with a bounded pool of workers, returning { suite, outcome }
 // entries in the exact input order so reporting stays deterministic.
 async function runAll(suites, options = {}) {
   if (!suites.length) return [];
-  const runSuite = options.runSuite || run;
+  const customRunSuite = options.runSuite || null;
   const requested = options.concurrency;
   const base = Number.isInteger(requested) && requested >= 1 ? requested : defaultConcurrency();
   const concurrency = Math.max(1, Math.min(suites.length, base || 1));
+  const timeoutMs = Number.isInteger(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : TIMEOUT_MS;
 
   const results = new Array(suites.length);
+  const slots = [];
   let next = 0;
 
   async function worker() {
+    const slot = customRunSuite ? null : createCopperSlot(timeoutMs);
+    if (slot) slots.push(slot);
     while (next < suites.length) {
       const index = next++;
       const suite = suites[index];
-      const outcome = await runSuite(suite);
+      const outcome = customRunSuite
+        ? await customRunSuite(suite)
+        : (isCopperSuite(suite) ? await slot.runCopper(suite) : await run(suite));
       results[index] = { suite, outcome };
     }
   }
 
   const workers = [];
   for (let i = 0; i < concurrency; i++) workers.push(worker());
-  await Promise.all(workers);
+  try {
+    await Promise.all(workers);
+  } finally {
+    await Promise.all(slots.map(s => s.close()));
+  }
   return results;
 }
 
