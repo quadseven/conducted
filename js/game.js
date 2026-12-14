@@ -2183,13 +2183,14 @@ Game.prototype.updateMainMenu = function () {
             this.bagMode = 'list';
             this.bagSelection = 0;
             this.selectedItem = null;
-            const items = Object.keys((this.player && this.player.items) || {}).filter(k => this.player.items[k] > 0);
+            const itemMap = (this.player && this.player.items) || {};
+            const items = Object.keys(itemMap).filter(k => itemMap[k] > 0);
             this.announce(items.length > 0 ? `Bag: ${items[0]}` : 'Bag: empty');
         } else if (option === 'TRAINS') {
             this.menuOverlay = 'TRAINS';
             this.trainSelection = 0;
             const first = this.player && this.player.party && this.player.party[0];
-            this.announce(first ? `Trains: ${first.nickname || first.species.name}` : 'Trains');
+            this.announce(first ? `Trains: ${first.nickname || (first.species && first.species.name) || ''}` : 'Trains');
         } else if (option === 'SAVE') {
             this.menuOverlay = 'SAVE';
             this.saveSelection = 0;
@@ -2230,14 +2231,15 @@ Game.prototype.updateMenuBag = function () {
                      this.input.isKeyJustPressed('Escape');
 
     if (this.bagMode === 'use_on_train') {
+        const party = (this.player && Array.isArray(this.player.party)) ? this.player.party : [];
         if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
             this.trainSelection = Math.max(0, this.trainSelection - 1);
-            const t = this.player.party[this.trainSelection];
-            if (t) this.announce(t.nickname || t.species.name);
+            const t = party[this.trainSelection];
+            if (t) this.announce(t.nickname || (t.species && t.species.name) || '');
         } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
-            this.trainSelection = Math.min(this.player.party.length - 1, this.trainSelection + 1);
-            const t = this.player.party[this.trainSelection];
-            if (t) this.announce(t.nickname || t.species.name);
+            this.trainSelection = Math.min(Math.max(0, party.length - 1), this.trainSelection + 1);
+            const t = party[this.trainSelection];
+            if (t) this.announce(t.nickname || (t.species && t.species.name) || '');
         }
 
         if (this.input.isKeyJustPressed('Enter') || this.input.isKeyJustPressed('z') || this.input.isVirtualKeyJustPressed('a')) {
@@ -2249,19 +2251,24 @@ Game.prototype.updateMenuBag = function () {
         return;
     }
 
-    const items = Object.keys(this.player.items).filter(k => this.player.items[k] > 0);
+    const itemMap = (this.player && this.player.items) ? this.player.items : {};
+    const items = Object.keys(itemMap).filter(k => itemMap[k] > 0);
     this.bagSelection = Math.min(this.bagSelection, Math.max(0, items.length - 1));
     if (items.length > 0) {
         if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
             this.bagSelection = Math.max(0, this.bagSelection - 1);
             const itemId = items[this.bagSelection];
-            const def = (typeof Items !== 'undefined' && typeof Items.get === 'function') ? Items.get(itemId) : null;
-            this.announce(`${(def && def.name) || itemId} x${this.player.items[itemId]}`);
+            if (itemId) {
+                const def = (typeof Items !== 'undefined' && typeof Items.get === 'function') ? Items.get(itemId) : null;
+                this.announce(`${(def && def.name) || itemId} x${itemMap[itemId]}`);
+            }
         } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
             this.bagSelection = Math.min(items.length - 1, this.bagSelection + 1);
             const itemId = items[this.bagSelection];
-            const def = (typeof Items !== 'undefined' && typeof Items.get === 'function') ? Items.get(itemId) : null;
-            this.announce(`${(def && def.name) || itemId} x${this.player.items[itemId]}`);
+            if (itemId) {
+                const def = (typeof Items !== 'undefined' && typeof Items.get === 'function') ? Items.get(itemId) : null;
+                this.announce(`${(def && def.name) || itemId} x${itemMap[itemId]}`);
+            }
         }
 
         if (this.input.isKeyJustPressed('Enter') || this.input.isKeyJustPressed('z') || this.input.isVirtualKeyJustPressed('a')) {
@@ -2490,11 +2497,12 @@ Game.prototype.updateMenuOptions = function () {
 
     if (toggle) {
         if (this.optionsSelection === 0) {
+            if (!this.audio) return;
             this.audio.muted = !this.audio.muted;
             if (this.audio.muted) {
-                this.audio.stopMusic();
+                if (typeof this.audio.stopMusic === 'function') this.audio.stopMusic();
             } else {
-                this.audio.playMusic('overworld');
+                if (typeof this.audio.playMusic === 'function') this.audio.playMusic('overworld');
             }
             if (typeof this.onMuteChange === 'function') this.onMuteChange(this.audio.muted);
             this.announce(this.audio.muted ? 'Audio muted' : 'Audio unmuted', { force: true });

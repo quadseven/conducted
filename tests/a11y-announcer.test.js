@@ -11,6 +11,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const Announcer = require(path.join(ROOT, 'js', 'a11y-announcer.js'));
 const { DialogueBox } = require(path.join(ROOT, 'js', 'ui.js'));
+const Game = require(path.join(ROOT, 'js', 'game.js'));
 const CopperHarness = require(path.join(ROOT, 'copper', 'tests', 'harness.js'));
 
 // ---------- indexOf-based HTML helpers (no HTML tag regexes) ----------
@@ -131,6 +132,9 @@ function makeFakeClock() {
 // ---------- 1. Shared announcer core behavior ----------
 
 {
+  // Implementation-constant timing parameters passed explicitly to createAnnouncer
+  // to verify WCAG 2.2 SC 4.1.3 deduplication, throttling, and re-announcement behavior
+  // deterministically against a fake clock.
   const doc = makeFakeDoc([Announcer.POLITE_ID, Announcer.ASSERTIVE_ID]);
   const clock = makeFakeClock();
   const ann = Announcer.createAnnouncer({
@@ -244,6 +248,8 @@ function makeFakeClock() {
   h.CD.engine.remove(ch);
 
   // Copper persistent mute button syncs with CD.audio.setMuted()
+  // (Implementation-constant labels 'Mute audio' / 'Audio muted' from copper/src/main.js
+  // paired with WCAG 2.2 SC 1.4.2 / ARIA aria-pressed state.)
   politeLog.length = 0;
   const btnAttrs = {};
   let clickFn = null;
@@ -309,6 +315,87 @@ function makeFakeClock() {
   } finally {
     if (prevGlobal === undefined) delete globalThis.ConductedA11yAnnouncer;
     else globalThis.ConductedA11yAnnouncer = prevGlobal;
+  }
+  // Grand Transit Game menu navigation and options null-safety + announcements
+  const mkInput = (key) => ({
+    isKeyJustPressed: (k) => k === key,
+    isVirtualKeyJustPressed: () => false,
+  });
+
+  // updateMenuBag in use_on_train mode must not throw when player or party is missing
+  {
+    const log = [];
+    assert.doesNotThrow(() => {
+      Game.prototype.updateMenuBag.call({
+        bagMode: 'use_on_train',
+        trainSelection: 1,
+        player: null,
+        input: mkInput('ArrowUp'),
+        announce(m) { log.push(m); },
+      });
+    }, 'updateMenuBag use_on_train handles null player safely');
+    assert.equal(log.length, 0);
+
+    Game.prototype.updateMenuBag.call({
+      bagMode: 'use_on_train',
+      trainSelection: 0,
+      player: { party: [{ nickname: 'Copper King' }, { species: { name: 'Steamling' } }] },
+      input: mkInput('ArrowDown'),
+      announce(m) { log.push(m); },
+    });
+    assert.deepEqual(log, ['Steamling'], 'updateMenuBag announces selected party train');
+  }
+
+  // updateMenuBag in list mode must not throw when player or items is missing
+  {
+    const log = [];
+    assert.doesNotThrow(() => {
+      Game.prototype.updateMenuBag.call({
+        bagMode: 'list',
+        bagSelection: 0,
+        player: null,
+        input: mkInput('ArrowDown'),
+        announce(m) { log.push(m); },
+      });
+    }, 'updateMenuBag list handles null player safely');
+    assert.equal(log.length, 0);
+
+    Game.prototype.updateMenuBag.call({
+      bagMode: 'list',
+      bagSelection: 0,
+      player: { items: { coal: 2, oil: 5 } },
+      input: mkInput('ArrowDown'),
+      announce(m) { log.push(m); },
+    });
+    assert.deepEqual(log, ['oil x5'], 'updateMenuBag announces selected item and count');
+  }
+
+  // updateMenuOptions must not throw when audio or dialogueBox is missing
+  {
+    const log = [];
+    assert.doesNotThrow(() => {
+      Game.prototype.updateMenuOptions.call({
+        optionsSelection: 0,
+        audio: null,
+        input: mkInput('Enter'),
+        announce(m) { log.push(m); },
+      });
+    }, 'updateMenuOptions audio toggle handles null audio safely');
+    assert.equal(log.length, 0);
+
+    const optGame = {
+      optionsSelection: 1,
+      textSpeedSetting: 'MID',
+      dialogueBox: null,
+      audio: null,
+      input: mkInput('Enter'),
+      announce(m) { log.push(m); },
+    };
+    assert.doesNotThrow(() => {
+      Game.prototype.updateMenuOptions.call(optGame);
+    }, 'updateMenuOptions text speed handles null dialogueBox safely');
+    assert.equal(optGame.textSpeedSetting, 'FAST');
+    assert.deepEqual(log, ['Text speed FAST']);
   }
 }
 
