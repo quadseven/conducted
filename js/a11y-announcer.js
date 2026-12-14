@@ -113,8 +113,10 @@
       if (!el) return;
       try {
         el.textContent = value;
-      } catch (_) {
-        // Defensive: ignore throwing DOM writes so announcements never break gameplay.
+      } catch (err) {
+        if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+          console.warn('ConductedA11yAnnouncer setTextSafe error:', err);
+        }
       }
     }
 

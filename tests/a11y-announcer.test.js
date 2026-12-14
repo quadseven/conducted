@@ -285,6 +285,57 @@ function makeFakeClock() {
       console.warn = origWarn;
     }
   }
+
+  // setTextSafe resilience: a throwing textContent setter must not escape announce()
+  // or the reannounce timer, and must log via console.warn.
+  {
+    const warnCalls = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => { warnCalls.push(args); };
+    try {
+      const writeErr = new Error('textContent write failed');
+      const throwingTextEl = {
+        setAttribute() {},
+        set textContent(_) { throw writeErr; },
+      };
+      const throwingTextDoc = {
+        getElementById(id) {
+          return id === Announcer.POLITE_ID ? throwingTextEl : makeFakeElement(id);
+        },
+      };
+      const warnClock = makeFakeClock();
+      const warnAnn = Announcer.createAnnouncer({
+        document: throwingTextDoc,
+        now: warnClock.now,
+        setTimeout: warnClock.setTimeout,
+        clearTimeout: warnClock.clearTimeout,
+        reannounceDelayMs: 15,
+      });
+
+      assert.doesNotThrow(() => {
+        warnAnn.announcePolite('Direct write');
+      }, 'announce does not throw when live-region textContent setter throws');
+      assert.equal(warnCalls.length, 1, 'setTextSafe logs a console.warn on direct write error');
+      assert.ok(
+        warnCalls[0].some((arg) => typeof arg === 'string' && arg.includes('setTextSafe')),
+        'console.warn includes setTextSafe context message'
+      );
+      assert.ok(
+        warnCalls[0].includes(writeErr),
+        'console.warn receives the caught textContent error'
+      );
+
+      // Identical forced re-announcement exercises setTextSafe both on clear and inside the reannounce timer
+      assert.doesNotThrow(() => {
+        warnAnn.announcePolite('Direct write', { force: true });
+        warnClock.advance(15);
+      }, 'reannounce timer does not throw when textContent setter throws');
+      assert.equal(warnCalls.length, 3, 'setTextSafe logs warnings for both clear and reannounce timer writes');
+      assert.ok(warnCalls[2].includes(writeErr), 'reannounce timer warning receives the caught error');
+    } finally {
+      console.warn = origWarn;
+    }
+  }
 }
 
 // ---------- 2. Copper TextBox, Choice, and Mute Control integration ----------
