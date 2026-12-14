@@ -12,10 +12,40 @@ class InputHandler {
         this.setupListeners();
     }
 
+    shouldCaptureKey(e) {
+        const a11y = typeof window !== 'undefined' ? window.ConductedA11y : null;
+        if (a11y && typeof a11y.shouldCaptureGameKey === 'function') {
+            return a11y.shouldCaptureGameKey(e);
+        }
+        const target = e && e.target;
+        const doc = (target && target.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+        const isInteractive = (el) => {
+            if (!el || typeof el !== 'object') return false;
+            const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') return true;
+            if (el.isContentEditable === true) return true;
+            if (typeof el.getAttribute === 'function') {
+                const role = el.getAttribute('role');
+                if (role && String(role).toLowerCase() === 'button') return true;
+            }
+            return false;
+        };
+        if (isInteractive(target)) return false;
+        if (doc) {
+            if (isInteractive(doc.activeElement)) return false;
+            if (typeof doc.querySelector === 'function' && doc.querySelector('[role="dialog"]:not(.hidden), dialog[open]')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     setupListeners() {
         if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
 
         window.addEventListener('keydown', (e) => {
+            if (!this.shouldCaptureKey(e)) return;
+
             if (!this.keys[e.key]) {
                 this.keyJustPressed[e.key] = true;
             }

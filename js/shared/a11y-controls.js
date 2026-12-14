@@ -150,7 +150,144 @@
     };
   }
 
-  const api = { shouldCaptureGameKey, bindAccessibleControl };
+  const FOCUSABLE_SELECTOR =
+    'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
+    'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), ' +
+    '[contenteditable]:not([contenteditable="false"])';
+
+  function safeFocus(el) {
+    if (!el || typeof el.focus !== 'function') return false;
+    try { el.focus(); return true; } catch (_) { return false; }
+  }
+
+  function isVisible(el) {
+    if (!el || el.disabled || el.hidden === true || safeGetAttribute(el, 'aria-hidden') === 'true') return false;
+    if (el.classList && typeof el.classList.contains === 'function' && el.classList.contains('hidden')) return false;
+    return !(el.style && (el.style.display === 'none' || el.style.visibility === 'hidden'));
+  }
+
+  function getFocusables(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return [];
+    let nodes;
+    try { nodes = container.querySelectorAll(FOCUSABLE_SELECTOR); } catch (_) { return []; }
+    const out = [];
+    for (let i = 0; i < nodes.length; i++) if (isVisible(nodes[i])) out.push(nodes[i]);
+    return out;
+  }
+
+  // Accessible dialog controller: focus placement, Tab/Shift+Tab trap, Escape &
+  // backdrop close, inert (with aria-hidden fallback), and trigger focus restore.
+  function createModalController(modalEl, options) {
+    if (!modalEl || typeof modalEl !== 'object') {
+      return { open() {}, close() {}, isOpen() { return false; }, destroy() {} };
+    }
+    const cfg = options || {};
+    const hiddenClass = typeof cfg.hiddenClass === 'string' ? cfg.hiddenClass : 'hidden';
+    const closeOnEscape = cfg.closeOnEscape !== false;
+    const closeOnBackdrop = cfg.closeOnBackdrop !== false;
+    const doc = cfg.document || modalEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const keyTarget = doc && typeof doc.addEventListener === 'function' ? doc : modalEl;
+
+    let openState = false, triggerEl = null;
+    let inertApplied = false, prevInert = false;
+    let ariaHiddenApplied = false, prevAriaHidden = null;
+
+    function focusInitial(openOpts) {
+      const preferred = (openOpts && openOpts.initialFocusEl) || cfg.initialFocusEl || null;
+      if (preferred && isVisible(preferred) && safeFocus(preferred)) return;
+      const focusables = getFocusables(modalEl);
+      if (focusables.length > 0 && safeFocus(focusables[0])) return;
+      if (safeGetAttribute(modalEl, 'tabindex') === null && typeof modalEl.setAttribute === 'function') {
+        modalEl.setAttribute('tabindex', '-1');
+      }
+      safeFocus(modalEl);
+    }
+
+    function onKeyDown(e) {
+      if (!openState || !e) return;
+      if (closeOnEscape && (e.key === 'Escape' || e.key === 'Esc')) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        close();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const focusables = getFocusables(modalEl);
+      if (focusables.length === 0) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        safeFocus(modalEl);
+        return;
+      }
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      let active = null;
+      try { active = (doc && doc.activeElement) || e.target || null; } catch (_) { active = e.target || null; }
+      const wrapTo = e.shiftKey
+        ? ((active === first || focusables.indexOf(active) === -1) ? last : null)
+        : ((active === last || focusables.indexOf(active) === -1) ? first : null);
+      if (wrapTo) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        safeFocus(wrapTo);
+      }
+    }
+
+    function onBackdropClick(e) {
+      if (openState && closeOnBackdrop && e && e.target === modalEl) close();
+    }
+
+    function open(openOpts) {
+      if (openState) { focusInitial(openOpts); return; }
+      const opts = openOpts || {};
+      let docActive = null;
+      if (doc) { try { docActive = doc.activeElement || null; } catch (_) { docActive = null; } }
+      triggerEl = opts.triggerEl || cfg.triggerEl || docActive || null;
+      openState = true;
+
+      if (modalEl.classList && typeof modalEl.classList.remove === 'function') modalEl.classList.remove(hiddenClass);
+      const bg = cfg.backgroundEl || null;
+      inertApplied = false;
+      ariaHiddenApplied = false;
+      if (bg && 'inert' in bg) {
+        prevInert = Boolean(bg.inert);
+        try { bg.inert = true; inertApplied = true; } catch (_) { /* fall back to aria-hidden */ }
+      }
+      if (bg && !inertApplied && typeof bg.setAttribute === 'function') {
+        prevAriaHidden = safeGetAttribute(bg, 'aria-hidden');
+        bg.setAttribute('aria-hidden', 'true');
+        ariaHiddenApplied = true;
+      }
+      if (keyTarget && typeof keyTarget.addEventListener === 'function') keyTarget.addEventListener('keydown', onKeyDown);
+      if (closeOnBackdrop && typeof modalEl.addEventListener === 'function') modalEl.addEventListener('click', onBackdropClick);
+      focusInitial(opts);
+    }
+
+    function close() {
+      if (!openState) return;
+      openState = false;
+
+      if (modalEl.classList && typeof modalEl.classList.add === 'function') modalEl.classList.add(hiddenClass);
+      if (keyTarget && typeof keyTarget.removeEventListener === 'function') keyTarget.removeEventListener('keydown', onKeyDown);
+      if (closeOnBackdrop && typeof modalEl.removeEventListener === 'function') modalEl.removeEventListener('click', onBackdropClick);
+
+      const bg = cfg.backgroundEl || null;
+      if (bg && inertApplied) {
+        try { bg.inert = prevInert; } catch (_) { /* best-effort */ }
+      } else if (bg && ariaHiddenApplied) {
+        if (prevAriaHidden === null && typeof bg.removeAttribute === 'function') bg.removeAttribute('aria-hidden');
+        else if (prevAriaHidden !== null && typeof bg.setAttribute === 'function') bg.setAttribute('aria-hidden', prevAriaHidden);
+      }
+      inertApplied = false;
+      ariaHiddenApplied = false;
+
+      const returnTarget = triggerEl;
+      triggerEl = null;
+      if (typeof cfg.onClose === 'function') cfg.onClose();
+      if (returnTarget && returnTarget.isConnected !== false) safeFocus(returnTarget);
+    }
+
+    return { open, close, isOpen() { return openState; }, destroy() { close(); } };
+  }
+
+  const api = { shouldCaptureGameKey, bindAccessibleControl, createModalController };
   if (root) root.ConductedA11y = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null));
