@@ -142,6 +142,7 @@
     const pad = document.getElementById('pad');
     if (!canvas || !pad) return;
     const touch = document.documentElement.classList.contains('touch');
+    const muteBtn = document.getElementById('mute-toggle');
     const W = CD.gfx.W, H = CD.gfx.H;
     const vw = window.innerWidth, vh = window.innerHeight;
     let scale, x, y;
@@ -154,7 +155,8 @@
         scale = Math.min((vw - 16) / W, (vh * 0.56) / H);
         const s2 = Math.floor(scale);
         if (s2 >= 2 && s2 >= scale * 0.86) scale = s2;
-        x = (vw - W * scale) / 2; y = Math.max(8, Math.min(40, vh * 0.04));
+        x = (vw - W * scale) / 2;
+        y = muteBtn ? Math.max(46, Math.min(54, vh * 0.06)) : Math.max(8, Math.min(40, vh * 0.04));
       } else {
         const rails = measureLandscapeRails(pad, vw, vh);
         const availW = Math.max(0, vw - rails.left - rails.right);
@@ -166,8 +168,10 @@
     } else {
       pad.hidden = true;
       document.body.classList.remove('portrait', 'landscape');
-      scale = Math.max(1, Math.floor(Math.min((vw - 24) / W, (vh - 64) / H)));
-      x = (vw - W * scale) / 2; y = Math.max(12, (vh - 40 - H * scale) / 2);
+      const vMargin = muteBtn ? 92 : 64;
+      scale = Math.max(1, Math.floor(Math.min((vw - 24) / W, (vh - vMargin) / H)));
+      x = (vw - W * scale) / 2;
+      y = Math.max(muteBtn ? 46 : 12, (vh - 40 - H * scale) / 2);
     }
     canvas.style.width = Math.round(W * scale) + 'px';
     canvas.style.height = Math.round(H * scale) + 'px';
@@ -205,14 +209,51 @@
     }
     window.addEventListener('pointerdown', e => {
       if (e.pointerType !== 'touch') return;
-      if (e.target && e.target.closest && e.target.closest('#pad-toggle')) return;
+      if (e.target && e.target.closest && e.target.closest('#pad-toggle, #mute-toggle')) return;
       if (!isTouchMode()) setTouchMode(true);
     });
     window.addEventListener('keydown', e => {
       if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-      if (e.target && e.target.closest && e.target.closest('#pad-toggle')) return;
+      if (e.target && e.target.closest && e.target.closest('#pad-toggle, #mute-toggle')) return;
       if (isTouchMode()) setTouchMode(false);
     });
+  }
+
+  function syncMuteButton(muted, announce) {
+    const btn = document.getElementById('mute-toggle');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(!!muted));
+      const label = document.getElementById('mute-toggle-label');
+      if (label) label.textContent = muted ? 'Audio muted' : 'Mute audio';
+    }
+    if (announce && typeof window !== 'undefined' && window.ConductedA11yAnnouncer &&
+        typeof window.ConductedA11yAnnouncer.announcePolite === 'function') {
+      window.ConductedA11yAnnouncer.announcePolite(muted ? 'Audio muted' : 'Audio unmuted', { force: true });
+    }
+  }
+
+  function bindMuteControl() {
+    if (!CD.audio) return;
+    if (!CD.audio._muteWrapped) {
+      const origSetMuted = CD.audio.setMuted;
+      CD.audio.setMuted = function (m) {
+        const prev = CD.audio.muted;
+        origSetMuted(m);
+        const next = CD.audio.muted;
+        syncMuteButton(next, prev !== next);
+      };
+      CD.audio._muteWrapped = true;
+    }
+    syncMuteButton(CD.audio.muted, false);
+    const btn = document.getElementById('mute-toggle');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        const nextMuted = !CD.audio.muted;
+        if (CD.state && CD.state.options) CD.state.options.sound = !nextMuted;
+        CD.audio.setMuted(nextMuted);
+        if (btn.blur) btn.blur();
+      });
+    }
   }
 
   function boot() {
@@ -221,6 +262,7 @@
     CD.input.bindKeyboard(window);
     CD.input.bindTouch(document);
     bindInputMode();
+    bindMuteControl();
     CD.onError = (e, name) => { console.error('script error in', name, e); };
     E.spawn(flow(), 'flow');
     E.startBrowser(canvas, layout);
@@ -229,7 +271,7 @@
     window.addEventListener('pointerdown', unlock, { once: true });
   }
 
-  CD.main = { boot, flow, startNew, continueGame, manageSaves, selectedSlot: 1, layout, measureLandscapeRails, setTouchMode, detectInitialTouchMode, bindInputMode };
+  CD.main = { boot, flow, startNew, continueGame, manageSaves, selectedSlot: 1, layout, measureLandscapeRails, setTouchMode, detectInitialTouchMode, bindInputMode, bindMuteControl, syncMuteButton };
   if (typeof document !== 'undefined' && document.getElementById && document.getElementById('screen')) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   }

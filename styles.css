@@ -57,10 +57,75 @@ body {
     position: relative;
     min-height: 112px;
     display: grid;
-    grid-template-columns: 210px 1fr 240px;
+    grid-template-columns: 210px 1fr auto;
     align-items: center;
-    gap: 26px;
+    gap: 20px;
     padding: 14px 30px 20px;
+}
+
+.header-controls {
+    display: flex;
+    align-items: center;
+    justify-self: end;
+    gap: 12px;
+}
+
+.mute-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 14px;
+    color: var(--cream);
+    background: #0f241f;
+    border: 2px solid var(--brass);
+    border-radius: 3px;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, .4);
+    font-family: var(--pixel);
+    font-size: 11px;
+    letter-spacing: 0.6px;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background .12s, border-color .12s, transform .1s, opacity .12s;
+}
+
+.mute-toggle-btn:hover {
+    background: #18322c;
+    border-color: var(--brass-light);
+}
+
+.mute-toggle-btn:active {
+    transform: translateY(1px);
+}
+
+.mute-toggle-btn[aria-pressed="true"] {
+    background: #172724;
+    border-color: #91ad9f;
+    color: #d7e4dc;
+}
+
+.mute-toggle-btn .mute-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--brass);
+    flex: 0 0 auto;
+}
+
+.mute-toggle-btn[aria-pressed="true"] .mute-icon {
+    color: #91ad9f;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
 
 .authority-seal { display: flex; align-items: center; justify-content: center; }
@@ -355,7 +420,7 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
 @keyframes ticket-in { from { opacity: 0; transform: translateY(15px) rotate(-1deg); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 1100px) {
-    #game-header { grid-template-columns: 150px 1fr 210px; padding-inline: 10px; }
+    #game-header { grid-template-columns: 150px 1fr auto; padding-inline: 10px; }
     .seal-wing { width: 32px; }
     .console-layout { grid-template-columns: minmax(0, 1fr) 260px; }
     .dispatch-panel { padding: 12px; }
@@ -364,7 +429,7 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
 
 @media (max-width: 840px) {
     body { padding: 10px; }
-    #game-header { grid-template-columns: 72px 1fr; min-height: 88px; gap: 14px; padding: 8px 4px 14px; }
+    #game-header { grid-template-columns: 64px 1fr auto; min-height: 80px; gap: 10px; padding: 8px 4px 12px; }
     .authority-seal { justify-content: flex-start; }
     .seal-wing { display: none; }
     .route-mark { width: 58px; font-size: 18px; }
@@ -372,6 +437,7 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
     .eyebrow { font-size: 6px; letter-spacing: 2px; }
     .tagline { font-size: 7px; }
     .service-board { display: none; }
+    .mute-toggle-btn { min-height: 36px; padding: 7px 10px; font-size: 10px; gap: 6px; }
     #game-container, .cabinet, .console-layout, .screen-column, .dispatch-panel { min-width: 0; max-width: 100%; }
     .cabinet { padding: 10px 8px 15px; border-radius: 11px 11px 22px 22px; overflow: hidden; }
     .cabinet-topline { margin: 0 12px 9px; font-size: 5px; }
@@ -426,9 +492,11 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
 
 @media (max-width: 480px) {
     body { padding: max(6px, env(safe-area-inset-top)) 5px max(8px, env(safe-area-inset-bottom)); }
-    #game-header { min-height: 75px; }
+    #game-header { grid-template-columns: 50px 1fr auto; min-height: 70px; gap: 8px; }
     .route-mark { width: 47px; font-size: 14px; border-width: 3px; }
-    .title-lockup h1 { margin: 5px 0 4px; font-size: 24px; }
+    .title-lockup h1 { margin: 5px 0 4px; font-size: 20px; }
+    .mute-toggle-btn { min-height: 34px; padding: 6px 8px; font-size: 9px; gap: 5px; }
+    .mute-toggle-btn .mute-icon { width: 14px; height: 14px; }
     .cabinet-topline span:nth-child(2) { display: none; }
     #mobile-controls { padding: 10px 9px 12px; gap: 4px; }
     #dpad-container { grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(3, 39px); }

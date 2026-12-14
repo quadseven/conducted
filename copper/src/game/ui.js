@@ -9,6 +9,13 @@
   const E = CD.engine;
   const I = CD.input;
 
+  function announcePolite(message) {
+    if (typeof window !== 'undefined' && window.ConductedA11yAnnouncer &&
+        typeof window.ConductedA11yAnnouncer.announcePolite === 'function') {
+      window.ConductedA11yAnnouncer.announcePolite(message);
+    }
+  }
+
   // A ticket-stock window: cream paper, double ink rule, copper corner rivets
   function frame(s, x, y, w, h, opts) {
     opts = opts || {};
@@ -84,8 +91,16 @@
       this.pos = this.top ? { x: BOX.x, y: 4 } : { x: BOX.x, y: BOX.y };
       this.opened = opts.slide === false ? DIALOG.openFrames : 0;
     }
-    enter() { if (closedAt !== null && closedAt === CD.frame) this.opened = DIALOG.openFrames; }
+    enter() {
+      if (closedAt !== null && closedAt === CD.frame) this.opened = DIALOG.openFrames;
+      this.announcePage();
+    }
     exit() { closedAt = CD.frame; }
+    announcePage() {
+      const pageStr = this.pageText().join(' ').trim();
+      if (!pageStr) return;
+      announcePolite(this.speaker ? this.speaker + ': ' + pageStr : pageStr);
+    }
     // Pixels the box still sits from its resting place: below for a bottom box, above for a top one
     offset() {
       const away = this.top ? -(this.pos.y + BOX.h) : CD.gfx.H - this.pos.y;
@@ -107,7 +122,7 @@
       const more = (this.page + 1) * 2 < this.lines.length;
       if (!active) return;
       if (I.pressed.a || I.pressed.b) {
-        if (more) { this.page++; this.shown = 0; CD.audio.sfx('text'); }
+        if (more) { this.page++; this.shown = 0; CD.audio.sfx('text'); this.announcePage(); }
         else { this.done = true; }
       }
     }
@@ -296,7 +311,12 @@
       this.motion = new WindowMotion({ mode: 'fadeSlide', animate: opts.animate !== false });
       this.cursor = new CursorTrack(this.i);
     }
-    enter() { this.motion.start(this.bornAt); }
+    enter() { this.motion.start(this.bornAt); this.announceCurrent(); }
+    announceCurrent() {
+      const label = this.label(this.i);
+      if (!label) return;
+      announcePolite(this.disabled(this.i) ? label + ' (unavailable)' : label);
+    }
     get t() { return this.cursor.t; }
     get cy() { return this.cursor.x; }
     label(i) { const t = this.items[i]; return typeof t === 'string' ? t : t.label; }
@@ -312,8 +332,8 @@
       if (!active) return;
       this.advance();
       const n = this.items.length;
-      if (I.repeat.up) { this.i = (this.i + n - 1) % n; this.aim(this.i); CD.audio.sfx('cursor'); if (this.onMove) this.onMove(this.i); }
-      if (I.repeat.down) { this.i = (this.i + 1) % n; this.aim(this.i); CD.audio.sfx('cursor'); if (this.onMove) this.onMove(this.i); }
+      if (I.repeat.up) { this.i = (this.i + n - 1) % n; this.aim(this.i); CD.audio.sfx('cursor'); this.announceCurrent(); if (this.onMove) this.onMove(this.i); }
+      if (I.repeat.down) { this.i = (this.i + 1) % n; this.aim(this.i); CD.audio.sfx('cursor'); this.announceCurrent(); if (this.onMove) this.onMove(this.i); }
       if (I.pressed.a) {
         if (this.disabled(this.i)) { CD.audio.sfx('bump'); return; }
         CD.audio.sfx('select'); this.result = this.i; this.done = true;

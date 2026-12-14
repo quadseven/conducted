@@ -27,11 +27,21 @@
                 <h1>Grand Transit</h1>
                 <p class="tagline">Every line leads to a legend.</p>
             </div>
-            <div class="service-board" aria-label="Game loading status">
-                <span class="signal-lamp"></span>
-                <div>
-                    <span class="service-label">Regional service</span>
-                    <strong id="load-status">Loading network...</strong>
+            <div class="header-controls">
+                <button id="header-mute-btn" class="mute-toggle-btn" type="button" aria-pressed="false" title="Toggle game audio (U)">
+                    <svg class="mute-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <span id="header-mute-label">Mute audio</span>
+                </button>
+                <div class="service-board" aria-label="Game loading status">
+                    <span class="signal-lamp"></span>
+                    <div>
+                        <span class="service-label">Regional service</span>
+                        <strong id="load-status">Loading network...</strong>
+                    </div>
                 </div>
             </div>
         </header>
@@ -59,7 +69,7 @@
                         </div>
                     </div>
 
-                    <div id="mobile-controls" class="mobile-only" aria-label="Touch game controls">
+                    <nav id="mobile-controls" class="mobile-only" aria-label="Touch game controls">
                         <div class="control-group">
                             <span class="control-caption">Movement</span>
                             <div id="dpad-container">
@@ -75,7 +85,7 @@
                             <button class="action-btn action-b" id="btn-b" data-key="b" aria-label="Cancel or open menu"><b>B</b><small>Menu</small></button>
                             <button class="action-btn action-a" id="btn-a" data-key="a" aria-label="Confirm or interact"><b>A</b><small>Action</small></button>
                         </div>
-                    </div>
+                    </nav>
                 </div>
 
                 <aside class="dispatch-panel">
@@ -99,6 +109,7 @@
                             <div><kbd>Z</kbd><kbd>↵</kbd><span>Action / confirm</span></div>
                             <div><kbd>X</kbd><kbd>⌫</kbd><span>Menu / cancel</span></div>
                             <div><kbd>Esc</kbd><span>Return to title</span></div>
+                            <div><kbd>U</kbd><span>Mute audio</span></div>
                         </div>
                         <div class="mobile-controls-info key-guide">
                             <div><kbd>+</kbd><span>Navigate</span></div>
@@ -154,6 +165,10 @@
         </div>
     </div>
 
+    <div id="a11y-live-polite" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="a11y-live-assertive" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+
+    <script src="js/a11y-announcer.js?v=10"></script>
     <script src="js/constants.js?v=10"></script>
     <script src="js/utils.js?v=10"></script>
     <script src="js/sprite-atlas.js?v=10"></script>
