@@ -136,9 +136,8 @@
     const peak = vol * (duty === 3 ? 0.34 : 0.12);
     const rel = opts.release || 0.03;
     g.gain.setValueAtTime(0, when);
-    g.gain.linearRampToValueAtTime(peak, when + 0.006);
-    g.gain.setTargetAtTime(peak * (opts.sustain === undefined ? 0.7 : opts.sustain), when + 0.02, opts.decay || 0.12);
-    g.gain.setValueAtTime(g.gain.value, when + dur);
+    g.gain.linearRampToValueAtTime(peak, when + Math.min(0.006, dur));
+    if (dur > 0.02) g.gain.setTargetAtTime(peak * (opts.sustain === undefined ? 0.7 : opts.sustain), when + 0.02, opts.decay || 0.12);
     g.gain.setTargetAtTime(0, when + dur, rel);
     o.connect(g); g.connect(bus);
     o.start(when); o.stop(when + dur + rel * 6);
