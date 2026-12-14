@@ -73,7 +73,53 @@
       for (let yy = y0; yy < y1; yy++) this.data.fill(c, yy * this.w + x0, yy * this.w + x1);
     }
     fillA(x, y, w, h, c, a) {
-      for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.blend(xx, yy, c, a);
+      if (!(a > 0) || this.w <= 0 || this.h <= 0) return;
+      const dstW = this.w, dstH = this.h, data = this.data;
+      const col = hex(c);
+      if ((x | 0) === x && (y | 0) === y) {
+        const px0 = x < 0 ? 0 : x;
+        const py0 = y < 0 ? 0 : y;
+        const px1 = Math.min(dstW, Math.ceil(x + w));
+        const py1 = Math.min(dstH, Math.ceil(y + h));
+        if (!(px0 < px1) || !(py0 < py1)) return;
+        if (a >= 1) {
+          for (let yy = py0; yy < py1; yy++) data.fill(col, yy * dstW + px0, yy * dstW + px1);
+          return;
+        }
+        const cr = col & 255, cg = (col >>> 8) & 255, cb = (col >>> 16) & 255;
+        for (let yy = py0; yy < py1; yy++) {
+          const row = yy * dstW;
+          for (let xx = px0; xx < px1; xx++) {
+            const i = row + xx;
+            const dc = data[i];
+            const dr = dc & 255, dg = (dc >>> 8) & 255, db = (dc >>> 16) & 255;
+            data[i] = (0xff000000 | (((db + (cb - db) * a) & 255) << 16) | (((dg + (cg - dg) * a) & 255) << 8) | ((dr + (cr - dr) * a) & 255)) >>> 0;
+          }
+        }
+        return;
+      }
+      const x0 = x < 0 ? x + Math.floor(-x) : x;
+      const y0 = y < 0 ? y + Math.floor(-y) : y;
+      const xLim = Math.min(x + w, dstW);
+      const yLim = Math.min(y + h, dstH);
+      if (!(x0 < xLim) || !(y0 < yLim)) return;
+      if (a >= 1) {
+        for (let yy = y0; yy < yLim; yy++) {
+          const row = (yy | 0) * dstW;
+          for (let xx = x0; xx < xLim; xx++) data[row + (xx | 0)] = col;
+        }
+        return;
+      }
+      const cr = col & 255, cg = (col >>> 8) & 255, cb = (col >>> 16) & 255;
+      for (let yy = y0; yy < yLim; yy++) {
+        const row = (yy | 0) * dstW;
+        for (let xx = x0; xx < xLim; xx++) {
+          const i = row + (xx | 0);
+          const dc = data[i];
+          const dr = dc & 255, dg = (dc >>> 8) & 255, db = (dc >>> 16) & 255;
+          data[i] = (0xff000000 | (((db + (cb - db) * a) & 255) << 16) | (((dg + (cg - dg) * a) & 255) << 8) | ((dr + (cr - dr) * a) & 255)) >>> 0;
+        }
+      }
     }
     rect(x, y, w, h, c) {
       this.fill(x, y, w, 1, c); this.fill(x, y + h - 1, w, 1, c);
@@ -94,18 +140,55 @@
       }
     }
     ellipse(cx, cy, rx, ry, c) {
-      for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
-        for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
-          const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
-          if (nx * nx + ny * ny <= 1) this.px(x, y, c);
+      if (!(rx > 0) || !(ry > 0)) return;
+      const y0 = Math.max(0, Math.floor(cy - ry));
+      const y1 = Math.min(this.h - 1, Math.ceil(cy + ry));
+      const minBx = Math.max(0, Math.floor(cx - rx));
+      const maxBx = Math.min(this.w - 1, Math.ceil(cx + rx));
+      if (!(y0 <= y1) || !(minBx <= maxBx)) return;
+      const col = hex(c);
+      const data = this.data, w = this.w;
+      for (let y = y0; y <= y1; y++) {
+        const ny = (y + 0.5 - cy) / ry;
+        const ny2 = ny * ny;
+        if (ny2 > 1) continue;
+        const dx = rx * Math.sqrt(1 - ny2);
+        const x0 = Math.max(minBx, Math.floor(cx - 0.5 - dx));
+        const x1 = Math.min(maxBx, Math.ceil(cx - 0.5 + dx));
+        const row = y * w;
+        for (let x = x0; x <= x1; x++) {
+          const nx = (x + 0.5 - cx) / rx;
+          if (nx * nx + ny2 <= 1) data[row + x] = col;
         }
       }
     }
     ellipseA(cx, cy, rx, ry, c, a) {
-      for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
-        for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
-          const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
-          if (nx * nx + ny * ny <= 1) this.blend(x, y, c, a);
+      if (!(a > 0) || !(rx > 0) || !(ry > 0)) return;
+      if (a >= 1) { this.ellipse(cx, cy, rx, ry, c); return; }
+      const y0 = Math.max(0, Math.floor(cy - ry));
+      const y1 = Math.min(this.h - 1, Math.ceil(cy + ry));
+      const minBx = Math.max(0, Math.floor(cx - rx));
+      const maxBx = Math.min(this.w - 1, Math.ceil(cx + rx));
+      if (!(y0 <= y1) || !(minBx <= maxBx)) return;
+      const col = hex(c);
+      const cr = col & 255, cg = (col >>> 8) & 255, cb = (col >>> 16) & 255;
+      const data = this.data, w = this.w;
+      for (let y = y0; y <= y1; y++) {
+        const ny = (y + 0.5 - cy) / ry;
+        const ny2 = ny * ny;
+        if (ny2 > 1) continue;
+        const dx = rx * Math.sqrt(1 - ny2);
+        const x0 = Math.max(minBx, Math.floor(cx - 0.5 - dx));
+        const x1 = Math.min(maxBx, Math.ceil(cx - 0.5 + dx));
+        const row = y * w;
+        for (let x = x0; x <= x1; x++) {
+          const nx = (x + 0.5 - cx) / rx;
+          if (nx * nx + ny2 <= 1) {
+            const i = row + x;
+            const dc = data[i];
+            const dr = dc & 255, dg = (dc >>> 8) & 255, db = (dc >>> 16) & 255;
+            data[i] = (0xff000000 | (((db + (cb - db) * a) & 255) << 16) | (((dg + (cg - dg) * a) & 255) << 8) | ((dr + (cr - dr) * a) & 255)) >>> 0;
+          }
         }
       }
     }
