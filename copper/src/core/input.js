@@ -65,14 +65,32 @@
   // Eat all current input until every button is released (used on scene changes)
   function swallow() { clear(); for (const b of BTNS) prev[b] = true; }
 
+  function shouldCaptureKey(e) {
+    const a11y = typeof window !== 'undefined' && window.ConductedA11y;
+    if (a11y && typeof a11y.shouldCaptureGameKey === 'function') {
+      return a11y.shouldCaptureGameKey(e);
+    }
+    const target = e && e.target;
+    if (target && target.tagName && /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/i.test(target.tagName)) return false;
+    if (target && target.isContentEditable) return false;
+    if (target && typeof target.closest === 'function') {
+      try {
+        if (target.closest('input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="dialog"]:not(.hidden), dialog[open]')) {
+          return false;
+        }
+      } catch (_) { /* ignore selector errors */ }
+    }
+    return true;
+  }
+
   function bindKeyboard(target) {
     target.addEventListener('keydown', e => {
+      if (!shouldCaptureKey(e)) return;
       if (e.code === 'KeyM' && !e.repeat && CD.state && CD.audio) {   // M toggles sound
         CD.state.options.sound = !CD.state.options.sound; CD.audio.setMuted(!CD.state.options.sound); return;
       }
       const b = KEYMAP[e.code] || KEYMAP[e.key];
       if (!b) return;
-      if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
       e.preventDefault();
       set('key', b, true);
       if (CD.audio) CD.audio.unlock();
@@ -91,9 +109,11 @@
     }
   }
 
-  // On-screen controller: any element with data-btn is a button; #dpad is an 8-way pad
+  // On-screen controller: any element with data-btn is a button; #dpad supports
+  // both discrete focusable directional buttons and pointer slide-to-steer.
   function bindTouch(doc, win) {
-    const pointers = new Map(); // pointerId -> {el, btn}
+    const pointers = new Map(); // pointerId -> {el, dpad, btns}
+    const kbBtns = new Map();   // element -> btn name (keyboard activation on #pad buttons)
     function release(id) {
       const p = pointers.get(id); if (!p) return;
       pointers.delete(id);
@@ -102,6 +122,7 @@
     function recompute() {
       const t = {};
       for (const p of pointers.values()) for (const b of p.btns) t[b] = true;
+      for (const b of kbBtns.values()) t[b] = true;
       for (const b of BTNS) set('touch', b, !!t[b]);
       const dp = doc.getElementById('dpad');
       if (dp) for (const d of ['up', 'down', 'left', 'right']) dp.classList.toggle(d, !!t[d]);
@@ -109,6 +130,7 @@
     }
     function clearAll() {
       pointers.clear();
+      kbBtns.clear();
       for (const b of BTNS) {
         sources.touch[b] = false;
         latched[b] = false;
@@ -124,28 +146,75 @@
       // four-way only: the grid game moves in cardinal steps
       return Math.abs(dx) > Math.abs(dy) ? [dx < 0 ? 'left' : 'right'] : [dy < 0 ? 'up' : 'down'];
     }
+    const a11y = typeof window !== 'undefined' && window.ConductedA11y;
+    const bindControl = a11y && typeof a11y.bindAccessibleControl === 'function'
+      ? a11y.bindAccessibleControl
+      : null;
+    const dpadEl = doc.getElementById ? doc.getElementById('dpad') : null;
+    const btnEls = doc.querySelectorAll ? doc.querySelectorAll('[data-btn]') : [];
+    if (bindControl && btnEls) {
+      for (const btnEl of btnEls) {
+        if (!btnEl || typeof btnEl.addEventListener !== 'function') continue;
+        const btnName = btnEl.dataset && btnEl.dataset.btn;
+        if (!btnName) continue;
+        const isDpadBtn = !!(dpadEl && ((btnEl.closest && btnEl.closest('#dpad') === dpadEl) || btnEl.parentNode === dpadEl));
+        bindControl(btnEl, {
+          onPress(e, meta) {
+            if (CD.audio) CD.audio.unlock();
+            if (meta && meta.source === 'keyboard') {
+              if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+              kbBtns.set(btnEl, btnName);
+              recompute();
+              return;
+            }
+            const pid = e && e.pointerId !== undefined ? e.pointerId : 'mouse';
+            pointers.set(pid, { el: btnEl, dpad: isDpadBtn ? dpadEl : null, btns: [btnName] });
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+              try { navigator.vibrate(8); } catch (_) { /* haptics optional */ }
+            }
+            recompute();
+          },
+          onRelease(e, meta) {
+            if (meta && (meta.source === 'keyboard' || meta.source === 'blur')) {
+              kbBtns.delete(btnEl);
+            }
+            if (meta && meta.source === 'blur') {
+              for (const [pid, p] of pointers.entries()) {
+                if (p.el === btnEl) pointers.delete(pid);
+              }
+            } else if (meta && meta.source === 'pointer') {
+              const pid = e && e.pointerId !== undefined ? e.pointerId : 'mouse';
+              pointers.delete(pid);
+            }
+            recompute();
+          },
+        });
+      }
+    }
     function down(e) {
+      if (e && e.pointerId !== undefined && pointers.has(e.pointerId)) return;
       // a tap on the game screen itself acts as A: handy for reading text on a phone
       if (e.target && e.target.id === 'screen') {
         const touchPointer = e.pointerType === 'touch' || e.pointerType === 'pen';
         const touchMode = !!(doc.documentElement && doc.documentElement.classList && doc.documentElement.classList.contains('touch'));
         if (!touchPointer || !touchMode) return;
-        e.preventDefault(); if (CD.audio) CD.audio.unlock(); pointers.set(e.pointerId, { el: e.target, btns: ['a'] }); recompute(); return;
+        e.preventDefault(); if (CD.audio) CD.audio.unlock(); pointers.set(e.pointerId, { el: e.target, dpad: null, btns: ['a'] }); recompute(); return;
       }
       const el = e.target && e.target.closest ? e.target.closest('[data-btn], #dpad') : null;
       if (!el) return;
       e.preventDefault();
       if (CD.audio) CD.audio.unlock();
       if (el.setPointerCapture) try { el.setPointerCapture(e.pointerId); } catch (_) { /* capture is best-effort */ }
+      const dpad = el.id === 'dpad' ? el : (el.closest ? el.closest('#dpad') : null);
       const btns = el.id === 'dpad' ? dpadDirs(el, e) : [el.dataset.btn];
-      pointers.set(e.pointerId, { el, btns });
-      if (navigator.vibrate && btns.length) try { navigator.vibrate(8); } catch (_) { /* haptics optional */ }
+      pointers.set(e.pointerId, { el, dpad, btns });
+      if (typeof navigator !== 'undefined' && navigator.vibrate && btns.length) try { navigator.vibrate(8); } catch (_) { /* haptics optional */ }
       recompute();
     }
     function move(e) {
       const p = pointers.get(e.pointerId);
-      if (!p || p.el.id !== 'dpad') return;
-      p.btns = dpadDirs(p.el, e);
+      if (!p || !p.dpad) return;
+      p.btns = dpadDirs(p.dpad, e);
       recompute();
     }
     doc.addEventListener('pointerdown', down, { passive: false });
