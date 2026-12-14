@@ -64,6 +64,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Setup save/load buttons
             console.log('Setting up save/load buttons...');
             setupSaveLoadButtons(game);
+            setupMuteControl(game);
             console.log('✓ Save/load buttons setup');
 
             // Game loop
@@ -160,6 +161,60 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 });
+
+/**
+ * Setup persistent audio mute toggle button and non-conflicting U shortcut
+ * (M remains bound to the start/pause menu in js/input.js).
+ */
+function setupMuteControl(game) {
+    const muteBtn = document.getElementById('header-mute-btn');
+    const muteLabel = document.getElementById('header-mute-label');
+
+    function syncButton(muted) {
+        if (muteBtn) muteBtn.setAttribute('aria-pressed', String(!!muted));
+        if (muteLabel) muteLabel.textContent = muted ? 'Audio muted' : 'Mute audio';
+    }
+
+    function resumeStateMusic() {
+        if (!game || !game.audio) return;
+        const tracks = {
+            [CONSTANTS.STATES.TITLE]: 'title',
+            [CONSTANTS.STATES.OVERWORLD]: 'overworld',
+            [CONSTANTS.STATES.BATTLE]: 'battle',
+            [CONSTANTS.STATES.BATTLE_SUMMARY]: 'victory'
+        };
+        const track = tracks[game.state];
+        if (track) game.audio.playMusic(track);
+    }
+
+    function toggleAudioMute() {
+        if (!game || !game.audio) return;
+        const muted = game.audio.toggleMute();
+        if (!muted) resumeStateMusic();
+        syncButton(muted);
+        if (window.ConductedA11yAnnouncer && typeof window.ConductedA11yAnnouncer.announcePolite === 'function') {
+            window.ConductedA11yAnnouncer.announcePolite(muted ? 'Audio muted' : 'Audio unmuted', { force: true });
+        }
+    }
+
+    game.onMuteChange = syncButton;
+    syncButton(game.audio && game.audio.muted);
+
+    if (muteBtn) {
+        muteBtn.addEventListener('click', () => {
+            toggleAudioMute();
+            if (muteBtn.blur) muteBtn.blur();
+        });
+    }
+
+    window.addEventListener('keydown', (event) => {
+        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.target && (/INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || event.target.isContentEditable)) return;
+        if (event.key === 'u' || event.key === 'U') {
+            toggleAudioMute();
+        }
+    });
+}
 
 /**
  * Setup save/load button handlers
