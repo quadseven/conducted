@@ -164,20 +164,21 @@ for (const home of STORY_HOMES) {
 // ---------- MaglevMart and NuclearMart stock SPARK COIL (thunderstone) ----------
 {
   assert.strictEqual(C.items.get('thunderstone').name, 'SPARK COIL', 'thunderstone item is SPARK COIL');
-  const origMart = C.town.mart;
-  const stocks = {};
-  try {
-    for (const martId of ['MaglevMart', 'NuclearMart']) {
-      const clerk = W.get(martId).npcs.find(n => n.sprite === 'clerk');
-      assert(clerk && clerk.talk, martId + ' has a clerk with talk script');
-      C.town.mart = function* (stock) { stocks[martId] = stock.slice(); };
-      const gen = clerk.talk();
-      while (!gen.next().done) {}
-      assert(Array.isArray(stocks[martId]), martId + ' clerk opens mart with a stock list');
-      assert(stocks[martId].includes('thunderstone'), martId + ' stock includes thunderstone (SPARK COIL)');
-    }
-  } finally {
-    C.town.mart = origMart;
+  for (const martId of ['MaglevMart', 'NuclearMart']) {
+    while (C.engine.top() && C.engine.top() !== C.overworld.scene) C.engine.remove(C.engine.top());
+    C.newState();
+    C.state.flags.gotStarter = true;
+    C.overworld.enterMap(martId, 2, 3, 'left', { quiet: true });
+    if (C.engine.top() !== C.overworld.scene) C.engine.push(C.overworld.scene);
+    h.press('a', 4);
+    assert(h.until(() => h.top() instanceof C.ui.Choice, 600, 'a'), martId + ' clerk opens BUY/SELL/QUIT menu');
+    h.press('a', 4); // BUY
+    assert(h.until(() => h.top() instanceof C.town.ShopList, 300), martId + ' opens ShopList through CD.town.mart');
+    assert(h.top().ids.includes('thunderstone'), martId + ' ShopList includes thunderstone (SPARK COIL)');
+    h.press('b', 4);
+    assert(h.until(() => h.top() instanceof C.ui.Choice, 600, 'a'), martId + ' returns to BUY/SELL/QUIT menu');
+    h.press('down', 2); h.press('down', 2); h.press('a', 4); // QUIT
+    assert(h.settle(), martId + ' closes mart cleanly');
   }
 }
 
