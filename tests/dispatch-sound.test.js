@@ -425,12 +425,27 @@ test('handles webkitAudioContext fallback, suspended, closed, and throwing conte
         const sound = new S.Sound();
         sound.unlock();
         assert.equal(sound.ready(), true);
-        assert.doesNotThrow(() => {
-            sound.fx('points');
-            sound.fx('crash');
-            sound.voice(1, 440, 0.1, { wave: 'sine' });
-            sound.hiss(1, 0.1, { freq: 2000 });
-        });
+        const warnings = [];
+        const origWarn = console.warn;
+        console.warn = (...args) => warnings.push(args);
+        try {
+            assert.doesNotThrow(() => {
+                sound.fx('points');
+                sound.fx('crash');
+                sound.voice(1, 440, 0.1, { wave: 'sine' });
+                sound.hiss(1, 0.1, { freq: 2000 });
+            });
+        } finally {
+            console.warn = origWarn;
+        }
+        assert.ok(
+            warnings.some(args => String(args[0]).includes('voice failed')),
+            'logs warning when voice fails'
+        );
+        assert.ok(
+            warnings.some(args => String(args[0]).includes('hiss failed')),
+            'logs warning when hiss fails'
+        );
     });
 });
 
@@ -548,33 +563,36 @@ test('gameplay SFX have distinct, expressive behavioral characteristics', () => 
 test('music playback schedules clean voices across intensity levels and cleans up on stop', () => {
     const mock = createMockAudioContextClass({ initialState: 'running', initialTime: 0.0 });
     withAudioGlobals({ AudioContext: mock.MockAudioContext }, () => {
-        const sound = new S.Sound();
-        sound.unlock();
-        const ctx = mock.instances[0];
+        const measureWindow = (intensity) => {
+            const sound = new S.Sound();
+            sound.unlock();
+            const ctx = mock.instances[mock.instances.length - 1];
+            sound.setIntensity(intensity);
+            sound.play(7, 57);
+            assert.ok(sound.timer != null, `play starts scheduler timer (intensity=${intensity})`);
 
-        sound.play(7, 57);
-        assert.ok(sound.timer != null, 'play starts scheduler timer');
-
-        try {
-            // Low intensity (major mode)
-            sound.setIntensity(0.1);
-            sound.pump();
-            const lowCount = ctx.oscillators.length + ctx.bufferSources.length;
-            assert.ok(lowCount > 0, 'pump schedules music sources at low intensity');
-
-            // High intensity (minor/tense mode)
-            ctx.currentTime += 0.25;
-            sound.setIntensity(0.9);
-            sound.pump();
-            const highCount = ctx.oscillators.length + ctx.bufferSources.length;
-            assert.ok(highCount > lowCount, 'pump advances and schedules more sources at high intensity');
-
-            for (const src of ctx.oscillators.concat(ctx.bufferSources)) {
-                assertCleanEnvelope(src, 'music source');
+            try {
+                sound.pump();
+                const beforeWindow = ctx.oscillators.length + ctx.bufferSources.length;
+                ctx.currentTime += 0.5;
+                sound.pump();
+                const afterWindow = ctx.oscillators.length + ctx.bufferSources.length;
+                const sources = ctx.oscillators.concat(ctx.bufferSources);
+                for (const src of sources) {
+                    assertCleanEnvelope(src, `music source (intensity=${intensity})`);
+                }
+                return { total: afterWindow, windowDelta: afterWindow - beforeWindow };
+            } finally {
+                sound.stop();
+                assert.equal(sound.timer, null, `stop clears scheduler timer (intensity=${intensity})`);
             }
-        } finally {
-            sound.stop();
-        }
-        assert.equal(sound.timer, null, 'stop clears scheduler timer');
+        };
+
+        // Compare identical-length windows on fresh Sound instances (same seed, tonic, start time).
+        const low = measureWindow(0.1);
+        const high = measureWindow(0.9);
+        assert.ok(low.windowDelta > 0, 'pump schedules music sources at low intensity');
+        assert.ok(high.windowDelta > low.windowDelta, 'high intensity schedules more sources per equal time window');
+        assert.ok(high.total > low.total, 'high intensity schedules more total sources over identical playback window');
     });
 });

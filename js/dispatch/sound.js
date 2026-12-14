@@ -271,7 +271,9 @@
             osc.start(startTime);
             osc.stop(stopTime);
         } catch (e) {
-            // Never leak WebAudio errors into gameplay.
+            if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+                console.warn('[DispatchSound] voice failed:', e);
+            }
         }
     };
 
@@ -317,7 +319,9 @@
             src.start(startTime, offset);
             src.stop(stopTime);
         } catch (e) {
-            // Never leak WebAudio errors into gameplay.
+            if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+                console.warn('[DispatchSound] hiss failed:', e);
+            }
         }
     };
 
@@ -568,7 +572,9 @@
             const t = Math.max(0, finiteOr(this.ctx.currentTime, 0)) + 0.01;
             FX[name](this, t, arg);
         } catch (e) {
-            // Never leak WebAudio errors into gameplay.
+            if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+                console.warn('[DispatchSound] fx failed:', e);
+            }
         }
     };
 
