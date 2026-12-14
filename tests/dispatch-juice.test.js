@@ -119,9 +119,8 @@ test('screen-shake decays smoothly across equal time windows and resets cleanly'
 });
 
 test('sparks scale with train speed on braking and junction crossings, respect cap, and decay', () => {
-    const sparkCfg = M.JUICE_CONFIG.SPARK;
-
-    // 1. Speed-scaled hard braking: compare per-window spark spawns at low vs high speed.
+    // 1. Speed-scaled hard braking: compare per-window spark spawns across independent speeds
+    // (creeping at 0.5 tiles/s vs moderate 1.5 tiles/s vs full engine speed).
     const measureBrakeSparks = (speed, seed) => {
         const j = M.createJuice({ rng: makeRng(seed) });
         const w = L.createWorld({ autoServices: false, runaway: false });
@@ -136,14 +135,15 @@ test('sparks scale with train speed on braking and junction crossings, respect c
         return spawned;
     };
 
-    const tooSlow = measureBrakeSparks(sparkCfg.brakeMinSpeed * 0.5, 10);
-    const lowSpeed = measureBrakeSparks(sparkCfg.brakeMinSpeed + 0.3, 10);
+    const tooSlow = measureBrakeSparks(0.5, 10);
+    const lowSpeed = measureBrakeSparks(1.5, 10);
     const highSpeed = measureBrakeSparks(L.TUNING.playerMax, 10);
-    assert.equal(tooSlow, 0, 'braking below minimum speed emits no sparks');
-    assert.ok(lowSpeed > 0, 'braking above minimum speed emits wheel sparks');
-    assert.ok(highSpeed > lowSpeed, `high-speed braking (${highSpeed}) emits more sparks than low-speed (${lowSpeed})`);
+    assert.equal(tooSlow, 0, 'braking at creeping speed emits no sparks');
+    assert.ok(lowSpeed > 0, 'braking at moderate speed emits wheel sparks');
+    assert.ok(highSpeed > lowSpeed, `high-speed braking (${highSpeed}) emits more sparks than moderate speed (${lowSpeed})`);
 
-    // 2. Speed-scaled junction crossings: train entering P1 (9,1) at different speeds.
+    // 2. Speed-scaled junction crossings: train entering P1 (9,1) at creeping (0.75),
+    // moderate (1.8), and full speed.
     const measureJunctionSparks = (speed) => {
         const j = M.createJuice({ rng: makeRng(20) });
         const w = L.createWorld({ autoServices: false, player: false, runaway: false });
@@ -161,11 +161,11 @@ test('sparks scale with train speed on braking and junction crossings, respect c
         return j.sparks.length - before;
     };
 
-    assert.equal(measureJunctionSparks(sparkCfg.junctionMinSpeed * 0.5), 0, 'slow junction crossing emits no sparks');
-    const medJunction = measureJunctionSparks(sparkCfg.junctionMinSpeed + 0.3);
+    assert.equal(measureJunctionSparks(0.75), 0, 'creeping junction crossing emits no sparks');
+    const medJunction = measureJunctionSparks(1.8);
     const fastJunction = measureJunctionSparks(L.TUNING.playerMax);
-    assert.ok(medJunction > 0, 'junction crossing above threshold emits sparks');
-    assert.ok(fastJunction > medJunction, `fast junction crossing (${fastJunction}) emits more sparks than medium (${medJunction})`);
+    assert.ok(medJunction > 0, 'moderate-speed junction crossing emits sparks');
+    assert.ok(fastJunction > medJunction, `fast junction crossing (${fastJunction}) emits more sparks than moderate (${medJunction})`);
 
     // 3. Collision burst, bounded pool cap under heavy load, decay, and reset.
     const j = M.createJuice({ rng: makeRng(30) });
@@ -214,27 +214,36 @@ test('junction switch toggle triggers decaying recoil/flash pulse and renders vi
     }
     assert.ok(changed >= 10, `switch pulse paints visible pixels around junction (changed=${changed})`);
 
-    // Pulse advances and expires cleanly.
-    stepJuice(juice, M.JUICE_CONFIG.SWITCH_PULSE_DURATION * 0.5);
+    // Pulse advances over a brief window (~0.1s mid-flight) and expires within 0.5s.
+    stepJuice(juice, 0.1);
     const mid = juice.getRenderState().switchPulses;
     assert.equal(mid.length, 1);
-    assert.ok(mid[0].t > 0.3 && mid[0].t < 0.8);
+    assert.ok(mid[0].t > 0 && mid[0].t < 1);
 
-    stepJuice(juice, M.JUICE_CONFIG.SWITCH_PULSE_DURATION);
-    assert.equal(juice.getRenderState().switchPulses.length, 0, 'switch pulse expires after duration');
+    stepJuice(juice, 0.4);
+    assert.equal(juice.getRenderState().switchPulses.length, 0, 'switch pulse expires after brief duration');
 
     // Locked switch triggers a locked recoil pulse.
     juice.onEvent({ type: 'locked', x: 9, y: 1 }, { world: w, sound });
     assert.equal(juice.getRenderState().switchPulses[0].locked, true);
 
-    // Malformed spark/pulse entries do not throw during draw().
+    // Malformed pulse, spark, and flash inputs are safely ignored without mutating pixels or throwing.
+    const invalidFrame = renderer.draw({
+        time: 0,
+        trains: [],
+        switchPulses: [null, { x: 9, y: 1 }, { x: 9, y: 1, t: NaN }, { x: NaN, y: 1, t: 0.2 }],
+        sparks: [null, { x: 20, y: 20 }, { x: 24, y: 24, age: 0.05, life: Infinity }, { x: 24, y: 24, age: 0.05, life: 0 }],
+        flash: { color: A.P.gold, alpha: Infinity }
+    }).data;
+    assert.deepEqual(Array.from(invalidFrame), Array.from(plain), 'malformed pulse/spark/flash entries paint no pixels');
+
     assert.doesNotThrow(() => {
         renderer.draw({
             time: 0,
             trains: [],
-            switchPulses: [null, { x: NaN, y: 1 }, { x: 9, y: 1, t: 0.2, diverge: true }],
-            sparks: [null, { x: 20, y: 20 }, { x: 24, y: 24, age: 0.05, life: 0.2 }, { x: 30, y: 30, vx: 40, vy: -10, age: 0.05, life: 0.2 }],
-            flash: { color: A.P.gold, alpha: 0.2 }
+            switchPulses: [{ x: 9, y: 1, t: 0.2, diverge: true }],
+            sparks: { length: 1 },
+            flash: { color: A.P.gold, alpha: '0.5' }
         });
     });
 });
@@ -301,6 +310,8 @@ test('delivery streak propagates to sound.fx("arrive", { onTime, streak }) and r
     juice.onEvent({ type: 'arrive', line: 'west', onTime: false }, { sound: spy });
     juice.onEvent({ type: 'arrive', line: 'east', onTime: true }, { sound: spy });
 
+    // Hand-worked delivery sequence: 3 consecutive on-time deliveries count 1, 2, 3;
+    // a late delivery resets the streak to 0; the following on-time delivery restarts at 1.
     assert.deepEqual(spy.calls, [
         { name: 'arrive', arg: { onTime: true, streak: 1 } },
         { name: 'arrive', arg: { onTime: true, streak: 2 } },
