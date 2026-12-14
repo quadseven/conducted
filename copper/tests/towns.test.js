@@ -1,9 +1,9 @@
-// Interiors for the towns after Coal Harbor: each of Steamspring Village,
-// Diesel Den, Maglev Heights, Ghost Rail Graveyard, Nuclear Station and
-// Monorail Mountaintop grows a depot, a mart and a story hub. Every interior
-// has collision, a doormat that warps back to the door it was entered from,
-// a palette, and placeholder NPCs and props for the dialogue and quests that
-// are still to come.
+// Interiors for the towns after Coal Harbor: each of Voltage City,
+// Steamspring Village, Diesel Den, Maglev Heights, Ghost Rail Graveyard,
+// Nuclear Station and Monorail Mountaintop grows a depot, a mart and a story
+// hub. Every interior has collision, a doormat that warps back to the door it
+// was entered from, a palette, and placeholder NPCs and props for the dialogue
+// and quests that are still to come.
 'use strict';
 const assert = require('assert');
 const H = require('./harness.js');
@@ -12,6 +12,7 @@ const C = h.CD, W = C.world;
 
 // The three interiors every town on the line carries, and the map each one is.
 const CIVIC = {
+  VoltageCity: { depot: 'VoltageDepot', mart: 'VoltageMart', hub: 'VoltageSubstation' },
   SteamspringVillage: { depot: 'SteamspringDepot', mart: 'SteamspringMart', hub: 'SteamspringMuseum' },
   DieselDen: { depot: 'DieselDepot', mart: 'DieselMart', hub: 'DieselModShop' },
   MaglevHeights: { depot: 'MaglevDepot', mart: 'MaglevMart', hub: 'MaglevInstitute' },
@@ -93,7 +94,7 @@ for (const town of Object.keys(CIVIC)) {
     assert(townReach.has(w.x + ',' + w.y), town + ': the door to ' + w.to + ' can be walked to');
   }
 }
-assert.strictEqual(layouts.size, 18, 'every interior has its own layout');
+assert.strictEqual(layouts.size, 21, 'every interior has its own layout');
 
 // ---------- the doors round-trip through the shared transition system ----------
 for (const town of Object.keys(CIVIC)) {
@@ -179,6 +180,96 @@ for (const home of STORY_HOMES) {
     assert(h.until(() => h.top() instanceof C.ui.Choice, 600, 'a'), martId + ' returns to BUY/SELL/QUIT menu');
     h.press('down', 2); h.press('down', 2); h.press('a', 4); // QUIT
     assert(h.settle(), martId + ' closes mart cleanly');
+  }
+}
+
+// ---------- VoltageCity civic services: depot heal, storage, mart, hub & greeter ----------
+{
+  const ASCII = /^[\x20-\x7e\n]+$/;
+  function enterClean(mapId, x, y, dir) {
+    while (C.engine.top() && C.engine.top() !== C.overworld.scene) C.engine.remove(C.engine.top());
+    C.newState();
+    C.state.flags.gotStarter = true;
+    C.state.party.push(C.train.make(1, 12));
+    C.overworld.enterMap(mapId, x, y, dir, { quiet: true });
+    if (C.engine.top() !== C.overworld.scene) C.engine.push(C.overworld.scene);
+    h.step(2);
+  }
+
+  // 1. VoltageDepot nurse heals party and updates lastHeal
+  enterClean('VoltageDepot', 5, 3, 'up');
+  const starter = C.state.party[0];
+  starter.hp = 1;
+  starter.status = 'par';
+  h.press('a', 4);
+  assert(h.until(() => h.top() instanceof C.ui.Choice, 600, 'a'), 'VoltageDepot nurse asks to service trains');
+  h.press('a', 4); // YES
+  assert(h.until(() => C.ow.locked === 0 && h.top() === C.overworld.scene, 1200, 'a'), 'VoltageDepot nurse finishes healing');
+  assert.strictEqual(starter.hp, starter.stats.hp, 'VoltageDepot nurse restores full HP');
+  assert.strictEqual(starter.status, null, 'VoltageDepot nurse clears status');
+  assert.strictEqual(C.state.lastHeal.map, 'VoltageDepot', 'VoltageDepot nurse sets lastHeal.map');
+  assert.strictEqual(C.state.lastHeal.x, 5, 'VoltageDepot nurse sets lastHeal.x');
+  assert.strictEqual(C.state.lastHeal.y, 3, 'VoltageDepot nurse sets lastHeal.y');
+
+  // 2. VoltageDepot storage terminal opens and logs off cleanly
+  enterClean('VoltageDepot', 9, 2, 'up');
+  h.press('a', 4);
+  assert(h.until(() => h.top() instanceof C.ui.Choice, 600, 'a'), 'VoltageDepot storage terminal opens menu');
+  h.press('down', 2); h.press('down', 2); h.press('a', 4); // LOG OFF
+  assert(h.settle(), 'VoltageDepot storage terminal closes cleanly');
+
+  // 3. VoltageMart clerk sells Voltage City supplies
+  enterClean('VoltageMart', 2, 3, 'left');
+  C.state.money = 1000;
+  h.press('a', 4);
+  assert(h.until(() => h.top() instanceof C.ui.Choice, 600, 'a'), 'VoltageMart clerk opens BUY/SELL/QUIT menu');
+  h.press('a', 4); // BUY
+  assert(h.until(() => h.top() instanceof C.town.ShopList, 300), 'VoltageMart opens ShopList');
+  for (const itemId of ['trainball', 'potion', 'superpotion', 'parlyzheal']) {
+    assert(h.top().ids.includes(itemId), 'VoltageMart stocks ' + itemId);
+  }
+  const trainballPrice = C.items.get('trainball').price;
+  h.press('a', 4); // select first item (trainball)
+  assert(h.until(() => h.top() instanceof C.ui.Choice, 300, 'a'), 'VoltageMart confirms purchase');
+  h.press('a', 4); // YES
+  assert(h.until(() => h.top() instanceof C.town.ShopList, 600, 'a'), 'VoltageMart returns to ShopList after buying');
+  assert.strictEqual(C.state.money, 1000 - trainballPrice, 'VoltageMart deducts item price');
+  assert.strictEqual(C.state.bag.trainball, 1, 'VoltageMart adds bought item to bag');
+  h.press('b', 4);
+  assert(h.until(() => h.top() instanceof C.ui.Choice, 600, 'a'), 'VoltageMart returns to BUY/SELL/QUIT menu');
+  h.press('down', 2); h.press('down', 2); h.press('a', 4); // QUIT
+  assert(h.settle(), 'VoltageMart closes cleanly');
+
+  // 4. VoltageSubstation hub NPCs and props respond cleanly
+  enterClean('VoltageSubstation', 4, 6, 'up'); // across counter from vcDispatcher (4, 4)
+  h.press('a', 4);
+  assert(h.until(() => h.top() instanceof C.ui.TextBox, 300), 'VoltageSubstation dispatcher speaks across counter');
+  assert(h.settle(), 'VoltageSubstation dispatcher dialogue closes');
+
+  enterClean('VoltageSubstation', 7, 6, 'right'); // beside vcTech (8, 6)
+  h.press('a', 4);
+  assert(h.until(() => h.top() instanceof C.ui.TextBox, 300), 'VoltageSubstation technician speaks');
+  assert(h.settle(), 'VoltageSubstation technician dialogue closes');
+
+  enterClean('VoltageSubstation', 1, 2, 'up'); // facing Q terminal at (1, 1)
+  h.press('a', 4);
+  assert(h.until(() => h.top() instanceof C.ui.TextBox, 300), 'VoltageSubstation terminal prop responds');
+  assert(h.settle(), 'VoltageSubstation terminal prop dialogue closes');
+
+  // 5. VoltageCity outdoor greeter is reachable, speaks, and all Voltage text is ASCII-only
+  const vc = W.get('VoltageCity');
+  const greeter = (vc.npcs || []).find(n => n.id === 'vcGreeter');
+  assert(greeter, 'VoltageCity has an outdoor greeter');
+  assert(reachable(vc, 9, 9).has(greeter.x + ',' + greeter.y), 'VoltageCity greeter is reachable from the main path');
+  enterClean('VoltageCity', greeter.x - 1, greeter.y, 'right');
+  h.press('a', 4);
+  assert(h.until(() => h.top() instanceof C.ui.TextBox, 300), 'VoltageCity greeter speaks');
+  assert(h.settle(), 'VoltageCity greeter dialogue closes');
+
+  for (const mapId of ['VoltageCity', 'VoltageDepot', 'VoltageMart', 'VoltageSubstation']) {
+    const m = W.get(mapId);
+    for (const s of m.signs || []) assert(ASCII.test(s.text), mapId + ' sign is ASCII-only');
+    for (const n of m.npcs || []) if (n.text) assert(ASCII.test(n.text), mapId + ' npc ' + n.id + ' is ASCII-only');
   }
 }
 

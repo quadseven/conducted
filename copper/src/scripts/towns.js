@@ -9,6 +9,12 @@
   // The people in each story hub. The first stands behind the counter, the
   // second waits in the room.
   const HUBS = {
+    VoltageSubstation: [
+      { id: 'vcDispatcher', sprite: 'aide', x: 4, y: 4, dir: 'down', move: 'still',
+        text: 'The Voltage Substation feeds every catenary wire from Route 2 to the valley. Engineer Spark rebuilt the main busbar himself.' },
+      { id: 'vcTech', sprite: 'worker', x: 8, y: 6, dir: 'left', move: 'look',
+        text: 'When an electric express pulls out of the yard, every gauge on this wall jumps at once. Best sound in the city.' },
+    ],
     SteamspringMuseum: [
       { id: 'ssCurator', sprite: 'oldman', x: 4, y: 4, dir: 'down', move: 'still',
         text: 'The Train Museum. Two hundred years of steam, all under glass. Mind the case on your left, the Big Boiler cracked in the Great Derailment.' },
@@ -103,6 +109,13 @@
 
   // What each prop in a story hub has to say for itself.
   const HUB_PROPS = {
+    VoltageSubstation: {
+      Q: 'A load-monitor terminal scrolling line voltage across the eastern corridor.',
+      Z: 'A transformer bank humming at a steady sixty cycles. The casing is warm to the touch.',
+      G: 'A city grid globe traced in bright copper wire, linking the depot, gym and valley.',
+      w: 'A copper-wound flywheel that smooths out power surges when heavy expresses start.',
+      e: 'A scale model of the first electric railcar to climb out of Voltage Valley.',
+    },
     SteamspringMuseum: {
       e: 'A model of the express that opened the coast line. The paint is chipped where children have poked it.',
       w: 'A driving wheel from Old Iron herself, if the curator is to be believed.',
@@ -146,6 +159,8 @@
   // The one person waiting outside each town, ready to be replaced by the
   // dialogue and quests that the towns still owe.
   const TOWNS = {
+    VoltageCity: { id: 'vcGreeter', sprite: 'worker', x: 12, y: 7, dir: 'left',
+      text: 'Welcome to Voltage City. The depot and mart are open down the plaza, and the substation keeps the whole eastern line lit.' },
     SteamspringVillage: { id: 'ssGreeter', sprite: 'granny', x: 7, y: 7, dir: 'down',
       text: 'Steam trains are the only ones with a heart, my mother always said. Conductor Ember would tell you the same, if you caught her between fittings.' },
     DieselDen: { id: 'ddGreeter', sprite: 'worker', x: 12, y: 7, dir: 'left',

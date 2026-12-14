@@ -26,6 +26,10 @@
   // terminal keeps stored trains; the second hand is a placeholder for the
   // dialogue and quests still to come.
   const DEPOTS = {
+    VoltageDepot: {
+      nurse: 'vcNurse', hand: 'vcHand', sprite: 'worker', dir: 'right',
+      text: 'Engineer Spark wired this depot straight to the city grid. Your trains will leave here humming.',
+    },
     SteamspringDepot: {
       nurse: 'ssNurse', hand: 'ssHand', sprite: 'worker', dir: 'right',
       text: 'Old Iron passed through here, you know. Conductor Ember still keeps its firebox lit.',
@@ -68,6 +72,12 @@
   // The mart of every town on the line. The clerk opens the shop; the other
   // shopper is a placeholder for the dialogue and quests still to come.
   const MARTS = {
+    VoltageMart: {
+      clerk: 'vcClerk', shopper: 'vcShopper', sprite: 'youngster', dir: 'left',
+      text: 'Stock up on RESET FUSES before you face Engineer Spark. Electric trains hit fast and leave you stalled.',
+      stock: ['trainball', 'potion', 'superpotion', 'parlyzheal', 'antidote', 'burnheal', 'awakening', 'repel'],
+      shelves: 'Shelves of spare fuses, insulated gloves and copper-wound coils that smell of ozone.',
+    },
     SteamspringMart: {
       clerk: 'ssClerk', shopper: 'ssShopper', sprite: 'youngster', dir: 'left',
       text: 'Do you think a steam train can outrun an electric one? Papa says never, but he says that about everything.',

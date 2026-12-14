@@ -331,10 +331,62 @@
     hub: { x: 7, y: 14 },
     mart: { x: 12, y: 14 },
   };
-  // The three interiors of every town from Steamspring Village up. Each one is
+  // The three interiors of every town from Voltage City up. Each one is
   // a walled room with a doormat at the bottom centre: the player lands on the
   // mat coming in and steps down onto it to go back out.
   const CIVIC = {
+    VoltageCity: {
+      depot: {
+        id: 'VoltageDepot', name: 'VOLTAGE CITY DEPOT',
+        post: 'VOLTAGE CITY DEPOT\nRecharge your team and check storage.',
+        style: 'depot', sign: 'DEPOT',
+        floor: 'tile', wallTint: '#d8d8c0', music: 'depot', mat: [5, 7],
+        rows: [
+          'WWWWWWWWWWW',
+          'p...H....Qp',
+          '...NNNNN...',
+          '...........',
+          '.Z.......Z.',
+          '.h...t...h.',
+          '...........',
+          '.....M.....',
+        ],
+      },
+      mart: {
+        id: 'VoltageMart', name: 'VOLTAGE CITY MART',
+        post: 'VOLTAGE CITY MART\nInsulators, fuses and track supplies.',
+        style: 'mart', sign: 'MART',
+        floor: 'tile', wallTint: '#e0d8b0', music: 'depot', mat: [3, 7],
+        rows: [
+          'WWWWWWWW',
+          'EE.EEEEE',
+          '.n......',
+          '.n......',
+          '.n......',
+          '.p..E.E.',
+          '....E.E.',
+          '...M....',
+        ],
+      },
+      hub: {
+        id: 'VoltageSubstation', name: 'VOLTAGE SUBSTATION',
+        post: 'VOLTAGE SUBSTATION\nGrid control for the eastern electric line.',
+        style: 'lab', sign: 'GRID',
+        floor: 'tile', wallTint: '#d8d4a8', carpetTint: '#c8a020', music: 'lab', mat: [5, 9],
+        rows: [
+          'WWWWWWWWWWWW',
+          'ZQ......Q.ZZ',
+          '............',
+          '..Z..G..Z...',
+          '............',
+          '...NNNN.....',
+          '............',
+          '..w......e..',
+          '............',
+          '.....M......',
+        ],
+      },
+    },
     SteamspringVillage: {
       depot: {
         id: 'SteamspringDepot', name: 'STEAMSPRING DEPOT',
