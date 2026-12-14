@@ -301,7 +301,7 @@
       });
     });
 
-    // Check every MAP_ENCOUNTERS entry points to an existing table in ENCOUNTER_TABLES
+    // Check every MAP_ENCOUNTERS entry defines a non-empty table from ENCOUNTER_TABLES and valid rate
     const validTables = new Set(Object.values(ENCOUNTER_TABLES));
     Object.entries(MAP_ENCOUNTERS).forEach(([mapName, environments]) => {
       if (!environments || typeof environments !== 'object') {
@@ -309,10 +309,13 @@
         return;
       }
       Object.entries(environments).forEach(([env, entry]) => {
-        if (!entry || !validTables.has(entry.table)) {
-          issues.push(`MAP_ENCOUNTERS.${mapName}.${env}: missing or unknown encounter table`);
+        if (!entry || !Array.isArray(entry.table) || entry.table.length === 0 || !validTables.has(entry.table)) {
+          issues.push(`MAP_ENCOUNTERS.${mapName}.${env}: missing, empty, or unknown encounter table`);
         }
-        if (entry && (typeof entry.rate !== 'number' || entry.rate < 0 || entry.rate > 256)) {
+        if (
+          entry &&
+          (typeof entry.rate !== 'number' || !Number.isFinite(entry.rate) || entry.rate < 0 || entry.rate > 256)
+        ) {
           issues.push(`MAP_ENCOUNTERS.${mapName}.${env}: rate ${entry.rate} is out of range 0-256`);
         }
       });

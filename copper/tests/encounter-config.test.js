@@ -1,5 +1,7 @@
 // Test encounter config structure and scaling logic
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const H = require('./harness.js');
 
 function testEncounterConfigStructure() {
@@ -142,6 +144,7 @@ function testEncounterConfigStructure() {
   const sampleSlot = config.ENCOUNTER_TABLES.LATE_GAME[0];
   const originalSpecies = sampleSlot.species;
   const originalVictoryTable = config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table;
+  const originalVictoryRate = config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate;
   const origConsoleError = h.ctx.console.error;
   try {
     h.ctx.console.error = () => {};
@@ -170,6 +173,17 @@ function testEncounterConfigStructure() {
     );
     config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = originalVictoryTable;
 
+    // Invalid MAP_ENCOUNTERS rates must be rejected
+    [-1, 257, Number.NaN, undefined].forEach(badRate => {
+      config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate = badRate;
+      assert.strictEqual(
+        config.validateConfig(),
+        false,
+        `validateConfig should reject invalid MAP_ENCOUNTERS rate ${badRate}`
+      );
+    });
+    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate = originalVictoryRate;
+
     // Fallback check when CD.species is unavailable in an isolated load
     const originalSpeciesRegistry = CD.species;
     try {
@@ -192,6 +206,7 @@ function testEncounterConfigStructure() {
   } finally {
     sampleSlot.species = originalSpecies;
     config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = originalVictoryTable;
+    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate = originalVictoryRate;
     h.ctx.console.error = origConsoleError;
   }
   assert.strictEqual(config.validateConfig(), true, 'validateConfig should pass after restoring valid config');
@@ -234,6 +249,44 @@ function testEncounterConfigStructure() {
       assert(maxTrain.stats.hp > 0, `${tableName}[${i}]: generated train at maxLevel should have positive HP`);
     });
   });
+
+  // Test 11: encounter-config.js comments match Conducted species registry and stay ASCII-clean
+  console.log('Testing encounter-config.js slot comments against CD.species...');
+  const configSource = fs.readFileSync(
+    path.join(__dirname, '../src/data/encounter-config.js'),
+    'utf8'
+  );
+  assert(!/\bELITE_FOUR\b/.test(configSource), 'encounter-config.js should not reference ELITE_FOUR');
+  assert(!/[^\x00-\x7F]/.test(configSource), 'encounter-config.js should contain only ASCII characters');
+
+  const slotCommentRe = /\{\s*species:\s*(\d+)\s*,\s*minLevel:\s*\d+\s*,\s*maxLevel:\s*\d+\s*,\s*weight:\s*\d+\s*\}\s*,\s*\/\/\s*([A-Z0-9_-]+)\s*\(([^)]+)\)/g;
+  let matchedCommentSlots = 0;
+  let match;
+  while ((match = slotCommentRe.exec(configSource)) !== null) {
+    matchedCommentSlots++;
+    const speciesId = Number(match[1]);
+    const commentName = match[2];
+    const commentTypes = match[3];
+    const sp = CD.species.get(speciesId);
+    assert(sp, `Slot comment species ID ${speciesId} should exist in CD.species`);
+    assert.strictEqual(
+      commentName,
+      sp.name.toUpperCase(),
+      `Slot comment for species ${speciesId} should use Conducted name ${sp.name.toUpperCase()}, got ${commentName}`
+    );
+    const expectedTypes = sp.types.map(t => t.toUpperCase()).join('/');
+    assert.strictEqual(
+      commentTypes.toUpperCase(),
+      expectedTypes,
+      `Slot comment for species ${speciesId} should use types ${expectedTypes}, got ${commentTypes}`
+    );
+  }
+  const totalTableSlots = Object.values(config.ENCOUNTER_TABLES).reduce((sum, slots) => sum + slots.length, 0);
+  assert.strictEqual(
+    matchedCommentSlots,
+    totalTableSlots,
+    `Every ENCOUNTER_TABLES slot (${totalTableSlots}) should have a matching Conducted species comment (matched ${matchedCommentSlots})`
+  );
 
   console.log('All encounter config tests passed!');
   return true;
