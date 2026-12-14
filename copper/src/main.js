@@ -88,9 +88,59 @@
   }
 
   // ---------- page layout ----------
+  const LANDSCAPE_GUTTER = 8;
+
+  function readCssPx(prop) {
+    if (typeof getComputedStyle !== 'function') return 0;
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(prop);
+    const val = parseFloat(raw);
+    return Number.isFinite(val) ? val : 0;
+  }
+
+  function clampVal(min, v, max) { return Math.max(min, Math.min(max, v)); }
+
+  function measureLandscapeRails(pad, vw, vh) {
+    const safeLeft = readCssPx('--safe-left');
+    const safeRight = readCssPx('--safe-right');
+    let leftRail = safeLeft;
+    let rightRail = safeRight;
+    let measuredLeft = false;
+    let measuredRight = false;
+
+    if (pad && pad.querySelectorAll) {
+      for (const el of pad.querySelectorAll('#dpad, [data-btn="select"]')) {
+        const r = el.getBoundingClientRect && el.getBoundingClientRect();
+        if (r && r.width > 0) {
+          leftRail = Math.max(leftRail, r.right);
+          measuredLeft = true;
+        }
+      }
+      for (const el of pad.querySelectorAll('[data-btn="a"], [data-btn="b"], [data-btn="start"]')) {
+        const r = el.getBoundingClientRect && el.getBoundingClientRect();
+        if (r && r.width > 0) {
+          rightRail = Math.max(rightRail, vw - r.left);
+          measuredRight = true;
+        }
+      }
+    }
+
+    if (!measuredLeft) {
+      const dpadSize = clampVal(104, Math.min(vw * 0.16, vh * 0.35), 144);
+      leftRail = Math.max(leftRail, Math.max(14, safeLeft) + dpadSize);
+    }
+    if (!measuredRight) {
+      const abSize = clampVal(52, Math.min(vw * 0.076, vh * 0.17), 68);
+      const abGap = clampVal(56, Math.min(vw * 0.085, vh * 0.19), 78);
+      rightRail = Math.max(rightRail, Math.max(14, safeRight) + abGap + abSize);
+    }
+
+    return { left: leftRail + LANDSCAPE_GUTTER, right: rightRail + LANDSCAPE_GUTTER };
+  }
+
   function layout() {
     const canvas = document.getElementById('screen');
     const pad = document.getElementById('pad');
+    if (!canvas || !pad) return;
     const touch = document.documentElement.classList.contains('touch');
     const W = CD.gfx.W, H = CD.gfx.H;
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -101,16 +151,21 @@
       document.body.classList.toggle('portrait', portrait);
       document.body.classList.toggle('landscape', !portrait);
       if (portrait) {
-        scale = Math.min(vw / W, (vh * 0.56) / H);
+        scale = Math.min((vw - 16) / W, (vh * 0.56) / H);
         const s2 = Math.floor(scale);
         if (s2 >= 2 && s2 >= scale * 0.86) scale = s2;
         x = (vw - W * scale) / 2; y = Math.max(8, Math.min(40, vh * 0.04));
       } else {
-        scale = Math.min((vw - 300) / W, (vh - 16) / H);
-        x = (vw - W * scale) / 2; y = (vh - H * scale) / 2;
+        const rails = measureLandscapeRails(pad, vw, vh);
+        const availW = Math.max(0, vw - rails.left - rails.right);
+        const availH = Math.max(0, vh - 16);
+        scale = Math.max(0.5, Math.min(availW / W, availH / H));
+        x = rails.left + (availW - W * scale) / 2;
+        y = (vh - H * scale) / 2;
       }
     } else {
       pad.hidden = true;
+      document.body.classList.remove('portrait', 'landscape');
       scale = Math.max(1, Math.floor(Math.min((vw - 24) / W, (vh - 64) / H)));
       x = (vw - W * scale) / 2; y = Math.max(12, (vh - 40 - H * scale) / 2);
     }
@@ -121,12 +176,51 @@
     document.documentElement.style.setProperty('--screen-bottom', Math.round(y + H * scale) + 'px');
   }
 
+  function isTouchMode() {
+    return document.documentElement.classList.contains('touch');
+  }
+
+  function setTouchMode(enabled) {
+    const next = !!enabled;
+    const changed = isTouchMode() !== next;
+    document.documentElement.classList.toggle('touch', next);
+    const toggle = document.getElementById('pad-toggle');
+    if (toggle) toggle.setAttribute('aria-pressed', String(next));
+    if (!next && CD.input && CD.input.clearTouch) CD.input.clearTouch();
+    if (changed || document.getElementById('screen')) layout();
+  }
+
+  function detectInitialTouchMode() {
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse) and (hover: none)').matches);
+  }
+
+  function bindInputMode() {
+    const toggle = document.getElementById('pad-toggle');
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(isTouchMode()));
+      toggle.addEventListener('click', () => {
+        setTouchMode(!isTouchMode());
+        if (toggle.blur) toggle.blur();
+      });
+    }
+    window.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch') return;
+      if (e.target && e.target.closest && e.target.closest('#pad-toggle')) return;
+      if (!isTouchMode()) setTouchMode(true);
+    });
+    window.addEventListener('keydown', e => {
+      if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+      if (e.target && e.target.closest && e.target.closest('#pad-toggle')) return;
+      if (isTouchMode()) setTouchMode(false);
+    });
+  }
+
   function boot() {
     const canvas = document.getElementById('screen');
-    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    if (coarse || 'ontouchstart' in window) document.documentElement.classList.add('touch');
+    document.documentElement.classList.toggle('touch', detectInitialTouchMode());
     CD.input.bindKeyboard(window);
     CD.input.bindTouch(document);
+    bindInputMode();
     CD.onError = (e, name) => { console.error('script error in', name, e); };
     E.spawn(flow(), 'flow');
     E.startBrowser(canvas, layout);
@@ -135,7 +229,7 @@
     window.addEventListener('pointerdown', unlock, { once: true });
   }
 
-  CD.main = { boot, flow, startNew, continueGame, manageSaves, selectedSlot: 1, layout };
+  CD.main = { boot, flow, startNew, continueGame, manageSaves, selectedSlot: 1, layout, measureLandscapeRails, setTouchMode, detectInitialTouchMode, bindInputMode };
   if (typeof document !== 'undefined' && document.getElementById && document.getElementById('screen')) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   }

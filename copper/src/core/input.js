@@ -81,8 +81,18 @@
     target.addEventListener('blur', () => { for (const b of BTNS) sources.key[b] = false; });
   }
 
+  let resetTouch = null;
+  function clearTouch() {
+    if (resetTouch) { resetTouch(); return; }
+    for (const b of BTNS) {
+      sources.touch[b] = false;
+      latched[b] = false;
+      if (!rawDown(b)) { held[b] = false; heldFor[b] = 0; repeat[b] = false; }
+    }
+  }
+
   // On-screen controller: any element with data-btn is a button; #dpad is an 8-way pad
-  function bindTouch(doc) {
+  function bindTouch(doc, win) {
     const pointers = new Map(); // pointerId -> {el, btn}
     function release(id) {
       const p = pointers.get(id); if (!p) return;
@@ -97,6 +107,16 @@
       if (dp) for (const d of ['up', 'down', 'left', 'right']) dp.classList.toggle(d, !!t[d]);
       doc.querySelectorAll('[data-btn]').forEach(el => el.classList.toggle('on', !!t[el.dataset.btn]));
     }
+    function clearAll() {
+      pointers.clear();
+      for (const b of BTNS) {
+        sources.touch[b] = false;
+        latched[b] = false;
+        if (!rawDown(b)) { held[b] = false; heldFor[b] = 0; repeat[b] = false; }
+      }
+      recompute();
+    }
+    resetTouch = clearAll;
     function dpadDirs(el, e) {
       const r = el.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
@@ -106,8 +126,13 @@
     }
     function down(e) {
       // a tap on the game screen itself acts as A: handy for reading text on a phone
-      if (e.target.id === 'screen') { e.preventDefault(); if (CD.audio) CD.audio.unlock(); pointers.set(e.pointerId, { el: e.target, btns: ['a'] }); recompute(); return; }
-      const el = e.target.closest('[data-btn], #dpad');
+      if (e.target && e.target.id === 'screen') {
+        const touchPointer = e.pointerType === 'touch' || e.pointerType === 'pen';
+        const touchMode = !!(doc.documentElement && doc.documentElement.classList && doc.documentElement.classList.contains('touch'));
+        if (!touchPointer || !touchMode) return;
+        e.preventDefault(); if (CD.audio) CD.audio.unlock(); pointers.set(e.pointerId, { el: e.target, btns: ['a'] }); recompute(); return;
+      }
+      const el = e.target && e.target.closest ? e.target.closest('[data-btn], #dpad') : null;
       if (!el) return;
       e.preventDefault();
       if (CD.audio) CD.audio.unlock();
@@ -127,11 +152,17 @@
     doc.addEventListener('pointermove', move);
     doc.addEventListener('pointerup', e => release(e.pointerId));
     doc.addEventListener('pointercancel', e => release(e.pointerId));
-    doc.addEventListener('contextmenu', e => { if (e.target.closest('#pad')) e.preventDefault(); });
+    doc.addEventListener('contextmenu', e => { if (e.target && e.target.closest && e.target.closest('#pad')) e.preventDefault(); });
+    doc.addEventListener('visibilitychange', () => { if (doc.hidden || doc.visibilityState === 'hidden') clearAll(); });
+    const w = win || doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (w && w.addEventListener) {
+      w.addEventListener('blur', clearAll);
+      w.addEventListener('pagehide', clearAll);
+    }
   }
 
   // Test / demo hook: press(btn) for n frames
   function script(b, v) { set('script', b, v); }
 
-  CD.input = { BTNS, held, pressed, released, repeat, heldFor, update, dir, clear, swallow, bindKeyboard, bindTouch, script };
+  CD.input = { BTNS, held, pressed, released, repeat, heldFor, update, dir, clear, clearTouch, swallow, bindKeyboard, bindTouch, script };
 })(window.CD);
