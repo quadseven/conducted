@@ -261,7 +261,19 @@
       case 'cancel': P(0, 0.05, 880, 0.5, 1); P(0.05, 0.06, 660, 0.45, 1); break;
       case 'bump': P(0, 0.09, 98, 0.9, 2, { slideTo: 70 }); break;
       case 'text': P(0, 0.02, 2349, 0.18, 0); break;
-      case 'door': noise(B, t, 0.12, 0.25, 'bandpass', 700); P(0.02, 0.08, 330, 0.4, 3); P(0.1, 0.12, 247, 0.4, 3); break;
+      case 'footGrass': noise(B, t, 0.08, 0.14, 'lowpass', 950 + Math.random() * 250); break;
+      case 'footPath': P(0, 0.06, 520 + Math.random() * 60, 0.22, 1, { sustain: 0.1, decay: 0.02, release: 0.015 }); break;
+      case 'footIndoor': P(0, 0.05, 340 + Math.random() * 40, 0.16, 2, { sustain: 0.05, decay: 0.015, release: 0.012 }); break;
+      case 'door':
+      case 'doorOpen':
+        noise(B, t, 0.14, 0.22, 'bandpass', 700);
+        P(0.06, 0.08, 1047, 0.35, 1, { sustain: 0.3, decay: 0.05, release: 0.03 });
+        P(0.14, 0.14, 1568, 0.4, 1, { sustain: 0.25, decay: 0.08, release: 0.04 });
+        break;
+      case 'doorClose':
+        noise(B, t, 0.09, 0.2, 'bandpass', 550);
+        P(0.06, 0.12, 160, 0.55, 2, { slideTo: 75, sustain: 0.2, decay: 0.05, release: 0.03 });
+        break;
       case 'stairs': [523, 659, 784, 1047].forEach((f, i) => P(i * 0.05, 0.05, f, 0.4, 1)); break;
       case 'ledge': P(0, 0.14, 400, 0.5, 2, { slideTo: 160 }); break;
       case 'save': [784, 988, 1175, 1568].forEach((f, i) => P(i * 0.08, 0.1, f, 0.5, 1)); break;
