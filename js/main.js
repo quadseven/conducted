@@ -209,7 +209,7 @@ function setupMuteControl(game) {
 
     window.addEventListener('keydown', (event) => {
         if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (event.target && /INPUT|TEXTAREA/.test(event.target.tagName)) return;
+        if (event.target && (/INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || event.target.isContentEditable)) return;
         if (event.key === 'u' || event.key === 'U') {
             toggleAudioMute();
         }

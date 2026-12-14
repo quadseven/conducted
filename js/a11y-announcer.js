@@ -146,8 +146,12 @@
       if (isIdentical) {
         setTextSafe(el, '');
         ch.reannounceTimer = setTimer(() => {
-          ch.reannounceTimer = null;
-          setTextSafe(el, text);
+          try {
+            ch.reannounceTimer = null;
+            setTextSafe(el, text);
+          } catch (_) {
+            ch.reannounceTimer = null;
+          }
         }, reannounceDelayMs);
       } else {
         setTextSafe(el, text);
@@ -178,15 +182,19 @@
         if (ch.throttleTimer === null) {
           const wait = Math.max(0, throttleMs - elapsed);
           ch.throttleTimer = setTimer(() => {
-            ch.throttleTimer = null;
-            const nextText = ch.pendingText;
-            const nextForce = ch.pendingForce;
-            ch.pendingText = null;
-            ch.pendingForce = false;
-            if (!nextText) return;
-            const sameAsLast = nextText === ch.lastText && ch.lastText !== '';
-            if (sameAsLast && !nextForce && (nowFn() - ch.lastTime) < dedupeWindowMs) return;
-            writeToRegion(ch, nextText, sameAsLast);
+            try {
+              ch.throttleTimer = null;
+              const nextText = ch.pendingText;
+              const nextForce = ch.pendingForce;
+              ch.pendingText = null;
+              ch.pendingForce = false;
+              if (!nextText) return;
+              const sameAsLast = nextText === ch.lastText && ch.lastText !== '';
+              if (sameAsLast && !nextForce && (nowFn() - ch.lastTime) < dedupeWindowMs) return;
+              writeToRegion(ch, nextText, sameAsLast);
+            } catch (_) {
+              ch.throttleTimer = null;
+            }
           }, wait);
         }
         return true;

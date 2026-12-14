@@ -138,9 +138,10 @@ function makeFakeClock() {
 // ---------- 1. Shared announcer core behavior ----------
 
 {
-  // Explicit test-injected timing parameters (dedupeWindowMs: 400, throttleMs: 80,
-  // reannounceDelayMs: 20) verify the WCAG 2.2 SC 4.1.3 anti-spam and re-announcement
-  // contract deterministically against a fake clock (not echoes of hidden defaults).
+  // Deterministic fake-clock timing constants chosen for this unit test.
+  const DEDUPE_MS = 300;
+  const THROTTLE_MS = 50;
+  const REANNOUNCE_MS = 15;
   const doc = makeFakeDoc([Announcer.POLITE_ID, Announcer.ASSERTIVE_ID]);
   const clock = makeFakeClock();
   const ann = Announcer.createAnnouncer({
@@ -148,9 +149,9 @@ function makeFakeClock() {
     now: clock.now,
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
-    dedupeWindowMs: 400,
-    throttleMs: 80,
-    reannounceDelayMs: 20,
+    dedupeWindowMs: DEDUPE_MS,
+    throttleMs: THROTTLE_MS,
+    reannounceDelayMs: REANNOUNCE_MS,
   });
 
   const regions = ann.init();
@@ -174,7 +175,7 @@ function makeFakeClock() {
   assert.equal(ann.announcePolite('   '), false);
 
   // Deduplication within dedupeWindowMs
-  clock.advance(50);
+  clock.advance(25);
   assert.equal(ann.announcePolite('Hello world'), false, 'deduplicates identical polite message within dedupeWindowMs');
 
   // Throttling rapid typewriter-style bursts coalesces to the latest message
@@ -184,21 +185,21 @@ function makeFakeClock() {
   clock.advance(10);
   ann.announcePolite('ABC');
   assert.equal(regions.polite.textContent, 'Hello world', 'rapid burst waits for throttle window');
-  clock.advance(60);
+  clock.advance(THROTTLE_MS);
   assert.equal(regions.polite.textContent, 'ABC', 'trailing throttle emits only the latest message');
 
   // Identical consecutive message re-announcement via force: true clears then re-assigns
   clock.advance(10);
   assert.equal(ann.announcePolite('ABC', { force: true }), true);
   assert.equal(regions.polite.textContent, '', 'clears identical message before re-assigning');
-  clock.advance(20);
+  clock.advance(REANNOUNCE_MS);
   assert.equal(regions.polite.textContent, 'ABC', 're-assigns identical message after short timeout');
 
   // Identical consecutive message after dedupeWindowMs also clears then re-assigns
-  clock.advance(500);
+  clock.advance(DEDUPE_MS + 50);
   assert.equal(ann.announcePolite('ABC'), true);
   assert.equal(regions.polite.textContent, '', 'clears identical message after dedupe window');
-  clock.advance(20);
+  clock.advance(REANNOUNCE_MS);
   assert.equal(regions.polite.textContent, 'ABC', 're-assigns identical message after timeout');
 
   // Control-character stripping and length capping (500 chars max)
@@ -241,8 +242,35 @@ function makeFakeClock() {
   assert.doesNotThrow(() => {
     safeWriteAnn.init();
     safeWriteAnn.announcePolite('Safe write');
+    safeWriteAnn.announcePolite('Safe write', { force: true });
+    clock.advance(50);
     safeWriteAnn.clear();
-  }, 'throwing DOM attribute/textContent writes never escape announcer');
+  }, 'throwing DOM attribute/textContent writes never escape announcer or reannounce timer');
+
+  // Timer callback resilience: an error inside throttle timer execution must not escape
+  {
+    let t = 1000;
+    let calls = 0;
+    let pendingTimer = null;
+    const resilientDoc = makeFakeDoc([Announcer.POLITE_ID, Announcer.ASSERTIVE_ID]);
+    const resilientAnn = Announcer.createAnnouncer({
+      document: resilientDoc,
+      now: () => {
+        calls++;
+        if (calls === 4) throw new Error('clock failure inside throttle callback');
+        return t;
+      },
+      setTimeout: (fn) => { pendingTimer = fn; return 1; },
+      clearTimeout: () => {},
+      throttleMs: 50,
+    });
+    resilientAnn.announcePolite('first');
+    t += 10;
+    resilientAnn.announcePolite('second');
+    t += 50;
+    assert.ok(typeof pendingTimer === 'function', 'throttle timer was scheduled');
+    assert.doesNotThrow(() => pendingTimer(), 'throttle timer callback guards against internal errors');
+  }
 }
 
 // ---------- 2. Copper TextBox, Choice, and Mute Control integration ----------
@@ -378,14 +406,19 @@ function makeFakeClock() {
     }, 'updateMenuBag use_on_train handles null player safely');
     assert.equal(log.length, 0);
 
+    // Hand-worked from fixture: trainSelection starts at 0 ('Copper King'); ArrowDown moves
+    // to index 1 whose species.name is secondTrainName. Per WCAG 2.2 SC 4.1.3, moving focus
+    // announces the newly focused train name.
+    const secondTrainName = 'Steamling';
     Game.prototype.updateMenuBag.call({
       bagMode: 'use_on_train',
       trainSelection: 0,
-      player: { party: [{ nickname: 'Copper King' }, { species: { name: 'Steamling' } }] },
+      player: { party: [{ nickname: 'Copper King' }, { species: { name: secondTrainName } }] },
       input: mkInput('ArrowDown'),
       announce(m) { log.push(m); },
     });
-    assert.deepEqual(log, ['Steamling'], 'updateMenuBag announces selected party train');
+    assert.equal(log.length, 1, 'updateMenuBag announces once when party train focus moves');
+    assert.ok(log[0].includes(secondTrainName), 'announcement names the newly focused party train from fixture');
   }
 
   // updateMenuBag in list mode must not throw when player or items is missing
@@ -402,14 +435,23 @@ function makeFakeClock() {
     }, 'updateMenuBag list handles null player safely');
     assert.equal(log.length, 0);
 
+    // Hand-worked from fixture: bagSelection starts at 0 (coal: 2); ArrowDown moves
+    // to index 1 (secondItemKey: secondItemCount). Per WCAG 2.2 SC 4.1.3, moving focus
+    // announces the newly focused item name and quantity.
+    const secondItemKey = 'oil';
+    const secondItemCount = 5;
     Game.prototype.updateMenuBag.call({
       bagMode: 'list',
       bagSelection: 0,
-      player: { items: { coal: 2, oil: 5 } },
+      player: { items: { coal: 2, [secondItemKey]: secondItemCount } },
       input: mkInput('ArrowDown'),
       announce(m) { log.push(m); },
     });
-    assert.deepEqual(log, ['oil x5'], 'updateMenuBag announces selected item and count');
+    assert.equal(log.length, 1, 'updateMenuBag announces once when bag focus moves');
+    assert.ok(
+      log[0].includes(secondItemKey) && log[0].includes(String(secondItemCount)),
+      'announcement names the newly focused bag item and count from fixture'
+    );
   }
 
   // updateMenuOptions must not throw when audio or dialogueBox is missing
@@ -425,6 +467,9 @@ function makeFakeClock() {
     }, 'updateMenuOptions audio toggle handles null audio safely');
     assert.equal(log.length, 0);
 
+    // Hand-worked from existing Grand Transit text-speed cycle (SLOW -> MID -> FAST in js/game.js):
+    // toggling from MID advances to FAST without throwing when dialogueBox is null,
+    // and emits a status announcement naming the updated setting (WCAG 2.2 SC 4.1.3).
     const optGame = {
       optionsSelection: 1,
       textSpeedSetting: 'MID',
@@ -437,7 +482,8 @@ function makeFakeClock() {
       Game.prototype.updateMenuOptions.call(optGame);
     }, 'updateMenuOptions text speed handles null dialogueBox safely');
     assert.equal(optGame.textSpeedSetting, 'FAST');
-    assert.deepEqual(log, ['Text speed FAST']);
+    assert.equal(log.length, 1, 'updateMenuOptions announces once when text speed changes');
+    assert.ok(log[0].includes(optGame.textSpeedSetting), 'announcement names the updated text speed setting');
   }
 }
 

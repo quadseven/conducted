@@ -192,7 +192,10 @@ Game.prototype.announce = function (message, opts) {
     const announcer = (typeof window !== 'undefined' && window.ConductedA11yAnnouncer) ||
         (typeof globalThis !== 'undefined' && globalThis.ConductedA11yAnnouncer);
     if (announcer && typeof announcer.announcePolite === 'function') {
-        announcer.announcePolite(message, opts);
+        const res = announcer.announcePolite(message, opts);
+        if (res && typeof res.catch === 'function') {
+            res.catch(() => {});
+        }
     }
 };
 
