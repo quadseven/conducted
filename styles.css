@@ -288,7 +288,6 @@ body {
 .save-load-btn.secondary { color: #27332f; background: #b8b38f; }
 .save-load-btn:hover { background: #a93429; transform: translateY(-2px); box-shadow: 0 6px 0 #08100e; }
 .save-load-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #08100e; }
-.save-load-btn:focus-visible, .modal-btn:focus-visible, .traindex-link:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; }
 
 .button-code { display: grid; place-items: center; height: 27px; color: var(--brass-light); border: 1px solid currentcolor; font-size: 7px; }
 .secondary .button-code { color: #773126; }

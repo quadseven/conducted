@@ -1,0 +1,134 @@
+/* Shared keyboard focus tokens and two-color :focus-visible indicators.
+ * Meets WCAG 2.2 SC 2.4.7 (Focus Visible), SC 1.4.11 (Non-text Contrast),
+ * SC 2.4.11 (Focus Not Obscured), and SC 2.4.13 (Focus Appearance).
+ */
+:root {
+  --focus-ring-outer: #f4c95d;
+  --focus-ring-inner: #0a0e12;
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+}
+
+/* Keep focused controls clear of fixed overlays and viewport edges when scrolled into view. */
+a,
+button,
+input,
+select,
+textarea,
+[tabindex]:not([tabindex="-1"]),
+canvas#screen,
+#dpad,
+#pad .btn,
+#pad-toggle,
+.dpad-btn,
+.action-btn,
+.save-load-btn,
+.modal-btn,
+.traindex-link,
+#token-textarea,
+#import-textarea,
+header a,
+.back-button,
+#searchBox,
+#typeFilter {
+  scroll-margin-block: 72px;
+}
+
+/* Two-color focus indicator: 3px outer amber-gold outline + 2px dark inner contrast halo. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible,
+canvas#screen:focus-visible,
+#dpad:focus-visible,
+#pad .btn:focus-visible,
+#pad-toggle:focus-visible,
+.dpad-btn:focus-visible,
+.action-btn:focus-visible,
+.save-load-btn:focus-visible,
+.modal-btn:focus-visible,
+.traindex-link:focus-visible,
+#token-textarea:focus-visible,
+#import-textarea:focus-visible,
+header a:focus-visible,
+.back-button:focus-visible,
+#searchBox:focus-visible,
+#typeFilter:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-outer);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: 0 0 0 2px var(--focus-ring-inner);
+  z-index: 20;
+}
+
+/* Raise stacking context on statically positioned controls so fixed overlays (e.g. .back-button)
+ * do not obscure focused inputs, links, or buttons without disturbing fixed/absolute controls. */
+header a:focus-visible,
+#searchBox:focus-visible,
+#typeFilter:focus-visible,
+.save-load-btn:focus-visible,
+.modal-btn:focus-visible,
+.traindex-link:focus-visible,
+#token-textarea:focus-visible,
+#import-textarea:focus-visible {
+  position: relative;
+}
+
+/* Fallback for legacy WebViews without :focus-visible support. */
+@supports not selector(:focus-visible) {
+  a:focus,
+  button:focus,
+  input:focus,
+  select:focus,
+  textarea:focus,
+  [tabindex]:not([tabindex="-1"]):focus,
+  canvas#screen:focus,
+  #dpad:focus,
+  #pad .btn:focus,
+  #pad-toggle:focus,
+  .dpad-btn:focus,
+  .action-btn:focus,
+  .save-load-btn:focus,
+  .modal-btn:focus,
+  .traindex-link:focus,
+  #token-textarea:focus,
+  #import-textarea:focus,
+  header a:focus,
+  .back-button:focus,
+  #searchBox:focus,
+  #typeFilter:focus {
+    outline: var(--focus-ring-width) solid var(--focus-ring-outer);
+    outline-offset: var(--focus-ring-offset);
+    box-shadow: 0 0 0 2px var(--focus-ring-inner);
+    z-index: 20;
+  }
+}
+
+/* Windows High Contrast / Forced Colors mode strips box-shadow halos; enforce a solid system outline. */
+@media (forced-colors: active) {
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible,
+  canvas#screen:focus-visible,
+  #dpad:focus-visible,
+  #pad .btn:focus-visible,
+  #pad-toggle:focus-visible,
+  .dpad-btn:focus-visible,
+  .action-btn:focus-visible,
+  .save-load-btn:focus-visible,
+  .modal-btn:focus-visible,
+  .traindex-link:focus-visible,
+  #token-textarea:focus-visible,
+  #import-textarea:focus-visible,
+  header a:focus-visible,
+  .back-button:focus-visible,
+  #searchBox:focus-visible,
+  #typeFilter:focus-visible {
+    outline: 3px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
