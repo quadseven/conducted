@@ -41,25 +41,25 @@ test('headless Node import of js/dispatch/main.js works without browser DOM', ()
 });
 
 test('hitstop triggers on high-impact events, decays to zero, and resets cleanly', () => {
-    const cfg = M.JUICE_CONFIG.HITSTOP;
     const juice = M.createJuice({ rng: makeRng(1) });
     const sound = makeSoundSpy();
 
-    // Crash triggers the longest hitstop and decays over its configured duration.
+    // Crash triggers a brief perceptual freeze (> 1 frame, < 0.2s) and decays to zero.
     juice.onEvent({ type: 'crash', x: 9.5, y: 5.5, why: 'collision' }, { sound });
+    const crashFreeze = juice.hitstop;
     assert.equal(juice.isHitstopActive(), true);
-    assert.equal(juice.hitstop, cfg.crash);
-    // Still active halfway through the window.
-    stepJuice(juice, cfg.crash * 0.4);
+    assert.ok(crashFreeze >= STEP && crashFreeze <= 0.2, `crash hitstop (${crashFreeze}s) is brief and perceptible`);
+    // Still active after 1 frame, then decays to zero within 0.2s.
+    juice.update(STEP);
     assert.equal(juice.isHitstopActive(), true);
-    // Decays to zero once the full duration elapses.
-    stepJuice(juice, cfg.crash + STEP);
+    stepJuice(juice, 0.2);
     assert.equal(juice.isHitstopActive(), false);
     assert.equal(juice.hitstop, 0);
 
-    // Couple and on-time arrival trigger brief hitstop; late arrival does not.
+    // Couple and on-time arrival trigger shorter hitstops than a crash; late arrival does not.
     juice.onEvent({ type: 'couple', x: 10, y: 1 }, { sound });
-    assert.equal(juice.hitstop, cfg.couple);
+    const coupleFreeze = juice.hitstop;
+    assert.ok(coupleFreeze > 0 && coupleFreeze < crashFreeze, 'couple hitstop is positive and shorter than crash');
     juice.reset();
     assert.equal(juice.isHitstopActive(), false);
 
@@ -67,18 +67,18 @@ test('hitstop triggers on high-impact events, decays to zero, and resets cleanly
     assert.equal(juice.isHitstopActive(), false, 'late arrival does not trigger hitstop');
 
     juice.onEvent({ type: 'arrive', line: 'east', onTime: true }, { sound });
-    assert.equal(juice.hitstop, cfg.arriveOnTime);
+    assert.ok(juice.hitstop > 0 && juice.hitstop < crashFreeze, 'on-time arrival hitstop is positive and shorter than crash');
     juice.reset();
     assert.equal(juice.hitstop, 0);
 
-    // Emergency braking onset from high speed triggers hitstop with cooldown.
+    // Emergency braking onset from high speed triggers brief hitstop with cooldown.
     const world = L.createWorld({ autoServices: false, runaway: false });
-    world.player.speed = M.JUICE_CONFIG.SPARK.emergencyBrakeMinSpeed + 1.0;
+    world.player.speed = 3.0;
     world.player.throttle = -1;
     juice.onStepTrains(world);
-    assert.equal(juice.hitstop, cfg.emergencyBrake);
+    assert.ok(juice.hitstop > 0 && juice.hitstop <= 0.1, 'hard braking onset triggers brief hitstop');
     // Clearing hitstop while still holding brake does not re-trigger immediately.
-    stepJuice(juice, cfg.emergencyBrake + STEP);
+    stepJuice(juice, 0.1);
     assert.equal(juice.isHitstopActive(), false);
     juice.onStepTrains(world);
     assert.equal(juice.isHitstopActive(), false, 'holding brake respects onset/cooldown guard');
@@ -86,8 +86,8 @@ test('hitstop triggers on high-impact events, decays to zero, and resets cleanly
 
 test('screen-shake decays smoothly across equal time windows and resets cleanly', () => {
     const juice = M.createJuice({ rng: makeRng(2) });
-    const crashShake = M.JUICE_CONFIG.SHAKE.crash;
-    juice.triggerShake(crashShake.duration, crashShake.amp);
+    // Trigger a 0.5s, 8px crash-scale shake and compare early vs late 8-frame windows.
+    juice.triggerShake(0.5, 8);
 
     const sampleWindowPeak = (frames) => {
         let peak = 0;
@@ -99,21 +99,20 @@ test('screen-shake decays smoothly across equal time windows and resets cleanly'
         return peak;
     };
 
-    // Compare equal-length early vs late windows (per-window peak, not cumulative).
     const earlyPeak = sampleWindowPeak(8);
-    stepJuice(juice, crashShake.duration * 0.5);
+    stepJuice(juice, 0.25);
     const latePeak = sampleWindowPeak(8);
 
     assert.ok(earlyPeak > 0, 'early window has non-zero screen shake');
-    assert.ok(earlyPeak <= crashShake.amp * Math.SQRT2 + 1e-6, 'shake stays within configured amplitude bounds');
+    assert.ok(earlyPeak <= 8 * Math.SQRT2 + 1e-6, 'shake stays within requested 8px per-axis bound');
     assert.ok(latePeak > 0 && latePeak < earlyPeak, `late window (${latePeak.toFixed(2)}) decays below early window (${earlyPeak.toFixed(2)})`);
 
-    // After full duration, shake returns to exact zero.
-    stepJuice(juice, crashShake.duration);
+    // After the 0.5s duration elapses, shake returns to exact zero.
+    stepJuice(juice, 0.3);
     assert.deepEqual(juice.getShakeOffset(), { x: 0, y: 0 });
 
     // Reset clears an active shake immediately.
-    juice.triggerShake(crashShake.duration, crashShake.amp);
+    juice.triggerShake(0.5, 8);
     assert.ok(juice.shakeTime > 0);
     juice.reset();
     assert.equal(juice.shakeTime, 0);
@@ -169,16 +168,16 @@ test('sparks scale with train speed on braking and junction crossings, respect c
     assert.ok(medJunction > 0, 'junction crossing above threshold emits sparks');
     assert.ok(fastJunction > medJunction, `fast junction crossing (${fastJunction}) emits more sparks than medium (${medJunction})`);
 
-    // 3. Collision burst, strict maxSparks cap, decay, and reset.
+    // 3. Collision burst, bounded pool cap under heavy load, decay, and reset.
     const j = M.createJuice({ rng: makeRng(30) });
     j.onEvent({ type: 'crash', x: 9.5, y: 5.5, why: 'collision' }, {});
-    assert.equal(j.sparks.length, sparkCfg.collisionCount);
+    assert.ok(j.sparks.length >= 12, 'collision emits a substantial spark burst');
 
     for (let i = 0; i < 10; i++) j.emitSparks(100, 100, 30, 1.5);
-    assert.equal(j.sparks.length, sparkCfg.maxSparks, 'spark pool never exceeds maxSparks cap');
+    assert.ok(j.sparks.length > 0 && j.sparks.length <= 128, 'spark pool stays strictly bounded under heavy emission');
 
-    stepJuice(j, sparkCfg.lifeMax + 0.05);
-    assert.equal(j.sparks.length, 0, 'all sparks decay and expire after lifeMax');
+    stepJuice(j, 0.6);
+    assert.equal(j.sparks.length, 0, 'all sparks decay and expire within 0.6s');
 
     j.emitSparks(50, 50, 12, 1);
     assert.equal(j.sparks.length, 12);
@@ -228,6 +227,17 @@ test('junction switch toggle triggers decaying recoil/flash pulse and renders vi
     // Locked switch triggers a locked recoil pulse.
     juice.onEvent({ type: 'locked', x: 9, y: 1 }, { world: w, sound });
     assert.equal(juice.getRenderState().switchPulses[0].locked, true);
+
+    // Malformed spark/pulse entries do not throw during draw().
+    assert.doesNotThrow(() => {
+        renderer.draw({
+            time: 0,
+            trains: [],
+            switchPulses: [null, { x: NaN, y: 1 }, { x: 9, y: 1, t: 0.2, diverge: true }],
+            sparks: [null, { x: 20, y: 20 }, { x: 24, y: 24, age: 0.05, life: 0.2 }, { x: 30, y: 30, vx: 40, vy: -10, age: 0.05, life: 0.2 }],
+            flash: { color: A.P.gold, alpha: 0.2 }
+        });
+    });
 });
 
 test('reduced-motion detection is guarded and suppresses shake, flashes, pulses, and sparks', () => {

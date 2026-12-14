@@ -642,7 +642,8 @@
     }
 
     function paintSwitchPulse(s, pulse) {
-        const t = Math.max(0, Math.min(1, pulse.t || 0));
+        if (!s || typeof s.set !== 'function' || !pulse || !Number.isFinite(pulse.x) || !Number.isFinite(pulse.y)) return;
+        const t = Math.max(0, Math.min(1, Number.isFinite(pulse.t) ? pulse.t : 0));
         const cx = pulse.x * T + 8, cy = pulse.y * T + 8;
         const recoil = t < 0.35 ? (pulse.locked ? (Math.floor(t * 40) % 2 === 0 ? -1 : 1) : (pulse.diverge ? 1 : -1)) : 0;
         const color = pulse.locked ? P.red : (t < 0.32 ? P.white : (pulse.diverge ? P.amber : P.green));
@@ -666,15 +667,16 @@
     }
 
     function paintSparks(s, sparks) {
-        if (!sparks || !sparks.length) return;
+        if (!s || typeof s.set !== 'function' || !sparks || !sparks.length) return;
         for (const sp of sparks) {
-            const k = sp.life > 0 ? sp.age / sp.life : 1;
-            if (k >= 1) continue;
+            if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y) || !Number.isFinite(sp.age) || !(sp.life > 0)) continue;
+            const k = sp.age / sp.life;
+            if (k < 0 || k >= 1) continue;
             const c = k < 0.35 ? P.white : k < 0.7 ? P.gold : P.amber;
             const x = Math.round(sp.x), y = Math.round(sp.y);
             s.set(x, y, c);
             // Subtle 1px trailing tail for fast sparks
-            if (Math.hypot(sp.vx, sp.vy) > 22) {
+            if (Number.isFinite(sp.vx) && Number.isFinite(sp.vy) && Math.hypot(sp.vx, sp.vy) > 22) {
                 const tx = x - Math.sign(sp.vx), ty = y - Math.sign(sp.vy);
                 s.set(tx, ty, k < 0.5 ? P.gold : P.amber);
             }
@@ -682,7 +684,7 @@
     }
 
     function paintFlash(s, flash) {
-        if (!flash || !(flash.alpha > 0)) return;
+        if (!s || !s.data || !flash || !(flash.alpha > 0)) return;
         const alpha = Math.max(0, Math.min(0.85, flash.alpha));
         const col = flash.color != null ? flash.color : P.white;
         for (let i = 0; i < s.data.length; i++) s.data[i] = mix(s.data[i], col, alpha);
