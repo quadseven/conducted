@@ -162,6 +162,33 @@ const sharedSurface = new Surface(W, SH);
     refRing(expected, cx, cy, r, col, a, thick);
     assert.deepStrictEqual(actual.data, expected.data, `ring(${cx},${cy},${r},a=${a},thick=${thick}) must match reference pixel-for-pixel`);
   }
+
+  // Partly-offscreen rings near left/right edges on a non-zero background match refRing pixel-for-pixel
+  const offscreenCases = [
+    [-2, 80, 20, '#60c0ff', 0.75, 2],
+    [0, 60, 18, '#fff8d0', 0.85, 1.6],
+    [W - 1, 80, 20, '#f08040', 0.75, 2],
+    [W + 2, 60, 18, '#ffffff', 0.85, 1.6],
+  ];
+  for (const [cx, cy, r, col, a, thick] of offscreenCases) {
+    actual.clear('#223344'); expected.clear('#223344');
+    CD.vfx.ring(actual, cx, cy, r, col, a, thick);
+    refRing(expected, cx, cy, r, col, a, thick);
+    assert.deepStrictEqual(actual.data, expected.data, `partly-offscreen ring(${cx},${cy},${r}) must match reference pixel-for-pixel`);
+  }
+
+  // NaN alpha and NaN geometry inputs are safe no-ops (matching fillA / ellipseA)
+  const nanCases = [
+    [60, 80, 15, '#ffffff', NaN, 1.5],
+    [NaN, 80, 15, '#ffffff', 0.8, 1.5],
+    [60, NaN, 15, '#ffffff', 0.8, 1.5],
+    [60, 80, NaN, '#ffffff', 0.8, 1.5],
+  ];
+  for (const [cx, cy, r, col, a, thick] of nanCases) {
+    actual.clear('#223344'); expected.clear('#223344');
+    CD.vfx.ring(actual, cx, cy, r, col, a, thick);
+    assert.deepStrictEqual(actual.data, expected.data, `ring(${cx},${cy},${r},a=${a}) must be a safe no-op`);
+  }
 }
 
 console.log('vfx-juice.test: ok');

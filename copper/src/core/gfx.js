@@ -28,6 +28,12 @@
     c1 = hex(c1); c2 = hex(c2);
     return rgb(R(c1) + (R(c2) - R(c1)) * t, Gc(c1) + (Gc(c2) - Gc(c1)) * t, B(c1) + (B(c2) - B(c1)) * t, 255);
   }
+  // In-place alpha blend matching mix(data[i], rgb(cr, cg, cb), a) -> rgb(..., 255).
+  function blendPx(data, i, cr, cg, cb, a) {
+    const dc = data[i];
+    const dr = dc & 255, dg = (dc >>> 8) & 255, db = (dc >>> 16) & 255;
+    data[i] = (0xff000000 | (((db + (cb - db) * a) & 255) << 16) | (((dg + (cg - dg) * a) & 255) << 8) | ((dr + (cr - dr) * a) & 255)) >>> 0;
+  }
   // Lighten (k > 0) toward a warm white or darken (k < 0) toward a cool deep shadow.
   // Shifting hue with value, rather than scaling toward black, keeps shading painterly.
   function shade(c, k) {
@@ -89,12 +95,7 @@
         const cr = col & 255, cg = (col >>> 8) & 255, cb = (col >>> 16) & 255;
         for (let yy = py0; yy < py1; yy++) {
           const row = yy * dstW;
-          for (let xx = px0; xx < px1; xx++) {
-            const i = row + xx;
-            const dc = data[i];
-            const dr = dc & 255, dg = (dc >>> 8) & 255, db = (dc >>> 16) & 255;
-            data[i] = (0xff000000 | (((db + (cb - db) * a) & 255) << 16) | (((dg + (cg - dg) * a) & 255) << 8) | ((dr + (cr - dr) * a) & 255)) >>> 0;
-          }
+          for (let xx = px0; xx < px1; xx++) blendPx(data, row + xx, cr, cg, cb, a);
         }
         return;
       }
@@ -113,12 +114,7 @@
       const cr = col & 255, cg = (col >>> 8) & 255, cb = (col >>> 16) & 255;
       for (let yy = y0; yy < yLim; yy++) {
         const row = (yy | 0) * dstW;
-        for (let xx = x0; xx < xLim; xx++) {
-          const i = row + (xx | 0);
-          const dc = data[i];
-          const dr = dc & 255, dg = (dc >>> 8) & 255, db = (dc >>> 16) & 255;
-          data[i] = (0xff000000 | (((db + (cb - db) * a) & 255) << 16) | (((dg + (cg - dg) * a) & 255) << 8) | ((dr + (cr - dr) * a) & 255)) >>> 0;
-        }
+        for (let xx = x0; xx < xLim; xx++) blendPx(data, row + (xx | 0), cr, cg, cb, a);
       }
     }
     rect(x, y, w, h, c) {
@@ -183,12 +179,7 @@
         const row = y * w;
         for (let x = x0; x <= x1; x++) {
           const nx = (x + 0.5 - cx) / rx;
-          if (nx * nx + ny2 <= 1) {
-            const i = row + x;
-            const dc = data[i];
-            const dr = dc & 255, dg = (dc >>> 8) & 255, db = (dc >>> 16) & 255;
-            data[i] = (0xff000000 | (((db + (cb - db) * a) & 255) << 16) | (((dg + (cg - dg) * a) & 255) << 8) | ((dr + (cr - dr) * a) & 255)) >>> 0;
-          }
+          if (nx * nx + ny2 <= 1) blendPx(data, row + x, cr, cg, cb, a);
         }
       }
     }
@@ -335,6 +326,6 @@
     surf.ellipseA(cx, cy, rx, ry, '#1a1430', a === undefined ? 0.28 : a);
   }
 
-  CD.gfx = { W, H, rgb, hex, mix, shade, bayer, hash2, Surface, outline, shadow, R, G: Gc, B, A };
+  CD.gfx = { W, H, rgb, hex, mix, blendPx, shade, bayer, hash2, Surface, outline, shadow, R, G: Gc, B, A };
   CD.gfx.screen = new Surface(W, H);
 })(typeof window !== 'undefined' ? (window.CD = window.CD || {}) : (globalThis.CD = globalThis.CD || {}));
