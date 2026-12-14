@@ -119,7 +119,11 @@
     const staff = MARTS[mapId];
     map(mapId).npcs = [
       { id: staff.clerk, sprite: 'clerk', x: 0, y: 3, dir: 'right', move: 'still',
-        talk: function* () { yield* CD.town.mart(staff.stock); } },
+        talk: function* () {
+          const stock = staff.stock.filter(id => CD.items.get(id));
+          if (stock.length) yield* CD.town.mart(stock);
+          else yield* U.say('The shelves are bare today.');
+        } },
       { id: staff.shopper, sprite: staff.sprite, x: 5, y: 4, dir: staff.dir, move: 'look', text: staff.text },
     ];
     map(mapId).interact = (x, y, cell) => cell && cell.ch === 'E' ? U.say(staff.shelves) : null;

@@ -434,15 +434,18 @@
 
   function useItem(ev, b, si, a) {
     const item = CD.items.get(a.id);
+    if (!item) return;
     const s = b.sides[si];
     if (si === 1) {
       const t = act(s);
+      if (!t) return;
       ev.push({ t: 'text', s: `${b.trainer.name} used a ${item.name}!` });
       healHp(ev, b, 1, item.fx.full ? t.stats.hp : (item.fx.hp || 50));
       return;
     }
     if (item.kind === 'ball') { ev.push({ t: 'ball', result: a.result }); if (a.result && a.result.caught) { b.over = true; b.outcome = 'caught'; } return; }
     const target = s.party[a.target === undefined ? s.active : a.target];
+    if (!target) return;
     ev.push({ t: 'text', s: `{PLAYER} used a ${item.name}!` });
     if (item.fx.revive) {
       target.hp = Math.max(1, Math.floor(target.stats.hp * item.fx.revive));

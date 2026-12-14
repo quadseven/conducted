@@ -294,6 +294,16 @@ function readMartStock(h, martId) {
   C.battle.runTurn(b, { kind: 'item', id: 'maxjumpstart', target: 1 }, { kind: 'move', i: 0 });
   assert.strictEqual(reserve.hp, reserve.stats.hp, 'MAX JUMP START revives reserve to full HP in battle');
   assert.strictEqual(reserve.status, null, 'MAX JUMP START clears reserve status in battle');
+  // Battle use with an out-of-bounds target index is ignored safely without throwing TypeError
+  {
+    const solo = C.train.make(1, 30, { moves: ['Ram'] });
+    const foe = C.train.make(58, 5, { moves: ['Horn Honk'] });
+    const b = C.battle.create([solo], [foe]);
+    const evHeal = C.battle.runTurn(b, { kind: 'item', id: 'fulloverhaul', target: 5 }, { kind: 'move', i: 0 });
+    assert(!evHeal.some(e => e.t === 'text' && e.s.includes('FULL OVERHAUL')), 'missing target emits no FULL OVERHAUL text');
+    const evRev = C.battle.runTurn(b, { kind: 'item', id: 'maxjumpstart', target: 5 }, { kind: 'move', i: 0 });
+    assert(!evRev.some(e => e.t === 'text' && e.s.includes('MAX JUMP START')), 'missing target emits no MAX JUMP START text');
+  }
 }
 
 // 7. BOILER TONIC, STEAM ELIXIR, SUPER HORN, MAX HORN, coupling spheres, and RAIL MAP
@@ -301,29 +311,32 @@ function readMartStock(h, martId) {
   const h = H.load({ seed: 17 });
   const C = h.CD;
 
-  // BOILER TONIC (+100 HP) and STEAM ELIXIR (+200 HP)
+  // Mid/late-tier healing deltas: POTION (20) < SUPER POTION (50) < BOILER TONIC (100) < STEAM ELIXIR (200).
+  // Use a high-HP train solely so neither heal clamps at max HP before the full delta is observed.
   resetOverworld(h, 'Route1', 9, 20, 'up');
-  const tank = C.train.make(36, 100); // level 100 CHAMPIONTRAK (>310 max HP) for exact +100 and +200 heal checks
-  assert(tank.stats.hp > 310, 'level 100 CHAMPIONTRAK has >310 max HP');
-  tank.hp = 10;
+  const tank = C.train.make(36, 100);
+  const startHp = 10;
+  assert(tank.stats.hp > startHp + 100 + 200, 'test train has enough max HP headroom to observe unclamped deltas');
+  tank.hp = startHp;
   C.state.party.push(tank);
-  C.state.bag = { boilertonic: 1, steamelixir: 1, superhorn: 1, maxhorn: 1, mapcase: 1 };
+  C.state.bag = { boilertonic: 1, steamelixir: 1, repel: 1, superhorn: 1, maxhorn: 1, mapcase: 1 };
 
   C.overworld.script(C.bagScreen.useOn('boilertonic'), 'use-tonic');
   assert(h.until(() => h.top() instanceof C.partyScreen.PartyList, 300));
   h.press('a', 6);
   assert(h.settle(1000));
-  assert.strictEqual(tank.hp, 110, 'BOILER TONIC restores 100 HP');
+  const afterTonic = tank.hp;
+  assert.strictEqual(afterTonic - startHp, 100, 'BOILER TONIC restores exactly +100 HP');
   assert(!C.state.bag.boilertonic);
 
   C.overworld.script(C.bagScreen.useOn('steamelixir'), 'use-elixir');
   assert(h.until(() => h.top() instanceof C.partyScreen.PartyList, 300));
   h.press('a', 6);
   assert(h.settle(1000));
-  assert.strictEqual(tank.hp, 310, 'STEAM ELIXIR restores 200 HP');
+  assert.strictEqual(tank.hp - afterTonic, 200, 'STEAM ELIXIR restores exactly +200 HP');
   assert(!C.state.bag.steamelixir);
 
-  // SUPER HORN (200 steps) and MAX HORN (250 steps) via fieldBag
+  // Repel progression via fieldBag: TRACK HORN (100) < SUPER HORN (200) < MAX HORN (250) steps.
   const useFieldItem = (id) => {
     C.overworld.script(C.bagScreen.fieldBag(), 'bag-' + id);
     assert(h.until(() => h.top() instanceof C.bagScreen.BagList, 300));
@@ -342,29 +355,45 @@ function readMartStock(h, martId) {
     return msg;
   };
 
+  useFieldItem('repel');
+  const baseSteps = C.state.repel;
+  assert.strictEqual(baseSteps, 100, 'TRACK HORN sets base 100-step repel window');
+  assert(!C.state.bag.repel);
+
   useFieldItem('superhorn');
-  assert.strictEqual(C.state.repel, 200, 'SUPER HORN activates 200 repel steps');
+  const superSteps = C.state.repel;
+  assert.strictEqual(superSteps, 200, 'SUPER HORN doubles repel window to 200 steps');
+  assert(superSteps > baseSteps, 'SUPER HORN lasts longer than TRACK HORN');
   assert(!C.state.bag.superhorn);
 
   useFieldItem('maxhorn');
-  assert.strictEqual(C.state.repel, 250, 'MAX HORN activates 250 repel steps');
+  const maxSteps = C.state.repel;
+  assert.strictEqual(maxSteps, 250, 'MAX HORN extends repel window to 250 steps');
+  assert(maxSteps > superSteps, 'MAX HORN lasts longer than SUPER HORN');
   assert(!C.state.bag.maxhorn);
 
   // Repel suppresses lower-level wild encounters on Route1 tall grass
   const r1 = C.world.get('Route1');
   assert.strictEqual(C.encounters.check(r1, { g: 'tall' }), false, 'active MAX HORN blocks weaker wild trains');
-  assert.strictEqual(C.state.repel, 249, 'encounter check decrements repel counter');
+  assert.strictEqual(C.state.repel, maxSteps - 1, 'encounter check decrements repel counter by 1');
 
   // RAIL MAP reports current stop without rejection and is not consumed
   const mapMsg = useFieldItem('mapcase');
   assert(mapMsg.includes('RAIL MAP'), 'RAIL MAP displays location info');
   assert.strictEqual(C.state.bag.mapcase, 1, 'RAIL MAP is a reusable key item');
 
-  // HEAVY COUPLE and TURBO COUPLE scale catch values above FREIGHTBALL (ultraball)
-  const b = C.battle.create([C.train.make(1, 30)], [C.train.make(58, 20)]);
+  // Coupling sphere progression at full HP (catch formula: floor(catchRate * rate / 3)):
+  // TRAINBALL (1.0x) < EXPRESSBALL (1.5x) < FREIGHTBALL (2.0x) < HEAVY COUPLE (2.5x) < TURBO COUPLE (3.5x).
+  const wild = C.train.make(58, 20);
+  const cr = C.species.get(wild.id).catchRate;
+  const b = C.battle.create([C.train.make(1, 30)], [wild]);
+  const expectedA = (mult) => Math.floor(cr * mult / 3);
   const ultraA = C.battle.catchRoll(b, C.items.get('ultraball').fx.rate).a;
   const heavyA = C.battle.catchRoll(b, C.items.get('heavycouple').fx.rate).a;
   const turboA = C.battle.catchRoll(b, C.items.get('turbocouple').fx.rate).a;
+  assert.strictEqual(ultraA, expectedA(2), 'FREIGHTBALL uses 2.0x catch multiplier');
+  assert.strictEqual(heavyA, expectedA(2.5), 'HEAVY COUPLE uses 2.5x catch multiplier');
+  assert.strictEqual(turboA, expectedA(3.5), 'TURBO COUPLE uses 3.5x catch multiplier');
   assert(heavyA > ultraA, 'HEAVY COUPLE yields higher catch value than FREIGHTBALL');
   assert(turboA > heavyA, 'TURBO COUPLE yields higher catch value than HEAVY COUPLE');
 }
