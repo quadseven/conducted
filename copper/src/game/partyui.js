@@ -237,14 +237,23 @@
       }
       if (item.kind === 'revive') {
         if (t.hp > 0) { yield* U.say("It won't have any effect."); continue; }
-        take(id); t.hp = Math.floor(t.stats.hp * item.fx.revive); CD.audio.sfx('heal');
+        take(id); t.hp = Math.max(1, Math.floor(t.stats.hp * item.fx.revive)); t.status = null; CD.audio.sfx('heal');
         yield* U.say(`${T.name(t)} is running again!`); return true;
       }
       if (t.hp <= 0) { yield* U.say(`${T.name(t)} has no steam left. It needs a JUMP START.`); continue; }
       if (item.kind === 'heal') {
-        if (t.hp >= t.stats.hp) { yield* U.say("It won't have any effect."); continue; }
-        take(id); const from = t.hp; t.hp = Math.min(t.stats.hp, t.hp + item.fx.hp); CD.audio.sfx('heal');
-        yield* U.say(`${T.name(t)} recovered ${t.hp - from} HP!`); return true;
+        const canHeal = t.hp < t.stats.hp;
+        const canCure = !!(item.fx.cure && t.status && (item.fx.cure === 'all' || item.fx.cure === t.status));
+        if (!canHeal && !canCure) { yield* U.say("It won't have any effect."); continue; }
+        take(id); const from = t.hp;
+        if (item.fx.full) t.hp = t.stats.hp;
+        else if (item.fx.hp) t.hp = Math.min(t.stats.hp, t.hp + item.fx.hp);
+        if (canCure) t.status = null;
+        CD.audio.sfx('heal');
+        if (t.hp > from && canCure) yield* U.say(`${T.name(t)} recovered ${t.hp - from} HP and is back in working order!`);
+        else if (t.hp > from) yield* U.say(`${T.name(t)} recovered ${t.hp - from} HP!`);
+        else yield* U.say(`${T.name(t)} is back in working order!`);
+        return true;
       }
       if (item.kind === 'status') {
         if (!t.status || (item.fx.cure !== 'all' && item.fx.cure !== t.status)) { yield* U.say("It won't have any effect."); continue; }
@@ -267,13 +276,22 @@
         else if (item.kind === 'field' && item.fx.repel) { take(id); CD.state.repel = item.fx.repel; CD.audio.sfx('select'); yield* U.say(`{PLAYER} sounded the ${item.name}. Weak wild trains will keep their distance.`); }
         else if (item.kind === 'field' && item.fx.escape) {
           const h = CD.state.lastHeal;
-          if (!h || !CD.world || !CD.world.get(h.map)) { yield* U.say("This isn't the time to use that!"); continue; }
+          const maps = CD.world && CD.world.maps;
+          const cur = maps && maps[CD.state.map];
+          if (!h || !h.map || !maps || !maps[h.map] || !cur || cur.indoor || CD.state.map === h.map) {
+            yield* U.say("This isn't the time to use that!"); continue;
+          }
           take(id); CD.audio.sfx('select');
           yield* U.say(`{PLAYER} punched the ${item.name}!`);
           yield* CD.overworld.doWarp({ to: h.map, tx: h.x, ty: h.y, dir: 'up' });
           return 'close';
         }
         else if (item.kind === 'key' && id === 'pass' && CD.menu && CD.menu.card) yield* CD.menu.card();
+        else if (item.kind === 'key' && id === 'mapcase') {
+          const cur = CD.world && CD.world.maps && CD.world.maps[CD.state.map];
+          const loc = cur && cur.name ? cur.name : CD.state.map;
+          yield* U.say(`RAIL MAP: Current stop is ${loc}.`);
+        }
         else yield* U.say("This isn't the time to use that!");
       } else if (opts[r] === 'TOSS') {
         const c = yield* U.ask(`Throw away one ${item.name}?`);
@@ -297,7 +315,8 @@
       const i = yield* pick({ title: 'Use on which train?' });
       if (i < 0) return null;
       const t = CD.state.party[i];
-      const ok = item.kind === 'revive' ? t.hp <= 0 : t.hp > 0 && (item.kind === 'heal' ? t.hp < t.stats.hp : t.status && (item.fx.cure === 'all' || item.fx.cure === t.status));
+      const canCure = !!(item.fx.cure && t.status && (item.fx.cure === 'all' || item.fx.cure === t.status));
+      const ok = item.kind === 'revive' ? t.hp <= 0 : t.hp > 0 && (item.kind === 'heal' ? (t.hp < t.stats.hp || canCure) : canCure);
       if (!ok) { yield* U.say("It won't have any effect."); continue; }
       take(id);
       return { kind: 'item', id, target: i };
