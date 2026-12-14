@@ -41,26 +41,56 @@
         }
 
         .controls {
-            text-align: center;
-            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 16px 24px;
+            margin-bottom: 16px;
+        }
+
+        .control-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .controls label {
+            font-size: 15px;
+            font-weight: bold;
+            color: #ffffff;
+            letter-spacing: 0.3px;
+        }
+
+        .controls input,
+        .controls select {
+            padding: 10px 16px;
+            font-size: 16px;
+            border: 2px solid #ffd700;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            color: #1a252f;
         }
 
         .controls input {
-            padding: 10px 20px;
-            font-size: 16px;
-            border: 2px solid #ffd700;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.9);
-            width: 300px;
+            width: 280px;
+            max-width: 100%;
         }
 
-        .controls select {
-            padding: 10px 20px;
-            font-size: 16px;
-            border: 2px solid #ffd700;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.9);
-            margin-left: 10px;
+        .controls input:focus-visible,
+        .controls select:focus-visible,
+        .back-button:focus-visible {
+            outline: 3px solid #ffd700;
+            outline-offset: 2px;
+        }
+
+        .catalog-status {
+            text-align: center;
+            font-size: 15px;
+            font-weight: bold;
+            color: #fff8dc;
+            margin: 0 auto 20px;
+            max-width: 1600px;
         }
 
         .train-grid {
@@ -89,6 +119,7 @@
 
         .evolution-stages {
             display: flex;
+            flex-wrap: wrap;
             justify-content: center;
             gap: 10px;
             margin: 10px 0;
@@ -206,6 +237,7 @@
             position: fixed;
             top: 20px;
             left: 20px;
+            z-index: 10;
             padding: 15px 30px;
             background: #ffd700;
             color: #000;
@@ -235,55 +267,82 @@
     </style>
 </head>
 <body>
-    <a href="grand-transit.html" class="back-button">← Back to Game</a>
+    <nav aria-label="Breadcrumb">
+        <a href="grand-transit.html" class="back-button">← Back to Game</a>
+    </nav>
 
-    <div class="header">
+    <header class="header">
         <h1>🚂 TRAINDEX 🚂</h1>
         <p>Complete Encyclopedia of All 151 Train Species</p>
         <p style="font-size: 14px; color: #ffd700; margin-top: 10px;">
             ✨ See how each train evolves from baby → teen → adult!
         </p>
-    </div>
+    </header>
 
-    <div class="controls">
-        <input type="text" id="searchBox" placeholder="Search by name or number...">
-        <select id="typeFilter">
-            <option value="">All Types</option>
-            <option value="STEAM">Steam</option>
-            <option value="ELECTRIC">Electric</option>
-            <option value="DIESEL">Diesel</option>
-            <option value="MAGLEV">Maglev</option>
-            <option value="FREIGHT">Freight</option>
-            <option value="PASSENGER">Passenger</option>
-            <option value="NUCLEAR">Nuclear</option>
-            <option value="MONORAIL">Monorail</option>
-        </select>
-    </div>
+    <main>
+        <div class="controls" role="search">
+            <div class="control-group">
+                <label for="searchBox">Search trains</label>
+                <input type="text" id="searchBox" placeholder="Search by name or number...">
+            </div>
+            <div class="control-group">
+                <label for="typeFilter">Filter by type</label>
+                <select id="typeFilter">
+                    <option value="">All Types</option>
+                    <option value="STEAM">Steam</option>
+                    <option value="ELECTRIC">Electric</option>
+                    <option value="DIESEL">Diesel</option>
+                    <option value="MAGLEV">Maglev</option>
+                    <option value="FREIGHT">Freight</option>
+                    <option value="PASSENGER">Passenger</option>
+                    <option value="NUCLEAR">Nuclear</option>
+                    <option value="MONORAIL">Monorail</option>
+                </select>
+            </div>
+        </div>
 
-    <div class="train-grid" id="trainGrid">
-        <div class="loading">Loading all 151 trains...</div>
-    </div>
+        <div id="catalogStatus" class="catalog-status" role="status" aria-live="polite">Loading train catalog...</div>
 
-    <!-- Load game scripts for train data and graphics -->
+        <div class="train-grid" id="trainGrid">
+            <div class="loading">Loading all 151 trains...</div>
+        </div>
+    </main>
+
+    <!-- Load game scripts for train data and battle sprite rendering -->
     <script src="js/constants.js"></script>
     <script src="js/utils.js"></script>
+    <script src="js/sprite-atlas.js"></script>
     <script src="js/train-data.js"></script>
-    <script src="js/moves.js"></script>
-    <script src="js/train.js"></script>
-    <script src="js/world-maps.js"></script>
-    <script src="js/graphics.js"></script>
+    <script src="js/battle.js"></script>
 
     <script>
         // Create a hidden canvas for rendering train sprites
         const canvas = document.createElement('canvas');
         canvas.width = 120;
         canvas.height = 120;
-        const graphics = new Graphics(canvas.getContext('2d'));
+        const spriteCache = new Map();
 
         let allTrains = [];
 
+        function updateCatalogStatus(message) {
+            const statusEl = document.getElementById('catalogStatus');
+            if (statusEl) {
+                statusEl.textContent = message;
+            }
+        }
+
         // Load all train species
         function loadAllTrains() {
+            const grid = document.getElementById('trainGrid');
+            if (typeof TRAIN_SPECIES === 'undefined' || !TRAIN_SPECIES) {
+                allTrains = [];
+                if (grid) {
+                    grid.innerHTML = '<div class="loading">Unable to load train catalog data.</div>';
+                }
+                updateCatalogStatus('Unable to load train catalog data. Please reload the page.');
+                return;
+            }
+
             allTrains = [];
             for (let i = 1; i <= 151; i++) {
                 const species = TRAIN_SPECIES[i];
@@ -294,15 +353,60 @@
             renderTrainGrid(allTrains);
         }
 
-        // Render train sprite to canvas and return as data URL
+        // Render train sprite to canvas via Battle.prototype.paintLoco and return as data URL
         function renderTrainSprite(speciesId, level) {
+            const cacheKey = `${speciesId}:${level}`;
+            if (spriteCache.has(cacheKey)) {
+                return spriteCache.get(cacheKey);
+            }
+
             const ctx = canvas.getContext('2d');
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-            // Draw train at specified level to show evolution stage
-            graphics.drawCuteTrainSprite(speciesId, level, 10, 10, 100);
+            if (typeof Battle !== 'undefined' && typeof LOCO_BOUNDS !== 'undefined') {
+                const species = (typeof TRAIN_SPECIES !== 'undefined' && TRAIN_SPECIES[speciesId]) || null;
+                const train = {
+                    speciesId: species ? species.id : speciesId,
+                    types: (species && species.types) || ['STEAM']
+                };
+                const locoW = LOCO_BOUNDS.right - LOCO_BOUNDS.left;
+                const locoH = LOCO_BOUNDS.bottom - LOCO_BOUNDS.top;
+                const pad = 8;
+                const bake = Math.min((canvas.width - pad * 2) / locoW, (canvas.height - pad * 2) / locoH);
+                const ox = (canvas.width - locoW * bake) / 2;
+                const oy = (canvas.height - locoH * bake) / 2;
+                const view = { bake, mirror: false };
+                const phase = ((Number(level) || 0) % 6) / 6 * Math.PI * 2;
+                Battle.prototype.paintLoco.call(Battle.prototype, ctx, ox, oy, view, train, phase);
+            }
 
-            return canvas.toDataURL();
+            const dataUrl = canvas.toDataURL();
+            spriteCache.set(cacheKey, dataUrl);
+            return dataUrl;
+        }
+
+        // Extract normalized numeric target species IDs for linear, branching, and form-based evolutions
+        function getEvolutionTargets(evolution) {
+            if (!evolution) return [];
+            const rawIds = [];
+            if (evolution.evolvesTo != null && evolution.evolvesTo !== '') {
+                rawIds.push(evolution.evolvesTo);
+            } else if (Array.isArray(evolution.choices)) {
+                for (const choice of evolution.choices) {
+                    if (choice && choice.evolvesTo != null && choice.evolvesTo !== '') {
+                        rawIds.push(choice.evolvesTo);
+                    }
+                }
+            } else if (Array.isArray(evolution.forms)) {
+                for (const form of evolution.forms) {
+                    if (form && form.evolvesTo != null && form.evolvesTo !== '') {
+                        rawIds.push(form.evolvesTo);
+                    }
+                }
+            }
+            return rawIds
+                .map(id => Number(id))
+                .filter(id => !Number.isNaN(id));
         }
 
         // Find the complete evolution chain for a species
@@ -310,37 +414,68 @@
             const chain = [];
 
             // Step 1: Find the baby (base) form by tracing backwards
-            let currentId = species.id;
+            let currentId = Number(species.id);
             let baseForm = species;
+            const seenBack = new Set(Number.isNaN(currentId) ? [] : [currentId]);
 
-            // Trace back to find the baby
-            for (let id in TRAIN_SPECIES) {
-                const s = TRAIN_SPECIES[id];
-                if (s.evolution && s.evolution.evolvesTo === currentId) {
-                    baseForm = s;
-                    currentId = s.id;
-                    // Keep tracing back
-                    id = 0; // Reset loop to check again
+            let foundPre = !Number.isNaN(currentId);
+            while (foundPre) {
+                foundPre = false;
+                for (const id in TRAIN_SPECIES) {
+                    const s = TRAIN_SPECIES[id];
+                    if (!s) continue;
+                    const sId = Number(s.id);
+                    if (Number.isNaN(sId) || seenBack.has(sId)) continue;
+                    if (getEvolutionTargets(s.evolution).includes(currentId)) {
+                        baseForm = s;
+                        currentId = sId;
+                        seenBack.add(currentId);
+                        foundPre = true;
+                        break;
+                    }
                 }
             }
 
             // Step 2: Build the chain forward from baby
-            chain.push({ id: baseForm.id, name: baseForm.name, stage: 'Baby', level: 5 });
+            const baseId = Number(baseForm.id);
+            const resolvedBaseId = Number.isNaN(baseId) ? baseForm.id : baseId;
+            const seenForward = new Set(Number.isNaN(baseId) ? [] : [baseId]);
+            chain.push({ id: resolvedBaseId, name: baseForm.name, stage: 'Baby', level: 5 });
 
             let current = baseForm;
-            while (current.evolution) {
-                const nextId = current.evolution.evolvesTo;
-                const nextSpecies = TRAIN_SPECIES[nextId];
-
-                if (nextSpecies) {
-                    // Check if this is the final evolution
-                    if (nextSpecies.evolution) {
-                        chain.push({ id: nextId, name: nextSpecies.name, stage: 'Teen', level: 15 });
-                    } else {
-                        chain.push({ id: nextId, name: nextSpecies.name, stage: 'Adult', level: 50 });
+            while (current && current.evolution) {
+                if (current.evolution.evolvesTo != null && current.evolution.evolvesTo !== '') {
+                    const nextId = Number(current.evolution.evolvesTo);
+                    if (Number.isNaN(nextId)) {
+                        break;
                     }
+                    const nextSpecies = TRAIN_SPECIES[nextId];
+                    if (!nextSpecies || seenForward.has(nextId)) {
+                        break;
+                    }
+                    seenForward.add(nextId);
+                    const hasMore = getEvolutionTargets(nextSpecies.evolution).length > 0;
+                    chain.push({
+                        id: nextId,
+                        name: nextSpecies.name,
+                        stage: hasMore ? 'Teen' : 'Adult',
+                        level: hasMore ? 15 : 50
+                    });
                     current = nextSpecies;
                 } else {
+                    const targets = getEvolutionTargets(current.evolution);
+                    for (const targetId of targets) {
+                        const targetSpecies = TRAIN_SPECIES[targetId];
+                        if (targetSpecies && !seenForward.has(targetId)) {
+                            seenForward.add(targetId);
+                            chain.push({
+                                id: targetId,
+                                name: targetSpecies.name,
+                                stage: 'Adult',
+                                level: 50
+                            });
+                        }
+                    }
                     break;
                 }
             }
@@ -354,6 +489,65 @@
             return chain;
         }
 
+        // Format readable evolution description for linear, item, trade, branch, and form evolutions
+        function formatEvolutionText(species) {
+            const evo = species.evolution;
+            if (evo) {
+                if (Array.isArray(evo.choices) && evo.choices.length > 0) {
+                    const parts = evo.choices
+                        .map(choice => {
+                            const target = choice && TRAIN_SPECIES[choice.evolvesTo];
+                            if (!target) return null;
+                            return choice.label ? `${target.name} (${choice.label})` : target.name;
+                        })
+                        .filter(Boolean);
+                    if (parts.length > 0) {
+                        const levelSuffix = evo.level != null ? ` at Lv.${evo.level}` : '';
+                        return `Evolves to ${parts.join(' or ')}${levelSuffix}`;
+                    }
+                }
+
+                if (Array.isArray(evo.forms) && evo.forms.length > 0) {
+                    const parts = evo.forms
+                        .map(form => {
+                            const target = form && TRAIN_SPECIES[form.evolvesTo];
+                            if (!target) return null;
+                            return form.name ? `${target.name} (${form.name})` : target.name;
+                        })
+                        .filter(Boolean);
+                    if (parts.length > 0) {
+                        return `Evolves to ${parts.join(' or ')}`;
+                    }
+                }
+
+                const nextSpecies = evo.evolvesTo != null ? TRAIN_SPECIES[evo.evolvesTo] : null;
+                if (nextSpecies) {
+                    if (evo.level != null) {
+                        return `Evolves to ${nextSpecies.name} at Lv.${evo.level}`;
+                    }
+                    if (evo.method === 'item' && evo.item) {
+                        return `Evolves to ${nextSpecies.name} via ${evo.item.replace(/_/g, ' ')}`;
+                    }
+                    if (evo.method === 'trade') {
+                        return `Evolves to ${nextSpecies.name} via trade`;
+                    }
+                    return `Evolves to ${nextSpecies.name}`;
+                }
+            }
+
+            // Check if this is an evolved form
+            const speciesId = Number(species.id);
+            if (!Number.isNaN(speciesId)) {
+                for (const id in TRAIN_SPECIES) {
+                    const s = TRAIN_SPECIES[id];
+                    if (s && getEvolutionTargets(s.evolution).includes(speciesId)) {
+                        return `Evolved form of ${s.name}`;
+                    }
+                }
+            }
+            return 'Does not evolve';
+        }
+
         // Create train card HTML
         function createTrainCard(species) {
             const card = document.createElement('div');
@@ -361,24 +555,11 @@
             card.dataset.id = species.id;
 
             // Get evolution info
-            let evolutionText = '';
-            if (species.evolution) {
-                const nextSpecies = TRAIN_SPECIES[species.evolution.evolvesTo];
-                evolutionText = `Evolves to ${nextSpecies.name} at Lv.${species.evolution.level}`;
-            } else {
-                // Check if this is an evolved form
-                for (let id in TRAIN_SPECIES) {
-                    const s = TRAIN_SPECIES[id];
-                    if (s.evolution && s.evolution.evolvesTo === species.id) {
-                        evolutionText = `Evolved form of ${s.name}`;
-                        break;
-                    }
-                }
-                if (!evolutionText) evolutionText = 'Does not evolve';
-            }
+            const evolutionText = formatEvolutionText(species);
 
             // Type badges
-            const typeBadges = species.types.map(type =>
+            const types = Array.isArray(species.types) ? species.types : [];
+            const typeBadges = types.map(type =>
                 `<span class="type-badge type-${type}">${type}</span>`
             ).join('');
 
@@ -388,8 +569,9 @@
 
             // Evolution chain - show complete line with correct labels
             const evolutionChain = getEvolutionChain(species);
+            const currentSpeciesId = Number(species.id);
             const stagesHTML = evolutionChain.map(form => `
-                <div class="evolution-stage ${form.id === species.id ? 'current-stage' : ''}">
+                <div class="evolution-stage ${Number(form.id) === currentSpeciesId ? 'current-stage' : ''}">
                     <div class="evolution-stage-label">${form.stage}</div>
                     <div class="train-sprite">
                         <img src="${renderTrainSprite(form.id, form.level)}" alt="${form.name}">
@@ -417,14 +599,27 @@
             const grid = document.getElementById('trainGrid');
             grid.innerHTML = '';
 
+            if (allTrains.length === 0) {
+                grid.innerHTML = '<div class="loading">No trains available.</div>';
+                updateCatalogStatus('No train species are available.');
+                return;
+            }
+
             if (trains.length === 0) {
                 grid.innerHTML = '<div class="loading">No trains found matching your search.</div>';
+                updateCatalogStatus('No train species found matching your filter.');
                 return;
             }
 
             trains.forEach(species => {
                 grid.appendChild(createTrainCard(species));
             });
+
+            if (trains.length === allTrains.length) {
+                updateCatalogStatus(`Showing all ${allTrains.length} train species.`);
+            } else {
+                updateCatalogStatus(`Showing ${trains.length} of ${allTrains.length} train species.`);
+            }
         }
 
         // Search and filter
