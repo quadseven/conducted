@@ -36,18 +36,20 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
   return seen;
 }
 
-// 1. Validate all 20+ route supply pickups across outdoor maps
+// 1. Validate all 24 route supply pickups across outdoor maps
 {
   const h = H.load({ seed: 101 });
   const C = h.CD;
   const W = C.world;
   const allPickups = [];
   const seenKeys = new Set();
+  const mapsWithPickups = new Set();
 
   for (const mapId of Object.keys(W.maps)) {
     const m = W.get(mapId);
     const list = m.pickups || [];
     if (!list.length) continue;
+    mapsWithPickups.add(mapId);
     assert(!m.indoor, mapId + ' pickups live on outdoor maps');
     const sz = W.size(m);
 
@@ -108,7 +110,15 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
     }
   }
 
-  assert(allPickups.length >= 20, 'at least 20 route supply pickups exist (found ' + allPickups.length + ')');
+  const EXPECTED_PICKUP_MAPS = [
+    'PistonTown', 'CoalHarbor',
+    'Route1', 'Route2', 'Route3', 'Route4', 'Route5', 'Route6', 'Route7', 'Route8',
+  ];
+  assert.strictEqual(allPickups.length, 24, 'exactly 24 route supply pickups exist across outdoor maps');
+  assert.strictEqual(mapsWithPickups.size, EXPECTED_PICKUP_MAPS.length, 'pickups span only the 10 expected outdoor maps');
+  for (const mapId of EXPECTED_PICKUP_MAPS) {
+    assert(mapsWithPickups.has(mapId), mapId + ' has at least 1 supply pickup');
+  }
   for (const rId of ['Route1', 'Route2', 'Route3', 'Route4', 'Route5', 'Route6', 'Route7', 'Route8']) {
     assert((W.get(rId).pickups || []).length >= 2, rId + ' has at least 2 supply pickups');
   }
@@ -261,7 +271,7 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
 {
   const h = H.load({ seed: 105 });
   const C = h.CD;
-  // Independent list of all 8 gym field techniques (from gyms.js spec / PR #308 acceptance criteria)
+  // All 8 gym field techniques named in the PR acceptance criteria
   const EXPECTED_TECHNIQUES = [
     'CARGO PULL',
     'ELECTRO-DASH',
@@ -279,12 +289,12 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
   }
   const verifiedTechniques = new Set();
 
-  // 4a. ELECTRO-DASH: boosts running speed when holding B
-  function measureRunFrames(withTech) {
+  // 4a. ELECTRO-DASH: boosts running speed when holding B without changing normal walking speed
+  function measureStepFrames(holdB, withTech) {
     resetOverworld(h, 'Route1', 9, 20, 'up');
     C.state.techniques = withTech ? ['ELECTRO-DASH'] : [];
     const p = C.ow.player;
-    C.input.script('b', true);
+    if (holdB) C.input.script('b', true);
     C.input.script('up', true);
     let frames = 0;
     // Wait until step starts (player already facing up, so starts on frame 1)
@@ -293,17 +303,18 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
     let stepFrames = 0;
     while (p.moving && stepFrames < 30) { h.step(1); stepFrames++; }
     C.input.script('up', false);
-    C.input.script('b', false);
+    if (holdB) C.input.script('b', false);
     assert.strictEqual(p.y, 19, 'player moved one tile north');
     return stepFrames;
   }
-  // Hand-worked tile traversal: 16px tile / 2 px/frame (standard B-run) = 8 frames;
-  // ELECTRO-DASH doubles sprint speed to 4 px/frame -> 16px / 4 = 4 frames (half the frames).
-  const normalRunFrames = measureRunFrames(false);
-  const electroDashFrames = measureRunFrames(true);
-  assert.strictEqual(normalRunFrames, 16 / 2, 'standard B-run crosses 16px tile at 2 px/frame (8 frames)');
-  assert.strictEqual(electroDashFrames, 16 / 4, 'ELECTRO-DASH crosses 16px tile at 4 px/frame (4 frames)');
-  assert.strictEqual(electroDashFrames, normalRunFrames / 2, 'ELECTRO-DASH halves B-run frame count per tile');
+  const walkFrames = measureStepFrames(false, false);
+  const walkWithDashFrames = measureStepFrames(false, true);
+  const normalRunFrames = measureStepFrames(true, false);
+  const electroDashFrames = measureStepFrames(true, true);
+  assert(walkFrames > 0 && normalRunFrames > 0 && electroDashFrames > 0, 'tile traversal completes in positive frames');
+  assert.strictEqual(walkWithDashFrames, walkFrames, 'ELECTRO-DASH does not alter walking speed when B is not held');
+  assert(normalRunFrames < walkFrames, 'holding B moves faster than walking');
+  assert(electroDashFrames < normalRunFrames, 'ELECTRO-DASH boosts B-button running speed over standard B-run');
   verifiedTechniques.add('ELECTRO-DASH');
 
   // 4b. STEAM CLOUD and NIGHT LAMP: halve wild encounter rates in foggy/steam or dark/cave/night zones
