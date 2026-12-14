@@ -43,10 +43,12 @@ function makeMockElement(tagName, opts) {
     disabled: !!opts.disabled,
     hidden: !!opts.hidden,
     capturedPointers: [],
+    // Invoked by ConductedA11y.bindAccessibleControl, createModalController, and MobileControls
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
     },
+    // Invoked by bindAccessibleControl().destroy() and createModalController().close()
     removeEventListener(type, fn) {
       const list = listeners.get(type);
       if (!list) return;
@@ -54,13 +56,14 @@ function makeMockElement(tagName, opts) {
       if (idx >= 0) list.splice(idx, 1);
     },
     emit(type, event) {
-      const ev = Object.assign({ type, target: el, preventDefault() { ev.defaultPrevented = true; }, stopPropagation() { ev.propagationStopped = true; } }, event || {});
+      const ev = Object.assign({ type, target: el, defaultPrevented: false, preventDefault() { ev.defaultPrevented = true; }, stopPropagation() { ev.propagationStopped = true; } }, event || {});
       for (const fn of (listeners.get(type) || []).slice()) fn(ev);
       return ev;
     },
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
     setAttribute(k, v) { attrs[k] = String(v); },
     removeAttribute(k) { delete attrs[k]; },
+    // Invoked by bindAccessibleControl and MobileControls fallback on pointerdown
     setPointerCapture(id) { el.capturedPointers.push(id); },
     focus() {
       if (opts.doc) opts.doc.activeElement = el;
@@ -99,6 +102,7 @@ function makeMockElement(tagName, opts) {
   const editableEmpty = makeMockElement('div', { attrs: { contenteditable: '' } });
   assert.strictEqual(A11y.shouldCaptureGameKey({ target: editableEmpty }, doc), false, 'blocks on contenteditable=""');
 
+  // HTML spec: contenteditable="false" explicitly opts out of editing, so game keys remain enabled
   const nonEditable = makeMockElement('div', { attrs: { contenteditable: 'false' } });
   assert.strictEqual(A11y.shouldCaptureGameKey({ target: nonEditable }, doc), true, 'allows on contenteditable="false"');
 
@@ -174,10 +178,13 @@ function makeMockElement(tagName, opts) {
 
   // Non-activation key ignored
   const kdTab = btn.emit('keydown', { key: 'Tab', code: 'Tab' });
-  assert.strictEqual(kdTab.defaultPrevented, undefined, 'Tab is not intercepted by bindAccessibleControl');
+  assert.strictEqual(kdTab.defaultPrevented, false, 'Tab is not intercepted by bindAccessibleControl');
   assert.strictEqual(presses, 5);
 
+  // destroy() detaches listeners via removeEventListener so subsequent events are ignored
   ctrl.destroy();
+  btn.emit('pointerdown', { pointerId: 6, pointerType: 'touch' });
+  assert.strictEqual(presses, 5, 'destroy removes listeners so pointerdown no longer triggers onPress');
 }
 
 // ---------------------------------------------------------------------------
@@ -197,8 +204,9 @@ function testModalController(supportsInert) {
       const idx = list.indexOf(fn);
       if (idx >= 0) list.splice(idx, 1);
     },
+    // Dispatches a single shared event object synchronously with defaultPrevented starting false
     emit(type, event) {
-      const ev = Object.assign({ type, preventDefault() { ev.defaultPrevented = true; }, stopPropagation() { ev.propagationStopped = true; } }, event || {});
+      const ev = Object.assign({ type, defaultPrevented: false, preventDefault() { ev.defaultPrevented = true; }, stopPropagation() { ev.propagationStopped = true; } }, event || {});
       for (const fn of (docListeners.get(type) || []).slice()) fn(ev);
       return ev;
     },
@@ -240,7 +248,7 @@ function testModalController(supportsInert) {
     assert.strictEqual(bg.getAttribute('aria-hidden'), 'true', 'falls back to aria-hidden="true" when inert unsupported');
   }
 
-  // Shift+Tab from first element wraps to last
+  // Shift+Tab from first element wraps to last (onKeyDown updates defaultPrevented and activeElement synchronously)
   const shiftTab = doc.emit('keydown', { key: 'Tab', shiftKey: true });
   assert.strictEqual(shiftTab.defaultPrevented, true, 'Shift+Tab on first focusable prevented');
   assert.strictEqual(doc.activeElement, cancelBtn, 'Shift+Tab wraps focus to last focusable');
@@ -250,7 +258,7 @@ function testModalController(supportsInert) {
   assert.strictEqual(tab.defaultPrevented, true, 'Tab on last focusable prevented');
   assert.strictEqual(doc.activeElement, textarea, 'Tab wraps focus to first focusable');
 
-  // Escape closes and restores focus to trigger
+  // Escape closes and restores focus to trigger (onKeyDown calls preventDefault() before close())
   const esc = doc.emit('keydown', { key: 'Escape' });
   assert.strictEqual(esc.defaultPrevented, true, 'Escape prevented');
   assert.strictEqual(controller.isOpen(), false);
@@ -436,6 +444,108 @@ for (const rel of ['index.html', 'copper/index.html']) {
   }
   assert.strictEqual(prevented, true, 'Grand Transit InputHandler captures Space when body is focused');
   assert.strictEqual(input.isKeyDown(' '), true, 'Grand Transit InputHandler records Space when body is focused');
+}
+
+// ---------------------------------------------------------------------------
+// 7. Grand Transit main.js missing-key guard & MobileControls activeButtons cleanup
+// ---------------------------------------------------------------------------
+{
+  const docListeners = new Map();
+  const winListeners = new Map();
+  const body = makeMockElement('body');
+  const canvas = makeMockElement('canvas', { id: 'gameCanvas' });
+  let audioUnlocks = 0;
+  const playedSounds = [];
+
+  class StubGame {
+    constructor() {
+      this.audio = {
+        unlock() { audioUnlocks++; },
+        playSound(name) { playedSounds.push(name); },
+      };
+    }
+    initAssets() { return { then() {} }; }
+  }
+
+  const mockDoc = {
+    body,
+    activeElement: body,
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+    getElementById(id) { return id === 'gameCanvas' ? canvas : null; },
+    querySelector() { return null; },
+  };
+  const mockWin = {
+    ConductedA11y: A11y,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+  };
+  const ctx = { window: mockWin, document: mockDoc, Game: StubGame, console: { log() {}, error() {} } };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8'), ctx);
+  for (const fn of (docListeners.get('DOMContentLoaded') || [])) fn();
+
+  const keydownHandlers = winListeners.get('keydown') || [];
+  assert.strictEqual(keydownHandlers.length, 1, 'js/main.js registers window keydown listener');
+  for (const badEvent of [null, undefined, {}, { key: 42, target: body }]) {
+    keydownHandlers[0](badEvent);
+  }
+  assert.strictEqual(audioUnlocks, 0, 'js/main.js ignores events with missing or non-string key');
+  assert.strictEqual(playedSounds.length, 0, 'js/main.js does not play SFX for malformed key events');
+
+  keydownHandlers[0]({ key: 'Enter', target: body });
+  assert.strictEqual(audioUnlocks, 1, 'js/main.js unlocks audio on valid keydown');
+  assert.deepStrictEqual(playedSounds, ['select'], 'js/main.js plays select SFX on Enter');
+}
+
+for (const withA11y of [true, false]) {
+  const btnUp = makeMockElement('button', { id: 'btn-up' });
+  const overlay = makeMockElement('div', { id: 'mobile-controls' });
+  overlay.style = { display: 'none' };
+  const pressed = [];
+  const released = [];
+  const inputHandler = {
+    simulateKeyPress(k) { pressed.push(k); },
+    simulateKeyRelease(k) { released.push(k); },
+  };
+  const mockDoc = {
+    getElementById(id) {
+      if (id === 'btn-up') return btnUp;
+      if (id === 'mobile-controls') return overlay;
+      return null;
+    },
+  };
+  const mockWin = { innerWidth: 1280 };
+  if (withA11y) mockWin.ConductedA11y = A11y;
+  const ctx = {
+    window: mockWin,
+    document: mockDoc,
+    navigator: { userAgent: 'Mozilla/5.0' },
+    console: { error() {} },
+    module: { exports: {} },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/mobile-controls.js'), 'utf8'), ctx);
+  const MobileControls = ctx.module.exports;
+  const mc = new MobileControls(inputHandler);
+
+  assert.strictEqual(mc.isMobile, false, 'desktop viewport is not detected as mobile');
+  assert.strictEqual(overlay.style.display, 'none', 'mobile overlay stays hidden on desktop');
+
+  for (const endEvent of ['blur', 'pointercancel', 'lostpointercapture']) {
+    btnUp.emit('pointerdown', { pointerId: 11, pointerType: 'touch' });
+    assert.strictEqual(mc.isButtonActive('up'), true, `pointerdown activates up (withA11y=${withA11y})`);
+    btnUp.emit(endEvent, { pointerId: 11 });
+    assert.strictEqual(mc.isButtonActive('up'), false, `${endEvent} clears activeButtons (withA11y=${withA11y})`);
+    assert.strictEqual(btnUp.classList.contains('active'), false, `${endEvent} clears active class (withA11y=${withA11y})`);
+  }
+  assert.strictEqual(pressed.length, 3, `all 3 presses forwarded (withA11y=${withA11y})`);
+  assert.strictEqual(released.length, 3, `all 3 releases forwarded (withA11y=${withA11y})`);
+  assert.deepStrictEqual(btnUp.capturedPointers, [11, 11, 11], `pointer captured on pointerdown (withA11y=${withA11y})`);
 }
 
 console.log('a11y-controls.test: ok');

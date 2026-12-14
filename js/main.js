@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateLoadStatus('Creating game...', '#ffaa00');
         const game = new Game(canvas);
         window.addEventListener('keydown', event => {
+            if (!event || typeof event.key !== 'string') return;
             if (window.ConductedA11y && typeof window.ConductedA11y.shouldCaptureGameKey === 'function' && !window.ConductedA11y.shouldCaptureGameKey(event)) {
                 return;
             }

@@ -8,6 +8,9 @@ class MobileControls {
         this.isMobile = this.detectMobile();
         this.activeButtons = new Set();
 
+        // Bind controls unconditionally (each button lookup is null-checked) so desktop,
+        // tablet, and keyboard users get accessible bindings immediately; only initial
+        // overlay visibility is gated on mobile detection.
         this.setupTouchControls();
         if (this.isMobile) {
             this.showMobileControls();
@@ -54,15 +57,29 @@ class MobileControls {
             return;
         }
 
-        // Fallback if shared helper is unavailable
+        // Fallback if shared helper is unavailable: keep pointer capture best-effort
+        // without swallowing unexpected errors, and clear activeButtons on every end/blur event.
+        const releaseIfActive = () => {
+            if (!this.activeButtons.has(key)) return;
+            this.handleButtonRelease(button, key);
+        };
         button.addEventListener('pointerdown', (e) => {
             e.preventDefault();
+            if (typeof button.setPointerCapture === 'function' && e.pointerId !== undefined) {
+                try {
+                    button.setPointerCapture(e.pointerId);
+                } catch (err) {
+                    if (!err || (err.name !== 'InvalidStateError' && err.name !== 'NotFoundError')) {
+                        console.error('Failed to capture pointer for mobile control:', err);
+                    }
+                }
+            }
             this.handleButtonPress(button, key);
         }, { passive: false });
-        button.addEventListener('pointerup', () => this.handleButtonRelease(button, key));
-        button.addEventListener('pointercancel', () => this.handleButtonRelease(button, key));
-        button.addEventListener('lostpointercapture', () => this.handleButtonRelease(button, key));
-        button.addEventListener('blur', () => this.handleButtonRelease(button, key));
+        button.addEventListener('pointerup', releaseIfActive);
+        button.addEventListener('pointercancel', releaseIfActive);
+        button.addEventListener('lostpointercapture', releaseIfActive);
+        button.addEventListener('blur', releaseIfActive);
     }
 
     handleButtonPress(button, key) {
@@ -73,7 +90,7 @@ class MobileControls {
         this.inputHandler.simulateKeyPress(key);
 
         // Haptic feedback on supported devices
-        if (navigator.vibrate) {
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
             navigator.vibrate(10);
         }
     }
