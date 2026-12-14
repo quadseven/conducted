@@ -14,22 +14,29 @@
   };
 
   const expansionTables = {
-    grass: CD.encounterConfig.ENCOUNTER_TABLES.MID_GAME_GRASS,
-    mountain: CD.encounterConfig.ENCOUNTER_TABLES.MOUNTAIN_TRAILS,
-    cave: CD.encounterConfig.ENCOUNTER_TABLES.CAVE_DUNGEONS,
-    late: CD.encounterConfig.ENCOUNTER_TABLES.LATE_GAME,
+    route2: { table: CD.encounterConfig.ENCOUNTER_TABLES.ROUTE_2_COASTAL, rate: 26 },
+    route3: { table: CD.encounterConfig.ENCOUNTER_TABLES.ROUTE_3_VOLTAGE_VALLEY, rate: 26 },
+    route4: { table: CD.encounterConfig.ENCOUNTER_TABLES.ROUTE_4_WHISTLESTOP, rate: 26 },
+    route5: { table: CD.encounterConfig.ENCOUNTER_TABLES.ROUTE_5_IRON_MOUNTAIN, rate: 26 },
+    route6: { table: CD.encounterConfig.ENCOUNTER_TABLES.ROUTE_6_OLD_SIDING, rate: 28 },
+    route7: { table: CD.encounterConfig.ENCOUNTER_TABLES.ROUTE_7_SUNSET_DESERT, rate: 28 },
+    route8: { table: CD.encounterConfig.ENCOUNTER_TABLES.ROUTE_8_FROZEN_TUNDRA, rate: 30 },
+    grass: { table: CD.encounterConfig.ENCOUNTER_TABLES.MID_GAME_GRASS, rate: 26 },
+    mountain: { table: CD.encounterConfig.ENCOUNTER_TABLES.MOUNTAIN_TRAILS, rate: 26 },
+    cave: { table: CD.encounterConfig.ENCOUNTER_TABLES.CAVE_DUNGEONS, rate: 26 },
+    late: { table: CD.encounterConfig.ENCOUNTER_TABLES.LATE_GAME, rate: 30 },
   };
   const expansionMaps = {
-    Route2: 'grass', Route3: 'grass', Route4: 'grass', Route5: 'mountain',
-    Route6: 'late', Route7: 'late', Route8: 'mountain',
+    Route2: 'route2', Route3: 'route3', Route4: 'route4', Route5: 'route5',
+    Route6: 'route6', Route7: 'route7', Route8: 'route8',
     WhistlestopForest: 'grass', VoltageValley: 'grass', IronMountainRange: 'mountain',
     SunsetDesert: 'late', FrozenTundra: 'mountain', VictoryRoad: 'cave',
     RadioactiveCaves: 'cave', MysteryTower: 'late', PowerPlant: 'late',
     SpaceStation: 'late', WeatherInstitute: 'grass', TrainMuseum: 'grass', HotSprings: 'grass',
   };
   for (const [id, tableName] of Object.entries(expansionMaps)) {
-    const table = expansionTables[tableName];
-    map(id).encounters = { grass: { slots: table.map(slot => [slot.species, slot.minLevel, slot.maxLevel, slot.weight]), rate: tableName === 'late' ? 30 : 26 } };
+    const entry = expansionTables[tableName];
+    map(id).encounters = { grass: { slots: entry.table.map(slot => [slot.species, slot.minLevel, slot.maxLevel, slot.weight]), rate: entry.rate } };
   }
 
   const add = (id, n) => { (map(id).npcs = map(id).npcs || []).push(n); };
