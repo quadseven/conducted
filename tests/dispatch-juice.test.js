@@ -225,7 +225,9 @@ test('junction switch toggle triggers decaying recoil/flash pulse and renders vi
 
     // Locked switch triggers a locked recoil pulse.
     juice.onEvent({ type: 'locked', x: 9, y: 1 }, { world: w, sound });
-    assert.equal(juice.getRenderState().switchPulses[0].locked, true);
+    const lockedPulses = juice.getRenderState().switchPulses;
+    assert.equal(lockedPulses.length, 1);
+    assert.equal(lockedPulses[0].locked, true);
 
     // Malformed pulse, spark, and flash inputs are safely ignored without mutating pixels or throwing.
     const invalidFrame = renderer.draw({

@@ -124,10 +124,10 @@
         juice.triggerShake = function (duration, amp) {
             if (juice.reducedMotion) return;
             if (!(duration > 0) || !(amp > 0)) return;
-            if (amp >= juice.shakeAmp || juice.shakeTime <= 0) {
-                juice.shakeAmp = Math.max(juice.shakeAmp, amp);
-                juice.shakeDuration = Math.max(juice.shakeDuration, duration);
+            if (amp > juice.shakeAmp || juice.shakeTime <= 0) {
+                juice.shakeAmp = amp;
             }
+            juice.shakeDuration = Math.max(juice.shakeDuration, duration);
             juice.shakeTime = Math.max(juice.shakeTime, duration);
         };
 
