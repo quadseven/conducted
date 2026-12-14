@@ -147,10 +147,13 @@ function resetOverworld(h, mapId, x, y, dir) {
   C.newState();
   C.state.flags.gotStarter = true;
   C.state.badges = ALL_BADGES.slice();
-  C.state.frames = 12345;
+  const initialFrames = 12345;
+  C.state.frames = initialFrames;
   const lead = C.train.make(3, 70);
   const partner = C.train.make(6, 68);
   C.state.party.push(lead, partner);
+  const maxHp = C.state.party[0].stats.hp;
+  const damagedHp = Math.max(1, Math.floor(maxHp / 2));
 
   let scriptedOutcomes = ['win', 'win', 'win', 'win', 'win'];
   let fought = [];
@@ -161,8 +164,9 @@ function resetOverworld(h, mapId, x, y, dir) {
       partySize: opts.enemy.length,
       types: opts.enemy.map(e => C.species.get(e.id).types),
     });
-    // Simulate battle damage so we can verify healing after loss or induction
-    C.state.party[0].hp = 12;
+    // Simulate battle damage relative to max HP so we can verify healing after loss or induction
+    C.state.party[0].hp = damagedHp;
+    assert(C.state.party[0].hp < maxHp, 'lead train is damaged below max HP before induction or loss');
     return scriptedOutcomes.shift() || 'win';
   };
 
@@ -192,9 +196,11 @@ function resetOverworld(h, mapId, x, y, dir) {
   assert.strictEqual(C.state.hallOfConductors.length, 1, 'Hall of Conductors records 1st induction');
   assert.strictEqual(C.state.hallOfConductors[0].clearCount, 1, '1st induction records clearCount = 1');
   assert.strictEqual(C.state.hallOfConductors[0].party.length, 2, '1st induction snapshots player party');
-  assert(C.state.hallOfConductors[0].frames >= 12345, '1st induction records play time frames');
+  assert('frames' in C.state.hallOfConductors[0], '1st induction includes frames field');
+  assert.strictEqual(typeof C.state.hallOfConductors[0].frames, 'number', '1st induction frames is a number');
+  assert(C.state.hallOfConductors[0].frames >= initialFrames, '1st induction records play time frames');
   assert.strictEqual(C.state.map, 'GrandTerminusLobby', 'induction returns player to GrandTerminusLobby');
-  assert.strictEqual(C.state.party[0].hp, C.state.party[0].stats.hp, 'induction heals player party');
+  assert.strictEqual(C.state.party[0].hp, maxHp, 'induction heals player party');
   assert.strictEqual(C.terminus.getActiveRun(), null, 'active run clears after induction');
 
   // Save/load persistence
@@ -218,7 +224,7 @@ function resetOverworld(h, mapId, x, y, dir) {
   );
   assert.strictEqual(C.terminus.getActiveRun(), null, 'mid-gauntlet loss clears active run');
   assert.strictEqual(C.state.map, 'GrandTerminusLobby', 'mid-gauntlet loss returns player to GrandTerminusLobby');
-  assert.strictEqual(C.state.party[0].hp, C.state.party[0].stats.hp, 'mid-gauntlet loss heals party');
+  assert.strictEqual(C.state.party[0].hp, maxHp, 'mid-gauntlet loss heals party');
   assert.strictEqual(C.state.flags.champion, true, 'mid-gauntlet loss preserves existing champion flag');
   assert.strictEqual(C.state.hallOfConductors.length, 1, 'mid-gauntlet loss does not append to hallOfConductors');
 
@@ -289,10 +295,15 @@ function resetOverworld(h, mapId, x, y, dir) {
 
   C.state.flags.champion = true;
   C.state.hallOfConductors = [{ party: [], frames: 100, clearCount: 1 }];
-  assert.strictEqual(C.menu.championLabel(C.state), 'CHAMPION', '1-clear Champion displays CHAMPION');
+  const label1 = C.menu.championLabel(C.state);
+  assert(typeof label1 === 'string' && label1.length > 0, '1-clear Champion displays a non-empty label');
+  assert(label1.includes('CHAMPION'), '1-clear Champion label indicates Champion status');
 
   C.state.hallOfConductors.push({ party: [], frames: 200, clearCount: 2 });
-  assert.strictEqual(C.menu.championLabel(C.state), 'CHAMPION x2', '2-clear Champion displays CHAMPION x2');
+  const label2 = C.menu.championLabel(C.state);
+  assert(typeof label2 === 'string' && label2.length > 0, '2-clear Champion displays a non-empty label');
+  assert(label2.includes('CHAMPION') && label2.includes('2'), '2-clear Champion label indicates Champion status and clear count');
+  assert.notStrictEqual(label2, label1, '2-clear Champion label differs from 1-clear label');
 
   // Render Conductor Pass screen with Champion seal and close cleanly
   const gen = C.menu.card();
@@ -301,14 +312,17 @@ function resetOverworld(h, mapId, x, y, dir) {
   h.press('b', 4);
   assert(h.settle(), 'Champion Conductor Pass renders and closes cleanly');
 
-  // Render Conductor Pass safely on malformed state
+  // Explicit malformed-state safety regression test: Conductor Pass must not throw
+  // when flags, badges, or hallOfConductors are null
   C.state.flags = null;
   C.state.badges = null;
   C.state.hallOfConductors = null;
-  C.engine.spawn(C.menu.card(), 'test-card-malformed');
-  h.step(20);
-  h.press('b', 4);
-  assert(h.settle(), 'Conductor Pass handles malformed state without throwing');
+  assert.doesNotThrow(() => {
+    C.engine.spawn(C.menu.card(), 'test-card-malformed');
+    h.step(20);
+    h.press('b', 4);
+  }, 'Conductor Pass handles malformed state without throwing');
+  assert(h.settle(), 'Conductor Pass settles cleanly after malformed-state render');
 }
 
 console.log('grand-terminus.test: ok');

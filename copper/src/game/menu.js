@@ -13,15 +13,16 @@
   }
 
   function championLabel(st) {
-    const flags = (st && st.flags && typeof st.flags === 'object') ? st.flags : {};
+    if (!st || typeof st !== 'object') return '';
+    const flags = (st.flags && typeof st.flags === 'object') ? st.flags : {};
     if (!flags.champion) return '';
-    const hall = Array.isArray(st && st.hallOfConductors) ? st.hallOfConductors : [];
+    const hall = Array.isArray(st.hallOfConductors) ? st.hallOfConductors : [];
     const clears = Math.max(1, hall.length);
     return clears > 1 ? 'CHAMPION x' + clears : 'CHAMPION';
   }
 
   function* card() {
-    const st = CD.state || {};
+    const st = (CD.state && typeof CD.state === 'object') ? CD.state : {};
     const name = (typeof st.name === 'string' && st.name) ? st.name : 'ALEX';
     const badges = Array.isArray(st.badges) ? st.badges : [];
     const caught = (st.dex && st.dex.caught && typeof st.dex.caught === 'object') ? Object.keys(st.dex.caught).length : 0;
