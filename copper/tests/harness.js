@@ -8,20 +8,35 @@ const vm = require('vm');
 const zlib = require('zlib');
 
 const ROOT = path.join(__dirname, '..');
+let cachedScripts = null;
+let cachedCompiledScripts = null;
 
 function scripts() {
-  // our own page: collect the src attribute of each <script> tag with a plain scan
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const out = [];
-  let i = 0;
-  while ((i = html.indexOf('<script', i)) >= 0) {
-    const end = html.indexOf('>', i);
-    const tag = html.slice(i, end);
-    const at = tag.indexOf('src="');
-    if (at >= 0) out.push(tag.slice(at + 5, tag.indexOf('"', at + 5)));
-    i = end;
+  if (!cachedScripts) {
+    // our own page: collect the src attribute of each <script> tag with a plain scan
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const out = [];
+    let i = 0;
+    while ((i = html.indexOf('<script', i)) >= 0) {
+      const end = html.indexOf('>', i);
+      const tag = html.slice(i, end);
+      const at = tag.indexOf('src="');
+      if (at >= 0) out.push(tag.slice(at + 5, tag.indexOf('"', at + 5)));
+      i = end;
+    }
+    cachedScripts = out;
   }
-  return out;
+  return cachedScripts.slice();
+}
+
+function compiledScripts() {
+  if (!cachedCompiledScripts) {
+    cachedCompiledScripts = scripts().map(src => {
+      const code = fs.readFileSync(path.join(ROOT, src), 'utf8');
+      return new vm.Script(code, { filename: src });
+    });
+  }
+  return cachedCompiledScripts;
 }
 
 function load(opts) {
@@ -35,9 +50,8 @@ function load(opts) {
   };
   ctx.window = ctx; ctx.globalThis = ctx;
   vm.createContext(ctx);
-  for (const src of scripts()) {
-    const code = fs.readFileSync(path.join(ROOT, src), 'utf8');
-    vm.runInContext(code, ctx, { filename: src });
+  for (const script of compiledScripts()) {
+    script.runInContext(ctx);
   }
   const CD = ctx.CD;
   CD.clock.fixed = opts.hour === undefined ? 12 : opts.hour;   // tests run at noon unless asked
