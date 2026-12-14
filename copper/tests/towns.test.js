@@ -161,4 +161,24 @@ for (const home of STORY_HOMES) {
   assert.strictEqual(C.state.x, warp.x, home.label + ' returns to its door');
 }
 
+// ---------- MaglevMart and NuclearMart stock SPARK COIL (thunderstone) ----------
+{
+  assert.strictEqual(C.items.get('thunderstone').name, 'SPARK COIL', 'thunderstone item is SPARK COIL');
+  const origMart = C.town.mart;
+  const stocks = {};
+  try {
+    for (const martId of ['MaglevMart', 'NuclearMart']) {
+      const clerk = W.get(martId).npcs.find(n => n.sprite === 'clerk');
+      assert(clerk && clerk.talk, martId + ' has a clerk with talk script');
+      C.town.mart = function* (stock) { stocks[martId] = stock.slice(); };
+      const gen = clerk.talk();
+      while (!gen.next().done) {}
+      assert(Array.isArray(stocks[martId]), martId + ' clerk opens mart with a stock list');
+      assert(stocks[martId].includes('thunderstone'), martId + ' stock includes thunderstone (SPARK COIL)');
+    }
+  } finally {
+    C.town.mart = origMart;
+  }
+}
+
 console.log('towns.test: ok');
