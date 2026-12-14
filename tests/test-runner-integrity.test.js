@@ -14,9 +14,12 @@ const { Worker } = require('node:worker_threads');
 
 const RUNNER = path.join(__dirname, '..', 'tools', 'run-tests.js');
 const COPPER_WORKER = path.join(__dirname, '..', 'tools', 'copper-worker.js');
+const ROOT_WORKER = path.join(__dirname, '..', 'tools', 'root-worker.js');
 const COPPER_TESTS_DIR = path.join(__dirname, '..', 'copper', 'tests');
+const ROOT_TESTS_DIR = __dirname;
 const source = fs.readFileSync(RUNNER, 'utf8');
 const workerSource = fs.readFileSync(COPPER_WORKER, 'utf8');
+const rootWorkerSource = fs.readFileSync(ROOT_WORKER, 'utf8');
 let tempSuiteSeq = 0;
 
 // Creates unique temporary _tmp-runner-*.test.js files in copper/tests/ for
@@ -40,6 +43,27 @@ async function withTempCopperSuites(specs, fn) {
     }
 }
 
+// Creates unique temporary _tmp-runner-*.test.js files in tests/ for root
+// runner/worker tests and guarantees cleanup even if assertions throw.
+async function withTempRootSuites(specs, fn) {
+    const created = [];
+    const suites = {};
+    try {
+        for (const [label, code] of Object.entries(specs)) {
+            const name = '_tmp-runner-' + label + '-' + process.pid + '-' + Date.now() + '-' + (++tempSuiteSeq) + '.test.js';
+            const file = path.join(ROOT_TESTS_DIR, name);
+            created.push(file);
+            fs.writeFileSync(file, code, 'utf8');
+            suites[label] = 'tests/' + name;
+        }
+        return await fn(suites);
+    } finally {
+        for (const file of created) {
+            fs.rmSync(file, { force: true });
+        }
+    }
+}
+
 // The runner must never assemble a command line, and it must stay importable
 // without running anything. Both are checked before the runner is required
 // below, so a regression fails here instead of launching the suites again.
@@ -47,21 +71,26 @@ function testNoCommandLines() {
     for (const forbidden of ['child_process', 'spawnSync', 'spawn(', 'execSync', 'execFile', 'exec(']) {
         assert.ok(!source.includes(forbidden), 'the runner must not shell out (' + forbidden + ')');
         assert.ok(!workerSource.includes(forbidden), 'the copper worker must not shell out (' + forbidden + ')');
+        assert.ok(!rootWorkerSource.includes(forbidden), 'the root worker must not shell out (' + forbidden + ')');
     }
     for (const forbiddenEval of ['eval:', 'eval(']) {
         assert.ok(!source.includes(forbiddenEval), 'the runner must stay static without ' + forbiddenEval);
         assert.ok(!workerSource.includes(forbiddenEval), 'the copper worker must stay static without ' + forbiddenEval);
+        assert.ok(!rootWorkerSource.includes(forbiddenEval), 'the root worker must stay static without ' + forbiddenEval);
     }
     assert.ok(source.includes('require.main === module'),
         'the runner runs the suites only when it is the entry point, so this test can require it');
     assert.ok(workerSource.includes('require.main === module'),
         'the copper worker attaches parentPort listeners only when it is the entry point');
+    assert.ok(rootWorkerSource.includes('require.main === module'),
+        'the root worker attaches parentPort listeners only when it is the entry point');
 }
 
 testNoCommandLines();
 
-const { discover, NOT_HEADLESS, SUITE_DIRS, run, runAll } = require(RUNNER);
+const { discover, NOT_HEADLESS, SUITE_DIRS, isSyncRootSuite, run, runAll } = require(RUNNER);
 const { resolveCopperSuite } = require(COPPER_WORKER);
+const { resolveRootSuite } = require(ROOT_WORKER);
 
 // Every suite the runner finds is a plain file in a suite directory. Nothing
 // outside those directories is ever run, and no name can point elsewhere.
@@ -341,17 +370,186 @@ async function testRunAllPersistentCopperRecovery() {
     );
 }
 
+// tools/root-worker.js strictly rejects invalid paths and isolates globals + require.cache.
+async function testRootWorkerRejectsInvalidPathsAndIsolatesState() {
+    const invalidPaths = [
+        '',
+        '../package.json',
+        'tests/../../package.json',
+        'copper/tests/smoke.test.js',
+        'tests/helper.js',
+        'tests/sub/nested.test.js',
+        'tests\\core-integrity.test.js',
+        '/etc/passwd',
+        'core-integrity.test.js\0.txt',
+    ];
+
+    for (const bad of invalidPaths) {
+        assert.equal(resolveRootSuite(bad), null, 'resolveRootSuite rejects ' + JSON.stringify(bad));
+    }
+    assert.ok(
+        resolveRootSuite('tests/core-integrity.test.js').endsWith(path.join('tests', 'core-integrity.test.js')),
+        'resolveRootSuite accepts repo-relative tests/*.test.js'
+    );
+    assert.ok(
+        resolveRootSuite('core-integrity.test.js').endsWith(path.join('tests', 'core-integrity.test.js')),
+        'resolveRootSuite accepts basename *.test.js'
+    );
+
+    const w = new Worker(ROOT_WORKER, { stdout: true, stderr: true });
+    try {
+        let nextId = 0;
+        const send = suite => new Promise((resolve, reject) => {
+            const id = ++nextId;
+            const onMsg = msg => {
+                if (!msg || msg.id !== id) return;
+                w.off('message', onMsg);
+                w.off('error', onErr);
+                resolve(msg);
+            };
+            const onErr = err => {
+                w.off('message', onMsg);
+                w.off('error', onErr);
+                reject(err);
+            };
+            w.on('message', onMsg);
+            w.on('error', onErr);
+            w.postMessage({ id, suite });
+        });
+
+        for (const bad of invalidPaths) {
+            const res = await send(bad);
+            assert.equal(res.ok, false, 'root worker rejects invalid suite ' + JSON.stringify(bad));
+            assert.match(res.output, /Invalid root suite path/, 'root worker explains invalid suite rejection');
+        }
+
+        await withTempRootSuites(
+            {
+                mutate: [
+                    'global.__tmpRootIsolationMarker = "leaked";',
+                    'const constants = require("../js/constants.js");',
+                    'constants.__tmpRootCacheMarker = "cached-leak";',
+                    'console.log("root-worker-mutated");',
+                ].join('\n') + '\n',
+                verify: [
+                    'const assert = require("node:assert/strict");',
+                    'assert.equal(global.__tmpRootIsolationMarker, undefined, "global mutations are cleared between suites");',
+                    'const constants = require("../js/constants.js");',
+                    'assert.equal(constants.__tmpRootCacheMarker, undefined, "js/ require.cache entries are cleared between suites");',
+                    'console.log("root-worker-isolated");',
+                ].join('\n') + '\n',
+            },
+            async ({ mutate, verify }) => {
+                const first = await send(mutate);
+                assert.equal(first.ok, true, 'root worker runs valid suite after invalid paths: ' + first.output);
+                assert.match(first.output, /root-worker-mutated/, 'first root suite stdout is captured');
+
+                const second = await send(verify);
+                assert.equal(second.ok, true, 'consecutive root suite sees clean globals and require.cache: ' + second.output);
+                assert.match(second.output, /root-worker-isolated/, 'second root suite stdout is captured');
+            }
+        );
+    } finally {
+        await w.terminate();
+    }
+}
+
+// Running synchronous tests/*.test.js suites via runAll preserves order/output and classifies non-sync suites safely.
+async function testRunAllPersistentRootOrderAndOutput() {
+    assert.equal(isSyncRootSuite('tests/core-integrity.test.js'), true, 'synchronous root suite uses persistent root slot');
+    assert.equal(isSyncRootSuite('tests/dispatch-logic.test.js'), false, 'node:test suite stays on one-shot run()');
+    assert.equal(isSyncRootSuite('tests/test-runner-integrity.test.js'), false, 'worker_threads suite stays on one-shot run()');
+    assert.equal(isSyncRootSuite('tests/traindex-page.test.js'), false, 'timer suite stays on one-shot run()');
+    assert.equal(isSyncRootSuite('tests/whiteout-defeat.test.js'), false, 'Promise suite stays on one-shot run()');
+    assert.equal(isSyncRootSuite('copper/tests/smoke.test.js'), false, 'copper suite is not classified as root suite');
+    assert.equal(isSyncRootSuite('tests/../package.json'), false, 'traversal path is rejected by isSyncRootSuite');
+
+    await withTempRootSuites(
+        {
+            first: 'console.log("root-order-first");\n',
+            second: 'console.log("root-order-second");\n',
+        },
+        async ({ first, second }) => {
+            const rootSuites = [first, second];
+            const results = await runAll(rootSuites, { concurrency: 1 });
+            assert.deepEqual(
+                results.map(r => r.suite),
+                rootSuites,
+                'persistent root worker preserves exact input order'
+            );
+            for (const { suite, outcome } of results) {
+                assert.equal(outcome.ok, true, suite + ' passes on persistent root worker: ' + outcome.output);
+            }
+            assert.match(results[0].outcome.output, /root-order-first/, 'first root suite captures its own output');
+            assert.match(results[1].outcome.output, /root-order-second/, 'second root suite captures its own output');
+            assert.notEqual(results[0].outcome.output, results[1].outcome.output, 'each root suite keeps its own captured output');
+        }
+    );
+}
+
+// Persistent root workers recover cleanly if a suite throws or exits dynamically (code 1 or 0).
+async function testRunAllPersistentRootRecovery() {
+    await withTempRootSuites(
+        {
+            throwSuite: 'console.log("root before throw"); throw new Error("root intentional boom");\n',
+            exitSuite: 'console.log("root before exit 1"); process["exit"](1);\n',
+            exitZeroSuite: 'console.log("root before exit 0"); process["exit"](0);\n',
+            okSuite: 'console.log("root recovered ok");\n',
+        },
+        async ({ throwSuite, exitSuite, exitZeroSuite, okSuite }) => {
+            assert.equal(isSyncRootSuite(exitSuite), true, 'dynamic exit fixture routes through persistent root slot');
+            assert.equal(isSyncRootSuite(exitZeroSuite), true, 'dynamic exit(0) fixture routes through persistent root slot');
+
+            const suites = [
+                throwSuite,
+                okSuite,
+                exitSuite,
+                okSuite,
+                exitZeroSuite,
+                okSuite,
+            ];
+            const results = await runAll(suites, { concurrency: 1 });
+            assert.deepEqual(results.map(r => r.suite), suites, 'root recovery run preserves exact suite order');
+
+            assert.equal(results[0].outcome.ok, false, 'throwing root suite reports failure');
+            assert.match(results[0].outcome.output, /root before throw/, 'stdout before throw is captured');
+            assert.match(results[0].outcome.output, /root intentional boom/, 'thrown error message is captured');
+
+            assert.equal(results[1].outcome.ok, true, 'root suite after throw passes: ' + results[1].outcome.output);
+            assert.match(results[1].outcome.output, /root recovered ok/, 'recovered root worker captures next suite output');
+
+            assert.equal(results[2].outcome.ok, false, 'exit(1) root suite reports failure');
+            assert.match(results[2].outcome.output, /root before exit 1/, 'stdout before exit(1) is captured');
+
+            assert.equal(results[3].outcome.ok, true, 'root suite after exit(1) passes on respawned worker: ' + results[3].outcome.output);
+            assert.match(results[3].outcome.output, /root recovered ok/, 'respawned root worker captures next suite output');
+
+            assert.equal(results[4].outcome.ok, false, 'exit(0) without protocol message reports failure');
+            assert.match(results[4].outcome.output, /root before exit 0/, 'stdout before exit(0) is captured');
+            assert.match(results[4].outcome.output, /worker exited unexpectedly/, 'exit(0) reports unexpected worker exit');
+
+            assert.equal(results[5].outcome.ok, true, 'root suite after exit(0) passes on respawned worker: ' + results[5].outcome.output);
+            assert.match(results[5].outcome.output, /root recovered ok/, 'respawned root worker captures next suite output after exit(0)');
+        }
+    );
+}
+
 (async () => {
     testDiscovery();
     testSkippedSuitesAreExplained();
-    await testRunningASuite();
-    await testRunAllConcurrencyLimit();
-    await testRunAllPreservesOrder();
-    await testRunAllPreservesFailures();
     await testRunAllEnvConcurrency();
-    await testCopperWorkerRejectsInvalidPaths();
-    await testRunAllPersistentCopperOrderAndOutput();
-    await testRunAllPersistentCopperRecovery();
+    await Promise.all([
+        testRunningASuite(),
+        testRunAllConcurrencyLimit(),
+        testRunAllPreservesOrder(),
+        testRunAllPreservesFailures(),
+        testCopperWorkerRejectsInvalidPaths(),
+        testRunAllPersistentCopperOrderAndOutput(),
+        testRunAllPersistentCopperRecovery(),
+        testRootWorkerRejectsInvalidPathsAndIsolatesState(),
+        testRunAllPersistentRootOrderAndOutput(),
+        testRunAllPersistentRootRecovery(),
+    ]);
     console.log('Test runner integrity tests passed');
 })().catch(err => {
     console.error(err.stack || err);
