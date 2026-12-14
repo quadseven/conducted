@@ -26,10 +26,15 @@
   #pad[hidden] { display: none; }
   #dpad, #pad .btn { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
   #dpad { width: clamp(112px, 36vw, 144px); height: clamp(112px, 36vw, 144px); left: max(20px, env(safe-area-inset-left)); top: calc(50% - 76px); }
-  #dpad svg { width: 100%; height: 100%; display: block; }
+  #dpad svg { width: 100%; height: 100%; display: block; pointer-events: none; }
   #dpad .dpad-arrows { fill: var(--dpad-arrow); }
   #dpad .hl { opacity: 0; transition: opacity .05s; }
   #dpad.up .hl.u, #dpad.down .hl.d, #dpad.left .hl.l, #dpad.right .hl.r { opacity: .28; }
+  #dpad .dpad-dir { position: absolute; width: 34%; height: 34%; min-width: 24px; min-height: 24px; background: transparent; border-radius: 8px; }
+  #dpad .dpad-up { left: 33%; top: 0; }
+  #dpad .dpad-down { left: 33%; bottom: 0; }
+  #dpad .dpad-left { left: 0; top: 33%; }
+  #dpad .dpad-right { right: 0; top: 33%; }
   #pad .btn { border: 0; padding: 0; margin: 0; cursor: pointer; font: 800 20px/1 ui-sans-serif, system-ui, sans-serif; }
   #pad .ab { width: clamp(56px, 17vw, 68px); height: clamp(56px, 17vw, 68px); border-radius: 50%; color: #3b1509;
     background: radial-gradient(circle at 35% 30%, #f4b48c 0, #d9824f 45%, #a8532f 90%);
@@ -37,7 +42,7 @@
   #pad .ab.on { transform: translateY(3px); box-shadow: 0 2px 0 #6a2e18, 0 4px 8px rgba(0,0,0,.4); }
   #pad .ab[data-btn=a] { right: max(20px, env(safe-area-inset-right)); top: calc(50% - 82px); }
   #pad .ab[data-btn=b] { right: calc(max(20px, env(safe-area-inset-right)) + clamp(64px, 20vw, 80px)); top: calc(50% - 34px); }
-  #pad .pill { min-width: 72px; width: clamp(88px, 26vw, 112px); height: 44px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .16em; color: #cfc6e6;
+  #pad .pill { min-width: 88px; min-height: 36px; width: clamp(88px, 26vw, 112px); height: 44px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .16em; color: #cfc6e6;
     background: linear-gradient(#473e5f, #352d49); box-shadow: 0 4px 0 #0d0a14, 0 7px 14px rgba(0,0,0,.45); }
   #pad .pill.on { transform: translateY(2px); box-shadow: 0 2px 0 #0d0a14, 0 3px 8px rgba(0,0,0,.45); }
   #pad .pill[data-btn=select] { right: calc(50% + 10px); bottom: max(28px, calc(env(safe-area-inset-bottom) + 12px)); }
@@ -47,7 +52,7 @@
   body.landscape #pad .ab { width: var(--ab-size); height: var(--ab-size); font-size: clamp(16px, 2.2vw, 20px); }
   body.landscape #pad .ab[data-btn=a] { right: max(14px, env(safe-area-inset-right)); top: calc(50% - clamp(46px, 15vh, 62px)); }
   body.landscape #pad .ab[data-btn=b] { right: calc(max(14px, env(safe-area-inset-right)) + var(--ab-gap)); top: calc(50% - clamp(6px, 3vh, 14px)); }
-  body.landscape #pad .pill { width: clamp(78px, 11vw, 108px); height: 44px; }
+  body.landscape #pad .pill { min-width: 88px; min-height: 36px; width: clamp(88px, 11vw, 108px); height: 44px; }
   body.landscape #pad .pill[data-btn=select] { left: max(14px, env(safe-area-inset-left)); right: auto; bottom: auto; top: max(14px, env(safe-area-inset-top)); }
   body.landscape #pad .pill[data-btn=start] { left: auto; right: max(14px, env(safe-area-inset-right)); bottom: auto; top: max(14px, env(safe-area-inset-top)); }
 
@@ -91,7 +96,7 @@
 <p id="help"><kbd>&#8593;&#8595;&#8592;&#8594;</kbd>/<kbd>WASD</kbd> move &nbsp; <kbd>Z</kbd> A &nbsp; <kbd>X</kbd> B (hold to run) &nbsp; <kbd>Enter</kbd> START &nbsp; <kbd>M</kbd> sound &nbsp;&middot;&nbsp; every pixel and note is made in code</p>
 </main>
 <nav id="pad" aria-label="Touch game controls" hidden>
-  <div id="dpad" role="group" aria-label="Direction pad">
+  <div id="dpad" role="group" aria-label="Directional pad">
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <g fill="#0a0812" transform="translate(0 4)"><rect x="33" y="0" width="34" height="100" rx="8"/><rect x="0" y="33" width="100" height="34" rx="8"/></g>
       <g fill="#3c3450"><rect x="33" y="0" width="34" height="100" rx="8"/><rect x="0" y="33" width="100" height="34" rx="8"/></g>
@@ -99,11 +104,15 @@
       <circle cx="50" cy="50" r="9" fill="#2a2438"/>
       <g class="dpad-arrows" fill="#b8afd4"><path d="M50 8l7 9H43z"/><path d="M50 92l7-9H43z"/><path d="M8 50l9-7v14z"/><path d="M92 50l-9-7v14z"/></g>
     </svg>
+    <button type="button" class="btn dpad-dir dpad-up" data-btn="up" aria-label="Move up"></button>
+    <button type="button" class="btn dpad-dir dpad-down" data-btn="down" aria-label="Move down"></button>
+    <button type="button" class="btn dpad-dir dpad-left" data-btn="left" aria-label="Move left"></button>
+    <button type="button" class="btn dpad-dir dpad-right" data-btn="right" aria-label="Move right"></button>
   </div>
-  <button class="btn ab" data-btn="b" aria-label="B">B</button>
-  <button class="btn ab" data-btn="a" aria-label="A">A</button>
-  <button class="btn pill" data-btn="select" aria-label="Select">SELECT</button>
-  <button class="btn pill" data-btn="start" aria-label="Start">START</button>
+  <button type="button" class="btn ab" data-btn="b" aria-label="B">B</button>
+  <button type="button" class="btn ab" data-btn="a" aria-label="A">A</button>
+  <button type="button" class="btn pill" data-btn="select" aria-label="Select">SELECT</button>
+  <button type="button" class="btn pill" data-btn="start" aria-label="Start">START</button>
 </nav>
 <button id="pad-toggle" type="button" aria-label="Toggle touch controller" aria-pressed="false" title="Toggle on-screen controller">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -117,6 +126,7 @@
 <div id="a11y-live-polite" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="a11y-live-assertive" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 <script src="../js/a11y-announcer.js"></script>
+<script src="../js/shared/a11y-controls.js"></script>
 <script src="src/core/gfx.js"></script>
 <script src="src/core/font.js"></script>
 <script src="src/core/input.js"></script>
