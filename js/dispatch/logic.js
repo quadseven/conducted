@@ -606,25 +606,30 @@
     }
 
     // Contact between two trains: coupling if gentle and same-way, else crash.
-    function contact(world, a, b) {
-        const pa = trainPoints(a), pb = trainPoints(b);
-        let best = Infinity, bi = 0, bj = 0;
+    function contact(world, a, b, pa, pb) {
+        pa = pa || trainPoints(a);
+        pb = pb || trainPoints(b);
+        let bestSq = Infinity, bi = 0, bj = 0;
         for (let i = 0; i < pa.length; i++) {
+            const ax = pa[i].x, ay = pa[i].y;
             for (let j = 0; j < pb.length; j++) {
-                const d = Math.hypot(pa[i].x - pb[j].x, pa[i].y - pb[j].y);
-                if (d < best) { best = d; bi = i; bj = j; }
+                const dx = ax - pb[j].x;
+                const dy = ay - pb[j].y;
+                const dSq = dx * dx + dy * dy;
+                if (dSq < bestSq) { bestSq = dSq; bi = i; bj = j; }
             }
         }
-        const pr = [a, b];
-        const isCatch = pr.includes(world.player) && pr.includes(world.runaway);
-        if (isCatch && !world.runaway.coupled && best <= TUNING.coupleDistance) {
+        const isCatch = (a === world.player && b === world.runaway) || (a === world.runaway && b === world.player);
+        const coupleDistSq = TUNING.coupleDistance * TUNING.coupleDistance;
+        if (isCatch && !world.runaway.coupled && bestSq <= coupleDistSq) {
             const endA = bi === 0 || bi === pa.length - 1;
             const endB = bj === 0 || bj === pb.length - 1;
             const same = pa[bi].dx * pb[bj].dx + pa[bi].dy * pb[bj].dy > 0.6;
             const gentle = Math.abs(a.speed - b.speed) <= TUNING.coupleSpeed;
             if (endA && endB && same && gentle) return { type: 'couple', x: (pa[bi].x + pb[bj].x) / 2, y: (pa[bi].y + pb[bj].y) / 2 };
         }
-        if (best <= TUNING.crashDistance) {
+        const crashDistSq = TUNING.crashDistance * TUNING.crashDistance;
+        if (bestSq <= crashDistSq) {
             if (isCatch && world.runaway.coupled) return null;
             return { type: 'crash', x: (pa[bi].x + pb[bj].x) / 2, y: (pa[bi].y + pb[bj].y) / 2 };
         }
@@ -654,14 +659,27 @@
                 world.events.push({ type: 'caught' });
             }
         }
+        const services = [];
         for (const t of world.trains) {
-            if (t.kind !== 'service' || t.gone) continue;
-            const occ = new Set();
-            for (const o of world.trains) {
-                if (o === t || o.gone || o.kind !== 'service') continue;
-                for (const pt of trainPoints(o)) occ.add(key(Math.floor(pt.x), Math.floor(pt.y)));
+            if (t.kind === 'service' && !t.gone) services.push(t);
+        }
+        if (services.length === 1) {
+            updateService(world, services[0], dt, new Set());
+        } else if (services.length > 1) {
+            const serviceTiles = services.map(s => {
+                const tiles = [];
+                for (const pt of trainPoints(s)) tiles.push(key(Math.floor(pt.x), Math.floor(pt.y)));
+                return tiles;
+            });
+            for (let i = 0; i < services.length; i++) {
+                const occ = new Set();
+                for (let j = 0; j < services.length; j++) {
+                    if (j === i) continue;
+                    const tiles = serviceTiles[j];
+                    for (let k = 0; k < tiles.length; k++) occ.add(tiles[k]);
+                }
+                updateService(world, services[i], dt, occ);
             }
-            updateService(world, t, dt, occ);
         }
         for (const t of world.trains) {
             if (t.gone || t.speed <= 0) continue;
@@ -693,9 +711,10 @@
         world.trains = world.trains.filter(t => !t.gone);
         // Contacts.
         const live = world.trains;
+        const ptsByTrain = live.length > 1 ? live.map(trainPoints) : null;
         for (let i = 0; i < live.length; i++) {
             for (let j = i + 1; j < live.length; j++) {
-                const c = contact(world, live[i], live[j]);
+                const c = contact(world, live[i], live[j], ptsByTrain[i], ptsByTrain[j]);
                 if (!c) continue;
                 if (c.type === 'couple') {
                     const shared = (p.speed + r.speed) / 2;
