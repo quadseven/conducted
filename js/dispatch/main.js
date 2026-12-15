@@ -388,7 +388,16 @@
     let modeTimer = 0;
     let chuffPhase = 0;
     const held = { power: false, brake: false };
+    const holdButtons = Array.from(document.querySelectorAll('[data-hold]'));
+    const actButtons = Array.from(document.querySelectorAll('[data-act]'));
     const popups = [];
+
+    function releaseAllHolds() {
+        held.power = false;
+        held.brake = false;
+        for (const btn of holdButtons) btn.classList.remove('down');
+        for (const btn of actButtons) btn.classList.remove('down');
+    }
 
     function setMessage(str) { hud.msg.textContent = str; }
 
@@ -399,6 +408,7 @@
     }
 
     function attract() {
+        releaseAllHolds();
         mode = 'title';
         juice.reset();
         popups.length = 0;
@@ -417,6 +427,7 @@
     }
 
     function newRound(score, keepStreak) {
+        releaseAllHolds();
         const seed = 1 + Math.floor(Math.random() * 99999);
         juice.reset({ keepStreak: Boolean(keepStreak) });
         popups.length = 0;
@@ -451,8 +462,8 @@
         if (!L.reversePlayer(world)) setMessage(world.player.coupled ? 'Coupled: brake to a stop instead.' : 'Stop the engine before reversing.');
     }
     function togglePause() {
-        if (mode === 'play') { mode = 'pause'; banner = { title: 'PAUSED', sub: 'PRESS P OR TAP TO RESUME' }; sound.stop(); }
-        else if (mode === 'pause') { mode = 'play'; banner = null; sound.play(world.seed, 57); }
+        if (mode === 'play') { releaseAllHolds(); mode = 'pause'; banner = { title: 'PAUSED', sub: 'PRESS P OR TAP TO RESUME' }; sound.stop(); }
+        else if (mode === 'pause') { releaseAllHolds(); mode = 'play'; banner = null; sound.play(world.seed, 57); }
     }
     function toggleMute() {
         sound.setMuted(!sound.muted);
@@ -485,7 +496,8 @@
         if (up === 'A' || up === 'B' || up === 'C') gate(up);
     });
     window.addEventListener('keyup', e => { if (KEYS[e.key]) held[KEYS[e.key]] = false; });
-    window.addEventListener('blur', () => { held.power = held.brake = false; });
+    window.addEventListener('blur', releaseAllHolds);
+    window.addEventListener('pagehide', releaseAllHolds);
 
     // Tap the map: the nearest set of points or gate within reach toggles.
     canvas.addEventListener('pointerdown', e => {
@@ -505,9 +517,9 @@
         if (bestAct) bestAct();
     });
 
-    for (const btn of document.querySelectorAll('[data-hold]')) {
+    for (const btn of holdButtons) {
         const k = btn.getAttribute('data-hold');
-        const on = e => { e.preventDefault(); sound.unlock(); held[k] = true; btn.classList.add('down'); if (btn.setPointerCapture) try { btn.setPointerCapture(e.pointerId); } catch (err) { warn('setPointerCapture failed:', err); } };
+        const on = e => { e.preventDefault(); sound.unlock(); held[k] = true; btn.classList.add('down'); if (btn.setPointerCapture && e.pointerId !== undefined) try { btn.setPointerCapture(e.pointerId); } catch (err) { warn('setPointerCapture failed:', err); } };
         const off = () => { held[k] = false; btn.classList.remove('down'); };
         btn.addEventListener('pointerdown', on);
         btn.addEventListener('pointerup', off);
@@ -520,10 +532,51 @@
         'gate-A': () => gate('A'), 'gate-B': () => gate('B'), 'gate-C': () => gate('C'),
         'points-1': () => throwPoints('P1'), 'points-2': () => throwPoints('P2'), 'points-3': () => throwPoints('P3')
     };
-    for (const btn of document.querySelectorAll('[data-act]')) {
-        btn.addEventListener('click', e => { e.preventDefault(); sound.unlock(); const f = ACTIONS[btn.getAttribute('data-act')]; if (f) f(); });
+    const IMMEDIATE_ACTS = new Set([
+        'next', 'reverse', 'points-1', 'points-2', 'points-3', 'gate-A', 'gate-B', 'gate-C'
+    ]);
+    for (const btn of actButtons) {
+        const act = btn.getAttribute('data-act');
+        const run = () => {
+            sound.unlock();
+            const f = ACTIONS[act];
+            if (f) f();
+        };
+        if (IMMEDIATE_ACTS.has(act)) {
+            const on = e => {
+                if (e.pointerType === 'mouse' && e.button !== undefined && e.button !== 0) return;
+                e.preventDefault();
+                btn.classList.add('down');
+                if (btn.setPointerCapture && e.pointerId !== undefined) {
+                    try { btn.setPointerCapture(e.pointerId); } catch (err) { warn('setPointerCapture failed:', err); }
+                }
+                run();
+            };
+            const off = () => { btn.classList.remove('down'); };
+            btn.addEventListener('pointerdown', on);
+            btn.addEventListener('pointerup', off);
+            btn.addEventListener('pointercancel', off);
+            btn.addEventListener('lostpointercapture', off);
+            btn.addEventListener('contextmenu', e => e.preventDefault());
+            // Keyboard activation (Enter/Space on a focused button) dispatches click with detail === 0.
+            btn.addEventListener('click', e => {
+                if (e.detail !== 0) return;
+                e.preventDefault();
+                run();
+            });
+        } else {
+            btn.addEventListener('click', e => {
+                e.preventDefault();
+                run();
+            });
+        }
     }
-    document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') togglePause(); });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            releaseAllHolds();
+            if (mode === 'play') togglePause();
+        }
+    });
 
     // ------------------------------------------------------------------
     // Events from the simulation
@@ -561,6 +614,7 @@
                     break;
                 case 'caught':
                 case 'secured':
+                    releaseAllHolds();
                     sound.fx('whistle');
                     setTimeout(() => sound.fx('clear'), 500);
                     mode = 'clear';
@@ -569,6 +623,7 @@
                     setMessage(ev.type === 'caught' ? 'Runaway brought to a stand. Bonus awarded.' : 'The sand drag held her. Smaller bonus.');
                     break;
                 case 'crash':
+                    releaseAllHolds();
                     sound.fx('crash');
                     sound.stop();
                     burst(ev.x, ev.y);
@@ -674,7 +729,9 @@
     function updateHud(warn) {
         const p = world.player, r = world.runaway;
         const pv = p ? p.speed : 0, rv = r ? r.speed : 0;
-        const key = [mode, round, world.score, best, world.onTime, pv.toFixed(1), rv.toFixed(1), warn ? [...warn].join('') : ''].join('|');
+        const gateKey = world.layout.gates.map(g => (g.red ? '1' : '0')).join('');
+        const switchKey = world.layout.switches.map(t => (t.sw.diverge ? '1' : '0')).join('');
+        const key = [mode, round, world.score, best, world.onTime, pv.toFixed(1), rv.toFixed(1), warn ? [...warn].join('') : '', gateKey, switchKey].join('|');
         if (key === lastHud) return;
         lastHud = key;
         hud.round.textContent = mode === 'title' ? '-' : String(round);
@@ -712,6 +769,6 @@
     attract();
     hud.mute.textContent = sound.muted ? 'Sound off' : 'Sound on';
     requestAnimationFrame(loop);
-    api.mounted = { juice };
+    api.mounted = { juice, held, releaseAllHolds };
     return api;
 });
