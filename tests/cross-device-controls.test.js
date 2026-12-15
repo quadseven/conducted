@@ -7,11 +7,15 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const {
   DEFAULT_POLL_INTERVAL_MS,
   createWaitForFunction,
   resolveChromeOrSkip,
+  startStaticServer,
   launchBrowser,
 } = require(path.join(__dirname, '..', 'tools', 'cdp-browser.js'));
 
@@ -167,6 +171,114 @@ async function testCdpPollingPolicy() {
       'waitForFunction should throw a descriptive timeout error with last value'
     );
     assert.ok(sleeps.length > 0 && sleeps.every(ms => ms === DEFAULT_POLL_INTERVAL_MS));
+  }
+}
+
+function sendHttpRequest(port, method, reqPath) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        method,
+        path: reqPath,
+        agent: false,
+      },
+      res => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => {
+          resolve({
+            statusCode: res.statusCode,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+          });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function testStaticServerCaching() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'conducted-static-cache-'));
+  try {
+    const scriptPath = path.join(tmpDir, 'app.js');
+    const subDir = path.join(tmpDir, 'subdir');
+    const v1Content = 'window.__v = "v1-caf\\u00e9"; // café\n';
+    const v2Content = 'window.__v = "v2-updated-payload";\n';
+    fs.writeFileSync(scriptPath, v1Content, 'utf8');
+    fs.mkdirSync(subDir);
+
+    const server1 = await startStaticServer(tmpDir);
+    try {
+      const get1 = await sendHttpRequest(server1.port, 'GET', '/app.js');
+      assert.equal(get1.statusCode, 200, 'initial GET should return 200');
+      assert.equal(get1.headers['cache-control'], 'public, max-age=60', 'GET should set Cache-Control: public, max-age=60');
+      assert.equal(get1.headers['content-type'], 'application/javascript; charset=utf-8', 'GET should set JS Content-Type');
+      assert.equal(
+        get1.headers['content-length'],
+        String(Buffer.byteLength(v1Content, 'utf8')),
+        'GET should report exact byte Content-Length'
+      );
+      assert.equal(get1.body.toString('utf8'), v1Content, 'GET should return initial file contents');
+
+      const head1 = await sendHttpRequest(server1.port, 'HEAD', '/app.js');
+      assert.equal(head1.statusCode, 200, 'HEAD should return 200');
+      assert.equal(head1.headers['cache-control'], 'public, max-age=60', 'HEAD should set Cache-Control: public, max-age=60');
+      assert.equal(head1.headers['content-type'], 'application/javascript; charset=utf-8', 'HEAD should set JS Content-Type');
+      assert.equal(
+        head1.headers['content-length'],
+        String(Buffer.byteLength(v1Content, 'utf8')),
+        'HEAD should report exact byte Content-Length'
+      );
+      assert.equal(head1.body.length, 0, 'HEAD response body must be empty');
+
+      // Modify file on disk; same server instance should serve cached bytes.
+      fs.writeFileSync(scriptPath, v2Content, 'utf8');
+      const get2 = await sendHttpRequest(server1.port, 'GET', '/app.js');
+      assert.equal(get2.statusCode, 200, 'cached GET should return 200');
+      assert.equal(get2.headers['cache-control'], 'public, max-age=60', 'cached GET should preserve Cache-Control');
+      assert.equal(
+        get2.headers['content-length'],
+        String(Buffer.byteLength(v1Content, 'utf8')),
+        'cached GET should preserve cached Content-Length'
+      );
+      assert.equal(get2.body.toString('utf8'), v1Content, 'same server should return cached bytes after disk write');
+
+      // Security and error handling must remain intact.
+      const traversal = await sendHttpRequest(server1.port, 'GET', '/%2e%2e/package.json');
+      assert.equal(traversal.statusCode, 403, 'path traversal must return 403');
+
+      const missing = await sendHttpRequest(server1.port, 'GET', '/does-not-exist.js');
+      assert.equal(missing.statusCode, 404, 'missing file must return 404');
+
+      const dirRes = await sendHttpRequest(server1.port, 'GET', '/subdir');
+      assert.equal(dirRes.statusCode, 404, 'directory request must return 404');
+
+      const postRes = await sendHttpRequest(server1.port, 'POST', '/app.js');
+      assert.equal(postRes.statusCode, 405, 'POST request must return 405');
+    } finally {
+      await server1.close();
+    }
+
+    // A fresh server instance must read the updated file from disk.
+    const server2 = await startStaticServer(tmpDir);
+    try {
+      const getFresh = await sendHttpRequest(server2.port, 'GET', '/app.js');
+      assert.equal(getFresh.statusCode, 200, 'fresh server GET should return 200');
+      assert.equal(
+        getFresh.headers['content-length'],
+        String(Buffer.byteLength(v2Content, 'utf8')),
+        'fresh server should report updated Content-Length'
+      );
+      assert.equal(getFresh.body.toString('utf8'), v2Content, 'fresh server should serve updated file bytes');
+    } finally {
+      await server2.close();
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
@@ -465,6 +577,7 @@ async function assertMobileViewportLayoutAndControls(browser, vp, orientationCla
 async function main() {
   testMissingChromePolicy();
   await testCdpPollingPolicy();
+  await testStaticServerCaching();
 
   const resolved = resolveChromeOrSkip();
   if (!resolved.available) {
