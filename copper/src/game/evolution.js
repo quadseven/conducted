@@ -16,7 +16,7 @@
       spark: 0,
       update() {},
       draw(s) {
-        t0++;
+        if (!U.prefersReducedMotion()) t0++;
         for (let y = 0; y < 112; y++) s.hline(0, y, SW, mix('#1a1430', '#3a2a58', y / 112));
         // slow rotating rays of light behind the train
         const cx = 120, cy = 58;
@@ -66,21 +66,30 @@
     }
     yield* U.say(`What? ${oldName} is evolving!`);
     CD.audio.music('evolve');
-    // silhouette flicker: gap between swaps shrinks from 24 frames to 2, holding at 2 until elapsed > 200
+    // Silhouette transition: cap swaps at >= 20 frames (<= 1.5 Hz at 60 fps, WCAG 2.2 SC 2.3.1 / G19).
+    // Under reduced motion, avoid oscillating flicker and transition cleanly in a single step.
+    const MIN_SWAP_GAP = 20;
+    const reduced = U.prefersReducedMotion();
     yield* E.tween(20, v => { sc.sil = v; sc.rays = v; });
-    let gap = 24, elapsed = 0, swaps = 0;
-    while (gap > 2 || elapsed <= 200) {
-      for (let f = 0; f < gap; f++) {
+    if (reduced) {
+      for (let f = 0; f < 40; f++) {
         if (!forced && I.pressed.b) { cancelled = true; break; }
         yield;
       }
-      if (cancelled) break;
-      showNew = !showNew;
-      sc.spriteId = showNew ? into : from;
-      CD.audio.sfx('expfill', swaps++);
-      elapsed += gap;
-      gap = Math.max(2, Math.floor(gap * 0.86));
-      if (gap <= 2 && elapsed > 200) break;
+    } else {
+      let gap = 24, elapsed = 0, swaps = 0;
+      while (elapsed <= 200 || !showNew) {
+        for (let f = 0; f < gap; f++) {
+          if (!forced && I.pressed.b) { cancelled = true; break; }
+          yield;
+        }
+        if (cancelled) break;
+        showNew = !showNew;
+        sc.spriteId = showNew ? into : from;
+        CD.audio.sfx('expfill', swaps++);
+        elapsed += gap;
+        gap = Math.max(MIN_SWAP_GAP, gap - 2);
+      }
     }
     if (cancelled) {
       CD.audio.sfx('cancel');
@@ -99,14 +108,14 @@
     }
     showNew = true;
     sc.spriteId = into;
-    if (U.prefersReducedMotion()) {
-      CD.fx.flash = 0;
-      yield* E.wait(24);
+    CD.fx.flash = 0;
+    yield* E.wait(12);
+    if (reduced || U.prefersReducedMotion()) {
+      sc.spark = 0;
+      yield* E.tween(20, v => { sc.sil = 1 - v; });
     } else {
-      CD.fx.flash = 1;
-      yield* E.tween(24, v => { CD.fx.flash = 1 - v; });
+      yield* E.tween(24, v => { sc.sil = 1 - v; sc.spark = v; });
     }
-    yield* E.tween(24, v => { sc.sil = 1 - v; sc.spark = v; });
     sc.spark = 0;
     CD.audio.cry(into, CD.species.get(into).types[0]);
     CD.audio.jingle('evolved', null);
