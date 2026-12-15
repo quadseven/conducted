@@ -72,7 +72,11 @@
       { label: 'Train care', next: 'care', quest: 'professor_care_quest' },
     ] },
     signals: { speaker: CY, text: 'Watch every signal. A clear route is a safe route.', end: true },
-    care: { speaker: CY, text: 'A healthy train can carry you through any journey.', give: { item: 'potion', count: 1 }, end: true },
+    care: { speaker: CY, text: 'A healthy train can carry you through any journey. Check in with the nurse at Harbor Depot in Coal Harbor, then report back to me!', give: { item: 'potion', count: 1, text: '{PLAYER} received a POTION!' }, end: true },
+  };
+  const professorCareComplete = {
+    start: { speaker: CY, text: 'Splendid! The Harbor Depot nurse logged your maintenance check-in. Regular boiler and bearing checks keep every consist running true.', next: 'reward' },
+    reward: { speaker: CY, text: 'Take these supplies for the road ahead, {PLAYER}!', set: 'professor_care_complete', give: { item: 'superpotion', count: 2, text: '{PLAYER} received 2 SUPER POTION!' }, end: true },
   };
 
   // ------------------------------------------------------------ bedroom and house
@@ -167,9 +171,12 @@
   map('CypressLab').npcs = [
     { id: 'cypress', sprite: 'cypress', x: 5, y: 2, dir: 'down', move: 'still', cond: s => s.flags.escorted, talk: function* () {
       if (!flag('gotStarter')) yield* say('Go on, take a look at the eggs. Choose the partner who calls to you!', CY);
-      else if (!flag('beatRival1') && CD.battle) yield* say('Your train is eager to stretch its wheels. Why not test it against ' + RIVAL() + '?', CY);
+      else if (!flag('beatRival1') && !flag('rivalLeftLab') && CD.battle) yield* say('Your train is eager to stretch its wheels. Why not test it against ' + RIVAL() + '?', CY);
+      else if (flag('professor_care_quest') && flag('professor_care_checked_in') && !flag('professor_care_complete')) yield* CD.story.runDialogue(professorCareComplete, 'start');
+      else if (flag('professor_care_quest') && !flag('professor_care_checked_in') && !flag('professor_care_complete')) yield* say('Stop by Harbor Depot in Coal Harbor and check in with the Depot Nurse, then come back to report on your train care!', CY);
       else if (CD.state.badges.includes('harbor')) yield* say("Remarkable! You've earned the Harbor Badge already! You're a natural Conductor, just like your grandfather!", CY);
       else if (!flag('professor_signal_lesson') && !flag('professor_care_quest')) yield* CD.story.runDialogue(professorLesson, 'start');
+      else if (flag('professor_care_complete')) yield* say('Your trains are well cared for after that Harbor Depot check-in. Head north on Route 1 to Coal Harbor when you are ready!', CY);
       else yield* say('Head north on Route 1 to Coal Harbor. Captain Marina will be waiting to test you. May your rails always run true!', CY);
     } },
     { id: 'rivalLab', sprite: 'rival', x: 9, y: 4, dir: 'left', move: 'still', cond: s => s.flags.escorted && !s.flags.rivalLeftLab, talk: function* () {

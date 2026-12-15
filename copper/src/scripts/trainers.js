@@ -158,5 +158,85 @@
     CD.story.despawn(rv); CD.state.flags.rivalLeftLab = true;
   };
 
+  // ---------- follow-up rival rematches (optional, retryable) ----------
+  function rivalStarterBase(st) {
+    return [1, 4, 7].includes(st.rivalStarter) ? st.rivalStarter : 4;
+  }
+  function uniqueBadgeCount(st) {
+    return new Set(Array.isArray(st.badges) ? st.badges : []).size;
+  }
+
+  function* rivalCoalHarborTalk(n) {
+    const st = CD.state;
+    const flags = st.flags || (st.flags = {});
+    const R = st.rivalName || 'BLAKE';
+    if (flags.rivalCoalHarborComplete) {
+      yield* say("You held the coastal timetable, {PLAYER}. I am heading for the summit line next -- do not keep me waiting!", R);
+      return;
+    }
+    if (!flags.rivalLeftLab || uniqueBadgeCount(st) < 1) {
+      yield* say("Still warming up at the docks, {PLAYER}? Earn your first Rail Badge and then we will test our consists!", R);
+      return;
+    }
+    yield* say("Ha! Look who made it to Coal Harbor with a badge already. My consist has been hauling double shifts on the coast!", R);
+    const base = rivalStarterBase(st);
+    n.trainer = {
+      id: 'rivalCoalHarbor', name: R, prize: 80, ai: 'ace', music: 'trainer',
+      party: [[58, 12], [13, 13], [base, 14]],
+      intro: "All aboard, {PLAYER}! Let us see whose train rules the harbor line!",
+      defeat: "Whoa -- you out-pulled my whole harbor consist!",
+    };
+    let res;
+    try {
+      res = yield* CD.encounters.fightTrainer(n, { noBlackout: true });
+    } finally {
+      n.trainer = null;
+    }
+    if (res === 'win') {
+      flags.rivalCoalHarborComplete = true;
+      yield* say("Not bad at all, {PLAYER}. Take these spare couplings -- I want you at full steam when we meet on the mountain!", R);
+      yield* CD.story.give('greatball', 2, '{PLAYER} received 2 EXPRESSBALL!');
+    } else {
+      yield* say("Hah! My coastal consist still leads the timetable. Tune up at Harbor Depot and challenge me again anytime!", R);
+    }
+  }
+  add('CoalHarbor', { id: 'rivalCoalHarbor', sprite: 'rival', x: 15, y: 5, dir: 'down', move: 'still', talk: rivalCoalHarborTalk });
+
+  function* rivalSummitTalk(n) {
+    const st = CD.state;
+    const flags = st.flags || (st.flags = {});
+    const R = st.rivalName || 'BLAKE';
+    if (flags.rivalSummitComplete) {
+      yield* say("Every gauge on the mountain knows your whistle now, {PLAYER}. Go show the Grand Terminus what Piston Town built!", R);
+      return;
+    }
+    if (!flags.rivalLeftLab || (!flags.rivalCoalHarborComplete && uniqueBadgeCount(st) < 7)) {
+      yield* say("The summit beam is no place for half-tuned engines, {PLAYER}. Beat me at Coal Harbor or earn seven Rail Badges first!", R);
+      return;
+    }
+    yield* say("You climbed all the way to Monorail Mountaintop, {PLAYER}! Before you face the summit line, settle the score with my full express!", R);
+    const finalStarter = rivalStarterBase(st) + 2;
+    n.trainer = {
+      id: 'rivalSummit', name: R, prize: 360, ai: 'ace', music: 'trainer',
+      party: [[60, 46], [15, 48], [33, 50], [finalStarter, 52]],
+      intro: "Full throttle on the high beam! Show me everything you learned along the line!",
+      defeat: "Unbelievable... my summit express could not outrun you!",
+    };
+    let res;
+    try {
+      res = yield* CD.encounters.fightTrainer(n, { noBlackout: true });
+    } finally {
+      n.trainer = null;
+    }
+    if (res === 'win') {
+      flags.rivalSummitComplete = true;
+      yield* say("Alright, {PLAYER}, you earned the lead locomotive. Keep this overhaul kit for the Grand Terminus!", R);
+      yield* CD.story.give('fulloverhaul', 1, '{PLAYER} received a FULL OVERHAUL!');
+    } else {
+      yield* say("The mountain air makes my express run faster! Rest at Summit Depot and give me a rematch whenever you are ready.", R);
+    }
+  }
+  add('MonorailMountaintop', { id: 'rivalSummit', sprite: 'rival', x: 13, y: 7, dir: 'down', move: 'still', talk: rivalSummitTalk });
+
   CD.encounters.wireTrainers();
 })(window.CD);
