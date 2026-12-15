@@ -139,9 +139,16 @@ for (const home of STORY_HOMES) {
   assert(warp, home.label + ' has an interior entrance');
   assert(steamspringReach.has(warp.x + ',' + warp.y), home.label + ' entrance is walkable from the town path');
   const interior = W.get(home.id);
-  assert(interior.indoor, home.label + ' opens onto a reserved interior');
-  assert.strictEqual((interior.npcs || []).length, 0, home.label + ' has no NPCs');
-  assert.strictEqual(interior.interact, undefined, home.label + ' has no story event handler');
+  assert(interior.indoor, home.label + ' opens onto a furnished interior');
+  const interiorCells = W.compile(interior).cells;
+  assert(interiorCells.some(c => c.prop), home.label + ' has interior furniture props');
+  assert((interior.npcs || []).length >= 1, home.label + ' has at least 1 resident NPC');
+  const homeReach = reachable(interior, 4, 7);
+  for (const n of interior.npcs) {
+    assert(!W.cellAt(interior, n.x, n.y).cell.solid, home.label + ': ' + n.id + ' stands on walkable ground');
+    assert(homeReach.has(n.x + ',' + n.y), home.label + ': ' + n.id + ' is reachable from the doormat');
+    assert(n.text || n.talk, home.label + ': ' + n.id + ' is talkable');
+  }
   const back = (interior.warps || []).find(w => w.to === 'SteamspringVillage');
   assert(back, home.label + ' exits back to the village');
   assert.strictEqual(back.tx, warp.x, home.label + ' exits at its own door');

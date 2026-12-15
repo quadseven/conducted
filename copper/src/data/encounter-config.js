@@ -358,9 +358,9 @@
       },
     },
 
-    'VictoryRoad': {
+    'SummitSwitchbacks': {
       darkCave: {
-        table: ENCOUNTER_TABLES.GRAND_TERMINUS,
+        table: ENCOUNTER_TABLES.CAVE_DUNGEONS,
         rate: 30,
       },
     },

@@ -16,8 +16,8 @@
     const s = table.slots[0]; return { id: s[0], level: s[1] };
   }
 
-  const STEAM_MAPS = new Set(['Route4', 'WhistlestopForest', 'HotSprings', 'WeatherInstitute', 'Route8', 'FrozenTundra']);
-  const DARK_MAPS = new Set(['Route6', 'MysteryTower', 'RadioactiveCaves', 'VictoryRoad', 'TerminusTunnel']);
+  const STEAM_MAPS = new Set(['Route4', 'WhistlestopForest', 'HotSprings', 'Route8', 'FrozenTundra']);
+  const DARK_MAPS = new Set(['Route6', 'SignalSpire', 'RadioactiveCaves', 'SummitSwitchbacks', 'TerminusTunnel']);
 
   function effectiveRate(m, table) {
     let rate = table.rate;

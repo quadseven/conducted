@@ -22,10 +22,11 @@ function resetOverworld(h, mapId, x, y, dir) {
   const tunnel = W.get('TerminusTunnel');
   const lobby = W.get('GrandTerminusLobby');
   const mountaintop = W.get('MonorailMountaintop');
-  const legacyAlias = W.get('VictoryRoad');
+  const switchbacks = W.get('SummitSwitchbacks');
 
   assert.strictEqual(tunnel.name, 'TERMINUS TUNNEL', 'TerminusTunnel uses original railway display name');
-  assert.strictEqual(legacyAlias.name, 'TERMINUS TUNNEL', 'VictoryRoad alias uses original railway display name');
+  assert.strictEqual(switchbacks.name, 'SUMMIT SWITCHBACKS', 'SummitSwitchbacks uses original railway display name');
+  assert.strictEqual(W.maps.VictoryRoad, undefined, 'Legacy VictoryRoad stub is removed');
   assert.strictEqual(lobby.name, 'GRAND TERMINUS LOBBY', 'GrandTerminusLobby has expected display name');
   assert.strictEqual(mountaintop.connections.north.map, 'TerminusTunnel', 'MonorailMountaintop connects north to TerminusTunnel');
   assert.strictEqual(tunnel.connections.south.map, 'MonorailMountaintop', 'TerminusTunnel connects south to MonorailMountaintop');
@@ -34,7 +35,7 @@ function resetOverworld(h, mapId, x, y, dir) {
   const summitGym = C.gyms.byBadge('summit');
   const playerFacingTexts = [
     tunnel.name,
-    legacyAlias.name,
+    switchbacks.name,
     lobby.name,
     ...summitGym.dialogue.post,
     ...summitGym.dialogue.award,
