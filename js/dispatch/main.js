@@ -483,6 +483,11 @@
     }
 
     function shouldCaptureKey(e) {
+        const guard = typeof window !== 'undefined' ? window.ConductedInputGuard : null;
+        if (guard && typeof guard.shouldCaptureKey === 'function') {
+            return guard.shouldCaptureKey(e);
+        }
+        if (e && (e.ctrlKey || e.metaKey || e.altKey)) return false;
         const a11y = typeof window !== 'undefined' ? window.ConductedA11y : null;
         if (a11y && typeof a11y.shouldCaptureGameKey === 'function') {
             return a11y.shouldCaptureGameKey(e);
@@ -492,15 +497,15 @@
         const isInteractive = el => {
             if (!el || typeof el !== 'object') return false;
             const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
-            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') return true;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') return true;
             if (el.isContentEditable === true) return true;
             if (typeof el.getAttribute === 'function') {
                 const role = el.getAttribute('role');
-                if (role && String(role).toLowerCase() === 'button') return true;
+                if (role && /^(button|link|menuitem|tab|checkbox|switch)$/i.test(String(role))) return true;
             }
             if (typeof el.closest === 'function') {
                 try {
-                    if (el.closest('input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="dialog"]:not(.hidden), dialog[open]')) {
+                    if (el.closest('input, textarea, select, button, a[href], summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="switch"], [role="dialog"]:not(.hidden), [aria-modal="true"]:not(.hidden), .modal:not(.hidden), dialog[open]')) {
                         return true;
                     }
                 } catch (_) { /* ignore selector errors */ }
@@ -510,7 +515,7 @@
         if (isInteractive(target)) return false;
         if (doc) {
             if (isInteractive(doc.activeElement)) return false;
-            if (typeof doc.querySelector === 'function' && doc.querySelector('[role="dialog"]:not(.hidden), dialog[open]')) {
+            if (typeof doc.querySelector === 'function' && doc.querySelector('[role="dialog"]:not(.hidden), [aria-modal="true"]:not(.hidden), .modal:not(.hidden), dialog[open]')) {
                 return false;
             }
         }
@@ -537,8 +542,16 @@
         if (up === 'A' || up === 'B' || up === 'C') gate(up);
     });
     window.addEventListener('keyup', e => { if (KEYS[e.key]) held[KEYS[e.key]] = false; });
-    window.addEventListener('blur', releaseAllHolds);
-    window.addEventListener('pagehide', releaseAllHolds);
+    const inputGuard = typeof window !== 'undefined' ? window.ConductedInputGuard : null;
+    if (inputGuard && typeof inputGuard.bindReleaseOnFocusLoss === 'function') {
+        inputGuard.bindReleaseOnFocusLoss(releaseAllHolds, { window, document });
+    } else {
+        window.addEventListener('blur', releaseAllHolds);
+        window.addEventListener('pagehide', releaseAllHolds);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden || document.visibilityState === 'hidden') releaseAllHolds();
+        });
+    }
 
     // Tap the map: the nearest set of points or gate within reach toggles.
     canvas.addEventListener('pointerdown', e => {
@@ -696,9 +709,8 @@
         }
     }
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-            releaseAllHolds();
-            if (mode === 'play') togglePause();
+        if (document.hidden && mode === 'play') {
+            togglePause();
         }
     });
 
