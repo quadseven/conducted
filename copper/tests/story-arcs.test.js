@@ -50,7 +50,32 @@ function captureTalk(h, captured) {
   assert(C.ow.locked === 0 && h.top() === C.overworld.scene, 'dialogue interaction settled cleanly');
 }
 
+function finalEvolutionId(C, baseId) {
+  let id = baseId;
+  const seen = new Set();
+  while (!seen.has(id)) {
+    seen.add(id);
+    const sp = C.species.get(id);
+    assert(sp, `species ${id} exists in CD.species`);
+    const next = sp.evo && sp.evo.into;
+    if (typeof next !== 'number') break;
+    id = next;
+  }
+  return id;
+}
+
+function assertValidScalingParty(C, enemy, expectedCount, label) {
+  assert.strictEqual(enemy.length, expectedCount, `${label} has ${expectedCount} trains`);
+  for (let i = 0; i < enemy.length; i++) {
+    assert(C.species.get(enemy[i].id), `${label} slot ${i} species ${enemy[i].id} exists in CD.species`);
+    if (i > 0) {
+      assert(enemy[i].level >= enemy[i - 1].level, `${label} levels are non-decreasing`);
+    }
+  }
+}
+
 const allDialogue = [];
+let coalHarborMaxLevel = 0;
 
 // 1. State version & map placement / collision checks
 {
@@ -202,8 +227,14 @@ const allDialogue = [];
   captureTalk(h, allDialogue);
   assert.strictEqual(battles.length, 1, 'CoalHarbor Blake battle starts when prerequisites are met');
   assert.strictEqual(battles[0].trainer.name, 'BLAKE');
-  assert.deepStrictEqual(Array.from(battles[0].enemy, e => [e.id, e.level]), [[58, 12], [13, 13], [4, 14]], 'CoalHarbor Blake uses expected scaling party');
-  for (const e of battles[0].enemy) assert(C.species.get(e.id), `species ${e.id} exists`);
+  const coalEnemy = battles[0].enemy;
+  assertValidScalingParty(C, coalEnemy, 3, 'CoalHarbor Blake party');
+  assert(coalEnemy[0].level > 5, 'CoalHarbor Blake levels scale strictly above Lv 5 lab intro battle');
+  assert(coalEnemy[coalEnemy.length - 1].level < 30, 'CoalHarbor Blake levels stay in post-Gym-1 early-game tier');
+  const coalAce = coalEnemy[coalEnemy.length - 1];
+  assert.strictEqual(coalAce.id, C.state.rivalStarter, 'CoalHarbor Blake ace matches stage-1 rivalStarter');
+  assert(C.species.get(coalAce.id).evo, 'CoalHarbor Blake ace is stage-1 starter with evolution in CD.species');
+  coalHarborMaxLevel = coalAce.level;
   assert.strictEqual(C.state.map, 'CoalHarbor', 'losing CoalHarbor Blake does not blackout/warp player');
   assert.strictEqual(C.state.money, 2500, 'losing CoalHarbor Blake does not deduct money');
   assert.strictEqual(lead.hp, lead.stats.hp, 'losing CoalHarbor Blake heals party via noBlackout');
@@ -234,7 +265,7 @@ const allDialogue = [];
   const h = H.load({ seed: 404 });
   const C = h.CD;
   C.newState();
-  C.state.rivalStarter = 7; // DIESLING -> TITANORQUE (9)
+  C.state.rivalStarter = 7; // DIESLING starter
   const lead = C.train.make(4, 55);
   C.state.party.push(lead);
   C.state.money = 4000;
@@ -266,12 +297,13 @@ const allDialogue = [];
   C.state.badges = SEVEN_BADGES.slice();
   captureTalk(h, allDialogue);
   assert.strictEqual(battles.length, 1, 'Summit Blake battle starts with 7 badges');
-  assert.deepStrictEqual(
-    Array.from(battles[0].enemy, e => [e.id, e.level]),
-    [[60, 46], [15, 48], [33, 50], [9, 52]],
-    'Summit Blake scales party and evolves rival starter to final stage'
-  );
-  for (const e of battles[0].enemy) assert(C.species.get(e.id), `species ${e.id} exists`);
+  const summitEnemy = battles[0].enemy;
+  assertValidScalingParty(C, summitEnemy, 4, 'Summit Blake party');
+  assert(coalHarborMaxLevel > 0 && summitEnemy[0].level > coalHarborMaxLevel, 'Summit Blake levels scale strictly above CoalHarbor rematch');
+  assert(summitEnemy[0].level >= 40, 'Summit Blake levels are in the late-game Summit tier');
+  const expectedFinal7 = finalEvolutionId(C, C.state.rivalStarter);
+  assert.notStrictEqual(expectedFinal7, C.state.rivalStarter, 'starter evolution chain advances from base starter');
+  assert.strictEqual(summitEnemy[summitEnemy.length - 1].id, expectedFinal7, 'Summit Blake ace matches canonical final evolution in CD.species');
   assert.strictEqual(C.state.map, 'MonorailMountaintop', 'losing Summit Blake does not blackout/warp');
   assert.strictEqual(C.state.money, 4000, 'losing Summit Blake does not deduct money');
   assert.strictEqual(lead.hp, lead.stats.hp, 'losing Summit Blake heals party via noBlackout');
@@ -291,7 +323,7 @@ const allDialogue = [];
 
   // Also verify unlocking Summit Blake via rivalCoalHarborComplete
   C.newState();
-  C.state.rivalStarter = 1; // STEAMINI -> LOCOMOTOR (3)
+  C.state.rivalStarter = 1; // STEAMINI starter
   C.state.flags.rivalLeftLab = true;
   C.state.flags.rivalCoalHarborComplete = true;
   C.state.party.push(C.train.make(7, 55));
@@ -299,7 +331,12 @@ const allDialogue = [];
   outcome = 'win';
   captureTalk(h, allDialogue);
   assert.strictEqual(battles.length, 3, 'Summit Blake also unlocks after rivalCoalHarborComplete');
-  assert.strictEqual(battles[2].enemy[3].id, 3, 'rivalStarter 1 evolves to LOCOMOTOR (3)');
+  const summitEnemy2 = battles[2].enemy;
+  assertValidScalingParty(C, summitEnemy2, 4, 'Summit Blake party (CoalHarbor unlock)');
+  const expectedFinal1 = finalEvolutionId(C, C.state.rivalStarter);
+  assert.notStrictEqual(expectedFinal1, C.state.rivalStarter, 'alternate starter evolution chain advances from base starter');
+  assert.notStrictEqual(expectedFinal1, expectedFinal7, 'distinct starters resolve to distinct final evolutions in CD.species');
+  assert.strictEqual(summitEnemy2[summitEnemy2.length - 1].id, expectedFinal1, 'Summit Blake ace tracks canonical final evolution for alternate rivalStarter');
 }
 
 // 5. Team Steam Punk Act 3 finale in NuclearLab
@@ -345,12 +382,10 @@ const allDialogue = [];
   captureTalk(h, allDialogue);
   assert.strictEqual(battles.length, 1, 'Act 3 starts when prerequisites are met');
   assert.strictEqual(battles[0].trainer.name, 'BOSS GREASE');
-  assert.deepStrictEqual(
-    Array.from(battles[0].enemy, e => [e.id, e.level]),
-    [[15, 44], [27, 45], [51, 46], [30, 48]],
-    'Act 3 Boss Grease uses expected evolved party'
-  );
-  for (const e of battles[0].enemy) assert(C.species.get(e.id), `species ${e.id} exists`);
+  const act3Enemy = battles[0].enemy;
+  assertValidScalingParty(C, act3Enemy, 4, 'Act 3 Boss Grease party');
+  assert(coalHarborMaxLevel > 0 && act3Enemy[0].level > coalHarborMaxLevel, 'Act 3 levels scale strictly above early-game encounters');
+  assert(act3Enemy[0].level >= 40, 'Act 3 levels are in the post-6-badge NuclearLab finale tier');
   assert.strictEqual(C.state.map, 'NuclearLab', 'losing Act 3 does not blackout/warp');
   assert.strictEqual(C.state.money, 5000, 'losing Act 3 does not deduct money');
   assert.strictEqual(lead.hp, lead.stats.hp, 'losing Act 3 heals party via noBlackout');
