@@ -268,7 +268,9 @@ async function testStaticServerCaching() {
       const origConsoleError = console.error;
       fs.readFile = (targetPath, cb) => {
         if (targetPath === readErrPath) {
-          process.nextTick(() => cb(new Error('simulated disk read failure')));
+          const readErr = new Error('simulated disk read failure');
+          readErr.code = 'EIO';
+          process.nextTick(() => cb(readErr, null));
           return;
         }
         return origReadFile(targetPath, cb);
@@ -281,7 +283,12 @@ async function testStaticServerCaching() {
         assert.equal(loggedErrors.length, 1, 'fs.readFile error must be logged via console.error');
         assert.equal(loggedErrors[0][0], 'static_server_read_error', 'error log should use static_server_read_error tag');
         assert.equal(loggedErrors[0][1].filePath, readErrPath, 'error log should include filePath');
-        assert.match(loggedErrors[0][1].err, /simulated disk read failure/, 'error log should include error message');
+        assert.equal(loggedErrors[0][1].err, 'EIO', 'error log should include error code');
+        assert.equal(
+          loggedErrors[0][1].err.includes('simulated disk read failure'),
+          false,
+          'error log must not include raw error message'
+        );
       } finally {
         fs.readFile = origReadFile;
         console.error = origConsoleError;
