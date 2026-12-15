@@ -125,7 +125,7 @@
     }
     draw(s) {
       this.t++;
-      const sx = this.shake ? Math.round(Math.sin(this.t * 1.7) * this.shake) : 0;
+      const sx = (this.shake && !U.prefersReducedMotion()) ? Math.round(Math.sin(this.t * 1.7) * this.shake) : 0;
       s.blit(backdrop(this.kind), sx, 0);
       s.fill(0, 112, SW, 48, P.ink);
       platform(s, 182 + sx, 66, 40, 9, this.kind);
@@ -323,6 +323,7 @@
     sc.fx = { anim, f: 0, c };
     const spr = sc.spr[si];
     const lunge = anim.lunge || (damaging ? 'default' : null);
+    const reduced = U.prefersReducedMotion();
     for (let f = 0; f < anim.len; f++) {
       sc.fx.f = f;
       if (lunge) {
@@ -330,8 +331,8 @@
         const q = f < 6 ? f / 6 : f < 12 ? 1 - (f - 6) / 6 : 0;
         spr.x = Math.round(c.dir * k * q);
       }
-      if (anim.shake && f > 6) sc.shake = anim.shake;
-      if (anim.flash && f === 8) CD.fx.flash = 0.5;
+      if (!reduced && anim.shake && f > 6) sc.shake = anim.shake;
+      if (!reduced && anim.flash && f === 8) CD.fx.flash = 0.5;
       if (CD.fx.flash > 0) CD.fx.flash = Math.max(0, CD.fx.flash - 0.1);
       yield;
     }
@@ -356,6 +357,9 @@
     CD.audio.sfx(sfxName);
     if (!anims) {
       hitStop = 0; shake = 0; screenFlash = 0; recoilFrames = Math.min(recoilFrames, 5);
+    }
+    if (U.prefersReducedMotion()) {
+      shake = 0; screenFlash = 0;
     }
     if (screenFlash > 0) { CD.fx.flashColor = '#ffffff'; CD.fx.flash = screenFlash; }
     if (hitStop > 0) {
@@ -426,7 +430,7 @@
       } else if (ev.t === 'hit') yield* playHit(sc, ev);
       else if (ev.t === 'miss') yield* playMiss(sc, ev.side);
       else if (ev.t === 'hp') yield* hpTo(sc, ev.side, ev.to);
-      else if (ev.t === 'shake') { sc.shake = 2; yield* E.wait(12); sc.shake = 0; }
+      else if (ev.t === 'shake') { sc.shake = U.prefersReducedMotion() ? 0 : 2; yield* E.wait(12); sc.shake = 0; }
       else if (ev.t === 'stat') { CD.audio.sfx(ev.n > 0 ? 'statup' : 'statdown'); yield* playFx(sc, ev.n > 0 ? 'charge' : 'sparks', ev.side, ev.n > 0 ? 'ELECTRIC' : 'NUCLEAR'); }
       else if (ev.t === 'statusfx') { const fx = CD.vfx.STATUS_FX[ev.st]; if (fx) { const c = { a: sc.pos(ev.side), b: sc.pos(ev.side), dir: 1 }; sc.fx = { anim: fx, f: 0, c }; for (let f = 0; f < fx.len; f++) { sc.fx.f = f; yield; } sc.fx = null; } }
       else if (ev.t === 'status') { /* HUD reads the live status */ }
