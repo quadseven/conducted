@@ -272,6 +272,30 @@ test('announces ITEM entry and cursor navigation with name, count, and descripti
     assert.equal(log.at(-1).text, `What will ${playerTrain.species.name} do? ITEM`);
 });
 
+test('announceItemOption guards missing item name/displayName and undefined quantity', () => {
+    const { battle, log } = createFixture();
+    battle.itemSelection = 0;
+    log.length = 0;
+
+    // Item lacking both displayName and name does not announce "undefined"
+    battle.announceItemOption([{ quantity: 2, description: 'Mystery item' }]);
+    assert.equal(log.length, 0, 'skips announcement when item has neither displayName nor name');
+
+    // Item with valid name and description but missing quantity omits "undefined left"
+    battle.announceItemOption([{ name: 'Potion', description: 'Restores 20 HP' }]);
+    assert.equal(log.length, 1);
+    assert.equal(log[0].text, 'Potion. Restores 20 HP');
+    assert.equal(log[0].priority, 'polite');
+    assert.ok(!log[0].text.includes('undefined'), 'does not speak undefined when quantity is missing');
+
+    // Item with displayName and explicit undefined quantity omits quantity clause cleanly
+    battle.announceItemOption([{ displayName: 'Super Potion', quantity: undefined }]);
+    assert.equal(log.length, 2);
+    assert.equal(log[1].text, 'Super Potion');
+    assert.ok(!log[1].text.includes('undefined'), 'does not speak undefined when quantity is undefined');
+    assert.ok(!log[1].text.includes('left'), 'omits quantity clause when quantity is undefined');
+});
+
 test('announces LEARN_MOVE entry prompt, cursor changes, and resolution message', () => {
     const { battle, playerTrain, log } = createFixture({ moves: ['Ram', 'Steam Jet'] });
     battle.pendingMoves.push({ train: playerTrain, move: 'Boiler Blast' });

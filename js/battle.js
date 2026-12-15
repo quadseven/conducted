@@ -192,8 +192,10 @@ class Battle {
         const item = items[this.itemSelection];
         if (!item) return;
         const label = item.displayName || item.name;
+        if (!label) return;
+        const qtyPart = Number.isFinite(item.quantity) ? `, ${item.quantity} left` : '';
         const desc = item.description ? `. ${item.description}` : '';
-        this.announce(`${label}, ${item.quantity} left${desc}`, 'polite');
+        this.announce(`${label}${qtyPart}${desc}`, 'polite');
     }
 
     announceLearnMove(isEntry = false) {
