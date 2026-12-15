@@ -133,10 +133,11 @@
     if (s.vol.recharge) { s.vol.recharge = false; ev.push({ t: 'text', s: `${nm(b, si)} must recharge!` }); return false; }
     if (t.status === 'slp') {
       if (--s.vol.sleep <= 0) { t.status = null; ev.push({ t: 'status', side: si, st: null }); ev.push({ t: 'text', s: `${nm(b, si)} rumbled back to life!` }); return false; }
+      ev.push({ t: 'statusfx', side: si, st: 'slp' });
       ev.push({ t: 'text', s: `${nm(b, si)} is idling on the siding.` }); return false;
     }
     if (s.vol.flinch) { s.vol.flinch = false; ev.push({ t: 'text', s: `${nm(b, si)} flinched!` }); return false; }
-    if (t.status === 'par' && rnd() < 0.25) { ev.push({ t: 'text', s: `${nm(b, si)} is shorted out and can't move!` }); return false; }
+    if (t.status === 'par' && rnd() < 0.25) { ev.push({ t: 'statusfx', side: si, st: 'par' }); ev.push({ t: 'text', s: `${nm(b, si)} is shorted out and can't move!` }); return false; }
     if (s.vol.conf) {
       if (--s.vol.conf <= 0) { s.vol.conf = 0; ev.push({ t: 'text', s: `${nm(b, si)}'s signals cleared up!` }); }
       else {
@@ -440,7 +441,9 @@
       const t = act(s);
       if (!t) return;
       ev.push({ t: 'text', s: `${b.trainer.name} used a ${item.name}!` });
-      healHp(ev, b, 1, item.fx.full ? t.stats.hp : (item.fx.hp || 50));
+      const amt = item.fx.full ? t.stats.hp : (item.fx.hp || 50);
+      if (t.hp < t.stats.hp && amt > 0) ev.push({ t: 'heal', side: 1 });
+      healHp(ev, b, 1, amt);
       return;
     }
     if (item.kind === 'ball') { ev.push({ t: 'ball', result: a.result }); if (a.result && a.result.caught) { b.over = true; b.outcome = 'caught'; } return; }
@@ -452,17 +455,27 @@
       target.status = null;
       ev.push({ t: 'text', s: `${T.name(target)} is running again!` });
     } else {
+      const isActive = target === act(s);
+      let healedActive = false;
       if (item.fx.full || item.fx.hp) {
         const from = target.hp;
         target.hp = item.fx.full ? target.stats.hp : Math.min(target.stats.hp, target.hp + item.fx.hp);
         if (target.hp > from) {
-          if (target === act(s)) ev.push({ t: 'hp', side: 0, from, to: target.hp });
+          if (isActive) {
+            ev.push({ t: 'heal', side: 0 });
+            healedActive = true;
+            ev.push({ t: 'hp', side: 0, from, to: target.hp });
+          }
           ev.push({ t: 'text', s: `${T.name(target)} recovered ${target.hp - from} HP!` });
         }
       }
       if (item.fx.cure && target.status && (item.fx.cure === 'all' || item.fx.cure === target.status)) {
         target.status = null;
-        if (target === act(s)) { ev.push({ t: 'status', side: 0, st: null }); s.vol.conf = 0; }
+        if (isActive) {
+          if (!healedActive) ev.push({ t: 'heal', side: 0 });
+          ev.push({ t: 'status', side: 0, st: null });
+          s.vol.conf = 0;
+        }
         ev.push({ t: 'text', s: `${T.name(target)} is back in working order!` });
       }
     }

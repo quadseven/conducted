@@ -248,8 +248,9 @@
       const w = Math.round(src.w * scale), h = Math.round(src.h * scale);
       if (w <= 0 || h <= 0) return;
       dx = Math.round(dx); dy = Math.round(dy);
+      const yLimit = opts && opts.clipY !== undefined && opts.clipY < this.h ? opts.clipY : this.h;
       const yStart = dy < 0 ? -dy : 0;
-      const yEnd = Math.min(h, this.h - dy);
+      const yEnd = Math.min(h, yLimit - dy);
       const xStart = dx < 0 ? -dx : 0;
       const xEnd = Math.min(w, this.w - dx);
       if (!(xStart < xEnd) || !(yStart < yEnd)) return;

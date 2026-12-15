@@ -51,6 +51,7 @@ function refBlitScaled(dst, src, dx, dy, scale, opts) {
   for (let y = 0; y < h; y++) {
     const ty = Math.round(dy) + y;
     if (ty < 0 || ty >= dst.h) continue;
+    if (opts.clipY !== undefined && ty >= opts.clipY) continue;
     const sy = Math.min(src.h - 1, (y / scale) | 0);
     for (let x = 0; x < w; x++) {
       const tx = Math.round(dx) + x;
@@ -192,6 +193,13 @@ checkBlitScaled('negative fractional scale -0.5 safe no-op', 40, 30, sprite, 5, 
 checkBlitScaled('tiny scale rounds to 0', 40, 30, sprite, 5, 5, 0.001);
 checkBlitScaled('NaN scale safe no-op', 40, 30, sprite, 5, 5, NaN);
 checkBlitScaled('NaN dx safe no-op', 40, 30, sprite, NaN, 5, 2);
+checkBlitScaled('clipY mid-sprite scale 2', 60, 50, sprite, 4, 8, 2, { clipY: 20 });
+checkBlitScaled('clipY fractional scale 1.5', 60, 50, sprite, 4, 8, 1.5, { clipY: 18.5 });
+checkBlitScaled('clipY zero', 60, 50, sprite, 4, 0, 2, { clipY: 0 });
+checkBlitScaled('clipY negative', 60, 50, sprite, 4, -6, 2, { clipY: -2 });
+checkBlitScaled('clipY above surface height', 60, 50, sprite, 4, 25, 2, { clipY: 100 });
+checkBlitScaled('clipY with flip and tint', 60, 50, sprite, 5, 6, 1.8, { clipY: 19, flip: true, tint: '#ffffff', tintA: 0.5 });
+checkBlitScaled('clipY with silhouette', 60, 50, sprite, 5, 6, 2.1, { clipY: 21, silhouette: '#3a3448' });
 checkBlitScaled('wide span grows x-index scratch buffer (>256px)', 320, 20, wideBackdrop, 2, 1, 5.2);
 
 // Verify silhouette: 0 behavior difference between blit and blitScaled explicitly.
@@ -407,6 +415,36 @@ checkEllipseA('NaN radius no-op', 40, 30, 20, 15, 8, NaN, '#ff8844', 0.5);
         surf.get(x, y),
         expectedPx,
         `hand-derived ellipseA pixel (${x},${y}) expected 0x${expectedPx.toString(16)}`,
+      );
+    }
+  }
+}
+
+{
+  // Surface.blitScaled with clipY: 2x2 source scaled 2x -> 4x4 destination at (1, 2).
+  // Top row of src is rgb(200, 40, 20) = 0xff1428c8; bottom row is rgb(40, 180, 220) = 0xffdcb428.
+  // Background is rgb(10, 20, 30) = 0xff1e140a.
+  // With clipY = 5, rows y=2,3 receive top source row, row y=4 receives bottom source row,
+  // and row y=5 (ty >= clipY) must stay untouched background.
+  const bg = 0xff1e140a;
+  const topCol = 0xff1428c8;
+  const botCol = 0xffdcb428;
+  const src = new Surface(2, 2);
+  src.fill(0, 0, 2, 1, topCol);
+  src.fill(0, 1, 2, 1, botCol);
+  const surf = new Surface(6, 7).clear(bg);
+  surf.blitScaled(src, 1, 2, 2, { clipY: 5 });
+  for (let y = 0; y < 7; y++) {
+    for (let x = 0; x < 6; x++) {
+      let expectedPx = bg;
+      if (x >= 1 && x < 5) {
+        if (y === 2 || y === 3) expectedPx = topCol;
+        else if (y === 4) expectedPx = botCol;
+      }
+      assert.strictEqual(
+        surf.get(x, y),
+        expectedPx,
+        `hand-derived blitScaled clipY=5 pixel (${x},${y}) expected 0x${expectedPx.toString(16)}`,
       );
     }
   }
