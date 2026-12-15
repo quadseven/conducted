@@ -208,39 +208,86 @@
         return [{ a: sides[0], b: sides[1], active: true }];
     }
 
+    const ROUTE_METRIC_CACHE = new Array(20);
+    const SLEEPER_DIM = P.sleeper.map(c => tone(c, -0.15));
+
+    function getRouteTable(a, b) {
+        const idx = a * 5 + (b + 1);
+        let tbl = ROUTE_METRIC_CACHE[idx];
+        if (tbl) return tbl;
+        const across = new Float64Array(T * T);
+        const along = new Float64Array(T * T);
+        const valid = new Uint8Array(T * T);
+        for (let py = 0; py < T; py++) {
+            for (let px = 0; px < T; px++) {
+                const m = routeMetric(a, b, px + 0.5, py + 0.5);
+                if (m) {
+                    const k = py * T + px;
+                    valid[k] = 1;
+                    across[k] = m.across;
+                    along[k] = m.along;
+                }
+            }
+        }
+        tbl = { across, along, valid };
+        ROUTE_METRIC_CACHE[idx] = tbl;
+        return tbl;
+    }
+
     // Paint one track tile (ground already painted underneath).
     function paintTrack(s, t) {
         const ox = t.x * T, oy = t.y * T;
         const routes = tileRoutes(t);
         // inactive routes first, so the live road through a switch sits on top
         routes.sort((p, q) => (p.active ? 1 : 0) - (q.active ? 1 : 0));
-        for (let pass = 0; pass < 3; pass++) {
-            for (const rt of routes) {
+        const tables = routes.map(rt => getRouteTable(rt.a, rt.b));
+        for (let r = 0; r < routes.length; r++) {
+            const { across, valid } = tables[r];
+            for (let py = 0; py < T; py++) {
+                const Y = oy + py, row = py * T;
+                for (let px = 0; px < T; px++) {
+                    const k = row + px;
+                    if (!valid[k]) continue;
+                    const X = ox + px, d = across[k];
+                    const n = hash(X, Y, 7);
+                    if (d < 6 + n * 1.3) {
+                        s.set(X, Y, t.drag && d < 3.2 ? pick(P.sand, 0.3 + n * 0.6, X, Y) : pick(P.gravel, 0.25 + n * 0.7 - d * 0.05, X, Y));
+                    } else if (d < 7.6) s.darken(X, Y, 0.18);
+                }
+            }
+        }
+        if (!t.drag) {
+            for (let r = 0; r < routes.length; r++) {
+                const rt = routes[r], { across, along, valid } = tables[r];
+                const sleeperPal = rt.active ? P.sleeper : SLEEPER_DIM;
                 for (let py = 0; py < T; py++) {
+                    const Y = oy + py, row = py * T;
                     for (let px = 0; px < T; px++) {
-                        const m = routeMetric(rt.a, rt.b, px + 0.5, py + 0.5);
-                        if (!m) continue;
-                        const X = ox + px, Y = oy + py;
-                        const n = hash(X, Y, 7);
-                        if (pass === 0) {
-                            if (m.across < 6 + n * 1.3) {
-                                s.set(X, Y, t.drag && m.across < 3.2 ? pick(P.sand, 0.3 + n * 0.6, X, Y) : pick(P.gravel, 0.25 + n * 0.7 - m.across * 0.05, X, Y));
-                            } else if (m.across < 7.6) s.darken(X, Y, 0.18);
-                        } else if (pass === 1 && !t.drag) {
-                            const ph = ((m.along % 4) + 4) % 4;
-                            if (m.across < 5.4 && ph > 0.6 && ph < 2.6) {
+                        const k = row + px;
+                        if (!valid[k]) continue;
+                        if (across[k] < 5.4) {
+                            const ph = ((along[k] % 4) + 4) % 4;
+                            if (ph > 0.6 && ph < 2.6) {
                                 const edge = ph < 1.2 ? 2 : ph > 2.1 ? 0 : 1;
-                                s.set(X, Y, rt.active ? P.sleeper[edge] : tone(P.sleeper[edge], -0.15));
-                            }
-                        } else if (pass === 2) {
-                            const d = m.across;
-                            if (d >= 2.4 && d < 4.1) {
-                                const inner = d < 3.1;
-                                const outer = d > 3.7;
-                                let c = rt.active ? (inner ? P.railHi : outer ? P.railDark : P.rail) : (inner ? P.railDimHi : outer ? P.railDark : P.railDim);
-                                s.set(X, Y, c);
+                                s.set(ox + px, Y, sleeperPal[edge]);
                             }
                         }
+                    }
+                }
+            }
+        }
+        for (let r = 0; r < routes.length; r++) {
+            const rt = routes[r], { across, valid } = tables[r];
+            const railHi = rt.active ? P.railHi : P.railDimHi;
+            const railMid = rt.active ? P.rail : P.railDim;
+            for (let py = 0; py < T; py++) {
+                const Y = oy + py, row = py * T;
+                for (let px = 0; px < T; px++) {
+                    const k = row + px;
+                    if (!valid[k]) continue;
+                    const d = across[k];
+                    if (d >= 2.4 && d < 4.1) {
+                        s.set(ox + px, Y, d < 3.1 ? railHi : d > 3.7 ? P.railDark : railMid);
                     }
                 }
             }
@@ -263,16 +310,60 @@
     // ------------------------------------------------------------------
     // Scenery
 
+    function buildLattice(xStart, yStart, xEnd, yEnd, cell, seed) {
+        const gx0 = Math.floor(xStart / cell), gy0 = Math.floor(yStart / cell);
+        const gx1 = Math.floor((xEnd - 1) / cell) + 1, gy1 = Math.floor((yEnd - 1) / cell) + 1;
+        const gw = gx1 - gx0 + 1, gh = gy1 - gy0 + 1;
+        const grid = new Float64Array(gw * gh);
+        for (let gy = 0; gy < gh; gy++) {
+            const row = gy * gw, wy = gy0 + gy;
+            for (let gx = 0; gx < gw; gx++) grid[row + gx] = hash(gx0 + gx, wy, seed);
+        }
+        return { gx0, gy0, gw, grid };
+    }
+
     function paintGrass(s, x0, y0, w, h) {
-        for (let y = y0; y < y0 + h; y++) {
-            for (let x = x0; x < x0 + w; x++) {
-                const v = vnoise(x, y, 11, 1) * 0.65 + vnoise(x, y, 4, 2) * 0.35;
+        const xStart = Math.max(0, x0 | 0), yStart = Math.max(0, y0 | 0);
+        const xEnd = Math.min(s.w, (x0 + w) | 0), yEnd = Math.min(s.h, (y0 + h) | 0);
+        if (xStart >= xEnd || yStart >= yEnd) return;
+        const lat1 = buildLattice(xStart, yStart, xEnd, yEnd, 11, 1);
+        const lat2 = buildLattice(xStart, yStart, xEnd, yEnd, 4, 2);
+        const spanW = xEnd - xStart;
+        const ix1Arr = new Int32Array(spanW), sx1Arr = new Float64Array(spanW);
+        const ix2Arr = new Int32Array(spanW), sx2Arr = new Float64Array(spanW);
+        for (let i = 0; i < spanW; i++) {
+            const x = xStart + i;
+            const gx1 = Math.floor(x / 11), fx1 = x / 11 - gx1;
+            ix1Arr[i] = gx1 - lat1.gx0;
+            sx1Arr[i] = fx1 * fx1 * (3 - 2 * fx1);
+            const gx2 = Math.floor(x / 4), fx2 = x / 4 - gx2;
+            ix2Arr[i] = gx2 - lat2.gx0;
+            sx2Arr[i] = fx2 * fx2 * (3 - 2 * fx2);
+        }
+        const g1 = lat1.grid, gw1 = lat1.gw, gy10 = lat1.gy0;
+        const g2 = lat2.grid, gw2 = lat2.gw, gy20 = lat2.gy0;
+        const data = s.data, sw = s.w;
+        for (let y = yStart; y < yEnd; y++) {
+            const gy1 = Math.floor(y / 11), fy1 = y / 11 - gy1, sy1 = fy1 * fy1 * (3 - 2 * fy1);
+            const r10 = (gy1 - gy10) * gw1, r11 = r10 + gw1;
+            const gy2 = Math.floor(y / 4), fy2 = y / 4 - gy2, sy2 = fy2 * fy2 * (3 - 2 * fy2);
+            const r20 = (gy2 - gy20) * gw2, r21 = r20 + gw2;
+            const row = y * sw;
+            for (let i = 0; i < spanW; i++) {
+                const x = xStart + i;
+                const ix1 = ix1Arr[i], sx1 = sx1Arr[i];
+                const a1 = g1[r10 + ix1], b1 = g1[r10 + ix1 + 1], c1 = g1[r11 + ix1], d1 = g1[r11 + ix1 + 1];
+                const v1 = a1 + (b1 - a1) * sx1 + (c1 - a1) * sy1 + (a1 - b1 - c1 + d1) * sx1 * sy1;
+                const ix2 = ix2Arr[i], sx2 = sx2Arr[i];
+                const a2 = g2[r20 + ix2], b2 = g2[r20 + ix2 + 1], c2 = g2[r21 + ix2], d2 = g2[r21 + ix2 + 1];
+                const v2 = a2 + (b2 - a2) * sx2 + (c2 - a2) * sy2 + (a2 - b2 - c2 + d2) * sx2 * sy2;
+                const v = v1 * 0.65 + v2 * 0.35;
                 let c = pick(P.grass, v * 1.1 - 0.05, x, y);
                 const n = hash(x, y, 3);
                 if (n > 0.965) c = P.tuft;
                 else if (n > 0.93 && hash(x, y - 1, 3) < 0.5) c = tone(c, 0.12);
                 if (n < 0.004) c = P.flowers[Math.floor(hash(x, y, 9) * 4)];
-                s.set(x, y, c);
+                data[row + x] = c;
             }
         }
     }
@@ -286,35 +377,61 @@
         }
     }
 
+    let treeGrid = new Int8Array(1024);
+
     // A round canopy built from a few overlapping blobs, lit from the top left.
     function paintTree(s, cx, cy, size, seed) {
-        const blobs = [{ x: cx, y: cy, r: size }];
+        const blobs = [{ x: cx, y: cy, r: size, r2: size * size * 1.000001, bias: 0.2 }];
         const k = 2 + Math.floor(hash(seed, 1, 11) * 3);
         for (let i = 0; i < k; i++) {
             const a = hash(seed, i, 12) * Math.PI * 2;
-            blobs.push({ x: cx + Math.cos(a) * size * 0.55, y: cy + Math.sin(a) * size * 0.5, r: size * (0.5 + hash(seed, i, 13) * 0.25) });
+            const r = size * (0.5 + hash(seed, i, 13) * 0.25);
+            blobs.push({ x: cx + Math.cos(a) * size * 0.55, y: cy + Math.sin(a) * size * 0.5, r, r2: r * r * 1.000001, bias: (r / size) * 0.2 });
         }
         paintShadowBlob(s, cx + 2.5, cy + 3, size + 1, size * 0.8, 0.35);
         const x0 = Math.floor(cx - size * 1.7), x1 = Math.ceil(cx + size * 1.7);
         const y0 = Math.floor(cy - size * 1.7), y1 = Math.ceil(cy + size * 1.7);
-        const inside = (x, y) => {
-            let best = null, bd = 1e9;
-            for (const b of blobs) {
-                const d = Math.hypot(x + 0.5 - b.x, y + 0.5 - b.y) / b.r;
-                if (d <= 1 && d - (b.r / size) * 0.2 < bd) { bd = d - (b.r / size) * 0.2; best = { b, d }; }
+        const gx0 = x0 - 1, gy0 = y0 - 1;
+        const gw = x1 - x0 + 3, gh = y1 - y0 + 3;
+        const need = gw * gh;
+        if (need > treeGrid.length) treeGrid = new Int8Array(need);
+        const grid = treeGrid;
+        const nb = blobs.length;
+        for (let gy = 0; gy < gh; gy++) {
+            const py = gy0 + gy + 0.5, row = gy * gw;
+            for (let gx = 0; gx < gw; gx++) {
+                const px = gx0 + gx + 0.5;
+                let best = -1, bd = 1e9;
+                for (let i = 0; i < nb; i++) {
+                    const b = blobs[i];
+                    const dx = px - b.x, dy = py - b.y;
+                    const d2 = dx * dx + dy * dy;
+                    if (d2 > b.r2) continue;
+                    const d = Math.sqrt(d2) / b.r;
+                    if (d <= 1) {
+                        const score = d - b.bias;
+                        if (score < bd) { bd = score; best = i; }
+                    }
+                }
+                grid[row + gx] = best;
             }
-            return best;
-        };
+        }
         for (let y = y0; y <= y1; y++) {
+            const row = (y - gy0) * gw;
             for (let x = x0; x <= x1; x++) {
-                const hit = inside(x, y);
-                if (!hit) continue;
-                const nx = (x + 0.5 - hit.b.x) / hit.b.r, ny = (y + 0.5 - hit.b.y) / hit.b.r;
+                const gi = row + (x - gx0);
+                const bi = grid[gi];
+                if (bi < 0) continue;
+                if (grid[gi - 1] < 0 || grid[gi + 1] < 0 || grid[gi - gw] < 0 || grid[gi + gw] < 0) {
+                    s.set(x, y, P.leaf[0]);
+                    continue;
+                }
+                const b = blobs[bi];
+                const nx = (x + 0.5 - b.x) / b.r, ny = (y + 0.5 - b.y) / b.r;
                 const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
                 let light = 0.5 + 0.45 * (-0.55 * nx - 0.65 * ny + 0.5 * nz) - 0.1;
                 light += (hash(x, y, seed) - 0.5) * 0.25;
-                const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
-                s.set(x, y, edge ? P.leaf[0] : pick(P.leaf, light, x, y));
+                s.set(x, y, pick(P.leaf, light, x, y));
             }
         }
     }
