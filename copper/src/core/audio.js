@@ -127,6 +127,7 @@
 
   // ---- voices ----
   function tone(bus, when, dur, f, vol, duty, opts) {
+    if (muted) return;
     opts = opts || {};
     const o = ctx.createOscillator();
     if (duty === 3) o.type = 'triangle'; else o.setPeriodicWave(waves[duty] || waves[1]);
@@ -156,6 +157,7 @@
     src.start(when, Math.random() * 0.5); src.stop(when + dur + 0.02);
   }
   function drum(bus, when, kind, vol) {
+    if (muted) return;
     const v = vol / 15;
     if (kind === 'k') {
       const o = ctx.createOscillator(), g = ctx.createGain();
@@ -202,7 +204,7 @@
     cur = null;
   }
   function pump() {
-    if (!ctx || !cur || muted) return;
+    if (!ctx || !cur) return;
     const spb = 60 / cur.song.bpm;
     const horizon = ctx.currentTime + LOOKAHEAD;
     let allDone = true;
@@ -220,7 +222,7 @@
         const when = cur.start + (cu.base + e.t) * spb;
         if (when > horizon) { allDone = false; break; }
         cu.i++;
-        if (when < ctx.currentTime - 0.05) continue;
+        if (muted || when < ctx.currentTime - 0.05) continue;
         const dur = e.dur * spb;
         if (e.drum) drum(cur.gain, when, e.drum, e.vol);
         else tone(cur.gain, when, dur * (e.gate / 8), freq(e.midi), e.vol / 15, e.duty, { vibrato: e.duty !== 3 && dur > 0.3, decay: e.duty === 3 ? 0.5 : 0.18, sustain: e.duty === 3 ? 0.9 : 0.62 });
@@ -321,7 +323,6 @@
       case 'steam': noise(B, t, 0.5, 0.2, 'bandpass', 5200); break;
       case 'whistle': cry(arg || 1); break;
       case 'buzz': noise(B, t, 0.12, 0.2, 'bandpass', 300); break;
-      case 'water': noise(B, t, 0.35, 0.15, 'lowpass', 600); break;
       default: break;
     }
   }
@@ -351,7 +352,25 @@
 
   function setMuted(m) {
     muted = !!m;
-    if (master) master.gain.value = muted ? 0 : 0.6;
+    if (master) {
+      const target = muted ? 0 : 0.6;
+      const g = master.gain;
+      if (
+        ctx &&
+        typeof ctx.currentTime === 'number' &&
+        typeof g.cancelScheduledValues === 'function' &&
+        typeof g.setValueAtTime === 'function' &&
+        typeof g.linearRampToValueAtTime === 'function'
+      ) {
+        const now = ctx.currentTime;
+        const start = typeof g.value === 'number' ? g.value : (muted ? 0.6 : 0);
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(start, now);
+        g.linearRampToValueAtTime(target, now + 0.015);
+      } else {
+        g.value = target;
+      }
+    }
     try {
       if (typeof localStorage !== 'undefined') localStorage.setItem(MUTE_KEY, String(muted));
     } catch (error) {

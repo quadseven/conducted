@@ -39,11 +39,15 @@ assets are ready.
 
 ## Sound effects
 
-`src/core/audio.js` owns the procedural SFX. Existing event IDs include
-`cursor`, `select`, `cancel`, `hit`, `hitweak`, `hitsuper`, `throw`, `shake`,
-`poof`, `faint`, `heal`, `statup`, `statdown`, `expfill`, `encounter`, `run`,
-and `lowhp`. Battle scenes call these for attacks, capture attempts, healing,
-and battle state changes; menus use the cursor/select/cancel set.
+`src/core/audio.js` owns the procedural SFX. Active event IDs include
+`cursor`, `select`, `cancel`, `bump`, `text`, `footGrass`, `footPath`,
+`footIndoor`, `door`/`doorOpen`/`doorClose`, `stairs`, `ledge`, `save`,
+`hit`, `hitweak`, `hitsuper`, `hitcrit`, `miss`, `hptick`, `throw`, `shake`,
+`poof`, `faint`, `heal`, `statup`, `statdown`, `expfill`, `encounter`,
+`exclaim`, `run`, `lowhp`, `item`, `steam`, `whistle`, and `buzz`. Battle
+scenes call the combat, capture, and status cues; menus use the
+`cursor`/`select`/`cancel` set; gym rail switches play `buzz`; field repel
+and escape items play `item`; and Depot train servicing plays `steam`.
 
 Map entry and return-from-menu music playback is handled by
 `src/game/overworld.js`, which reads each map's `music` ID from
