@@ -82,12 +82,6 @@
       s.hline(x, y, fw, shade(base, 0.35));
     }
   }
-  const STATUS_TAG = { brn: ['BRN', '#e0603a'], par: ['PAR', '#d8b030'], psn: ['PSN', '#a060c8'], slp: ['SLP', '#8a8a9a'] };
-  function statusTag(s, x, y, st) {
-    if (!st || !STATUS_TAG[st]) return;
-    const [t, c] = STATUS_TAG[st];
-    s.fill(x, y, 18, 9, c); s.rect(x, y, 18, 9, P.ink); F.draw(s, t, x + 2, y + 1, P.white);
-  }
   function hud(s, sc, si) {
     const t = sc.shown[si].t; if (!t || !sc.hudOn[si]) return;
     const player = si === 0;
@@ -97,7 +91,7 @@
     F.drawRight(s, 'L' + (sc.shown[si].level || t.level), x + w - 7, y + 6, P.ink);
     F.draw(s, 'HP', x + 7, y + 16, P.copperD);
     hpBar(s, x + 20, y + 17, w - 30, sc.shown[si].hp / t.stats.hp, sc.t);
-    statusTag(s, x + w - 30, y - 5, t.status);
+    CD.partyScreen.statusTag(s, x + w - 30, y - 5, t.status);
     if (player) {
       F.drawRight(s, Math.ceil(sc.shown[si].hp) + '/' + t.stats.hp, x + w - 8, y + 22, P.ink);
       // EXP bar along the bottom edge
@@ -287,8 +281,7 @@
         const m = this.t.moves[this.i], mv = CD.moves.get(m.name);
         if (this.noPP) { F.draw(t, 'No PP left!', ox + 166, oy + 16, P.red); return; }
         F.draw(t, 'PP', ox + 168, oy + 10, P.copperD); F.drawRight(t, m.pp + '/' + m.max, ox + 224, oy + 10, m.pp === 0 ? P.red : P.ink);
-        t.fill(ox + 166, oy + 24, 60, 12, CD.typeColor[mv.type]); t.rect(ox + 166, oy + 24, 60, 12, P.ink);
-        F.drawCenter(t, mv.type, ox + 196, oy + 27, P.white, shade(CD.typeColor[mv.type], -0.5));
+        CD.partyScreen.typeChip(t, ox + 166, oy + 24, mv.type, { w: 60, h: 12, center: true });
       }, this.bornAt);
     }
   }

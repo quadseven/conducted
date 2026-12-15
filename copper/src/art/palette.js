@@ -26,9 +26,29 @@
     hpGreen: '#58c05a', hpYellow: '#e8c040', hpRed: '#e05040', exp: '#4fa0e8',
     night: '#1c2448',
   };
-  // Type colours (battle UI chips, move animations)
+  // Type colours (battle VFX / move animations — unchanged)
   CD.typeColor = {
     STEAM: '#d0703f', ELECTRIC: '#e3b53a', DIESEL: '#8a6a4a', MAGLEV: '#9a6cc8',
     FREIGHT: '#5a7a96', PASSENGER: '#b4a888', NUCLEAR: '#6cbf4a', MONORAIL: '#4aa8b8',
+  };
+  // Contrast-verified badge { bg, fg } pairs (>= 4.5:1 WCAG 2.2 SC 1.4.3 / G18).
+  const { ink, white } = CD.pal;
+  CD.badgePalette = {
+    type: {
+      STEAM: { bg: '#d0703f', fg: ink },
+      ELECTRIC: { bg: '#e3b53a', fg: ink },
+      DIESEL: { bg: '#8a6a4a', fg: white },
+      MAGLEV: { bg: '#7e4faf', fg: white },
+      FREIGHT: { bg: '#4e6d88', fg: white },
+      PASSENGER: { bg: '#b4a888', fg: ink },
+      NUCLEAR: { bg: '#6cbf4a', fg: ink },
+      MONORAIL: { bg: '#4aa8b8', fg: ink },
+    },
+    status: {
+      brn: { label: 'BRN', bg: '#e0603a', fg: ink },
+      par: { label: 'PAR', bg: '#d8b030', fg: ink },
+      psn: { label: 'PSN', bg: '#8645b0', fg: white },
+      slp: { label: 'SLP', bg: '#8a8a9a', fg: ink },
+    },
   };
 })(window.CD);

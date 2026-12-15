@@ -12,11 +12,30 @@
     s.fill(x - 1, y - 1, w + 2, 5, P.ink); s.fill(x, y, w, 3, '#4a4458');
     if (f > 0) { s.fill(x, y, Math.ceil(w * f), 3, c); s.hline(x, y, Math.ceil(w * f), shade(c, 0.35)); }
   }
-  function typeChip(s, x, y, type) {
-    const w = F.measure(type) + 6;
-    s.fill(x, y, w, 10, CD.typeColor[type]); s.rect(x, y, w, 10, P.ink);
-    F.draw(s, type, x + 3, y + 2, P.white);
+  function drawBadge(s, x, y, label, pair, opts) {
+    opts = opts || {};
+    const padX = opts.padX !== undefined ? opts.padX : 3;
+    const w = opts.w !== undefined ? opts.w : F.measure(label) + padX * 2;
+    const h = opts.h !== undefined ? opts.h : 10;
+    const ty = y + (opts.ty !== undefined ? opts.ty : Math.ceil((h - 7) / 2));
+    s.fill(x, y, w, h, pair.bg);
+    s.rect(x, y, w, h, P.ink);
+    if (opts.center) {
+      const shadow = pair.fg === P.white ? shade(pair.bg, -0.5) : undefined;
+      F.drawCenter(s, label, x + Math.round(w / 2), ty, pair.fg, shadow);
+    } else {
+      F.draw(s, label, x + padX, ty, pair.fg);
+    }
     return w;
+  }
+  function typeChip(s, x, y, type, opts) {
+    const pair = (CD.badgePalette && CD.badgePalette.type[type]) || { bg: P.ink, fg: P.white };
+    return drawBadge(s, x, y, type || '---', pair, opts);
+  }
+  function statusTag(s, x, y, st) {
+    const entry = st && CD.badgePalette && CD.badgePalette.status[st];
+    if (!entry) return 0;
+    return drawBadge(s, x, y, entry.label, entry, { w: 18, h: 9, padX: 2 });
   }
 
   // ---------- party list ----------
@@ -323,7 +342,7 @@
     }
   }
 
-  CD.partyScreen = { pick, summary, fieldParty, PartyList, typeChip, hpBar };
+  CD.partyScreen = { pick, summary, fieldParty, PartyList, drawBadge, typeChip, statusTag, hpBar };
   CD.bagScreen = { fieldBag, battleUse, useOn, BagList, take, owned };
   if (CD.menu) { CD.menu.screens.party = fieldParty; CD.menu.screens.bag = fieldBag; }
 })(window.CD);
