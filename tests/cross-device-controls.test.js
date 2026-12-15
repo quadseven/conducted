@@ -9,6 +9,8 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {
+  DEFAULT_POLL_INTERVAL_MS,
+  createWaitForFunction,
   resolveChromeOrSkip,
   launchBrowser,
 } = require(path.join(__dirname, '..', 'tools', 'cdp-browser.js'));
@@ -51,6 +53,121 @@ function testMissingChromePolicy() {
     /Chrome\/Chromium binary not found in CI/,
     'missing Chrome inside CI (CI=true) must fail explicitly'
   );
+}
+
+async function testCdpPollingPolicy() {
+  assert.equal(typeof DEFAULT_POLL_INTERVAL_MS, 'number', 'DEFAULT_POLL_INTERVAL_MS must be exported as a number');
+  assert.ok(
+    Number.isInteger(DEFAULT_POLL_INTERVAL_MS) && DEFAULT_POLL_INTERVAL_MS > 0,
+    'DEFAULT_POLL_INTERVAL_MS must be a positive integer, got ' + DEFAULT_POLL_INTERVAL_MS
+  );
+
+  // Default interval: polls with DEFAULT_POLL_INTERVAL_MS until predicate turns truthy.
+  {
+    let now = 1000;
+    const sleeps = [];
+    const responses = [false, false, 'ready'];
+    let evalCalls = 0;
+    const waitForFunction = createWaitForFunction(
+      async () => responses[evalCalls++],
+      {
+        now: () => now,
+        sleep: async ms => {
+          sleeps.push(ms);
+          now += ms;
+        },
+      }
+    );
+
+    const value = await waitForFunction('check()', { timeoutMs: 200, description: 'default interval check' });
+    assert.equal(value, 'ready', 'waitForFunction should resolve with the first truthy value');
+    assert.deepEqual(
+      sleeps,
+      [DEFAULT_POLL_INTERVAL_MS, DEFAULT_POLL_INTERVAL_MS],
+      'waitForFunction should sleep DEFAULT_POLL_INTERVAL_MS between falsy polls'
+    );
+  }
+
+  // Immediate truthy result should not sleep at all.
+  {
+    const sleeps = [];
+    const waitForFunction = createWaitForFunction(
+      async () => 42,
+      {
+        now: () => 0,
+        sleep: async ms => sleeps.push(ms),
+      }
+    );
+    const value = await waitForFunction('immediate()', { timeoutMs: 100 });
+    assert.equal(value, 42, 'waitForFunction should return immediately when predicate is truthy on first poll');
+    assert.deepEqual(sleeps, [], 'waitForFunction should not sleep when first poll succeeds');
+  }
+
+  // Custom valid intervalMs override is respected.
+  {
+    let now = 0;
+    const sleeps = [];
+    let calls = 0;
+    const waitForFunction = createWaitForFunction(
+      async () => (++calls >= 2 ? true : false),
+      {
+        now: () => now,
+        sleep: async ms => {
+          sleeps.push(ms);
+          now += ms;
+        },
+      }
+    );
+    const value = await waitForFunction('custom()', { timeoutMs: 200, intervalMs: 25 });
+    assert.equal(value, true);
+    assert.deepEqual(sleeps, [25], 'waitForFunction should honor a valid positive intervalMs override');
+  }
+
+  // Invalid intervalMs values fall back safely to DEFAULT_POLL_INTERVAL_MS.
+  for (const invalidInterval of [0, -5, 2.5, Number.NaN, Number.POSITIVE_INFINITY, '12']) {
+    let now = 0;
+    const sleeps = [];
+    let calls = 0;
+    const waitForFunction = createWaitForFunction(
+      async () => (++calls >= 2 ? 'ok' : false),
+      {
+        now: () => now,
+        sleep: async ms => {
+          sleeps.push(ms);
+          now += ms;
+        },
+      }
+    );
+    const value = await waitForFunction('fallback()', { timeoutMs: 200, intervalMs: invalidInterval });
+    assert.equal(value, 'ok');
+    assert.deepEqual(
+      sleeps,
+      [DEFAULT_POLL_INTERVAL_MS],
+      'invalid intervalMs (' + String(invalidInterval) + ') should fall back to DEFAULT_POLL_INTERVAL_MS'
+    );
+  }
+
+  // Timeout error preserves timeoutMs, description, and lastValue formatting.
+  {
+    let now = 0;
+    const sleeps = [];
+    const waitForFunction = createWaitForFunction(
+      async () => 0,
+      {
+        now: () => now,
+        sleep: async ms => {
+          sleeps.push(ms);
+          now += ms;
+        },
+      }
+    );
+    await assert.rejects(
+      () => waitForFunction('never()', { timeoutMs: 35, description: 'custom predicate' }),
+      /Timed out after 35ms waiting for custom predicate \(last value: 0\)/,
+      'waitForFunction should throw a descriptive timeout error with last value'
+    );
+    assert.ok(sleeps.length > 0 && sleeps.every(ms => ms === DEFAULT_POLL_INTERVAL_MS));
+  }
 }
 
 function rectOverlapArea(a, b) {
@@ -347,6 +464,7 @@ async function assertMobileViewportLayoutAndControls(browser, vp, orientationCla
 
 async function main() {
   testMissingChromePolicy();
+  await testCdpPollingPolicy();
 
   const resolved = resolveChromeOrSkip();
   if (!resolved.available) {
