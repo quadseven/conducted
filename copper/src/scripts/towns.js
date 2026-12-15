@@ -107,6 +107,48 @@
     { id: 'cinderAct2', sprite: 'grunt', x: 7, y: 2, dir: 'down', move: 'still', talk: steamPunkAct2 },
   );
 
+  // Act 3 finale in NuclearLab: optional, non-blocking showdown with Boss
+  // Grease after Act 2 and the first six badges.
+  const ACT3_BADGES = ['harbor', 'voltage', 'boiler', 'piston', 'levitation', 'specter'];
+  function* steamPunkAct3(n) {
+    const st = CD.state;
+    const flags = st.flags || (st.flags = {});
+    const badges = Array.isArray(st.badges) ? st.badges : [];
+    if (flags.steamPunkAct3Complete) {
+      yield* U.say('Our reactor siphon is dismantled for good. Team Steam Punk is hanging up its wrenches, conductor.', { speaker: 'BOSS GREASE' });
+      return;
+    }
+    if (!flags.steamPunkAct2Complete || !ACT3_BADGES.every(b => badges.includes(b))) {
+      yield* U.say('Authorized reactor inspection only. Settle our unfinished business at Ghost Rail Sanctuary and earn six badges first.', { speaker: 'BOSS GREASE' });
+      return;
+    }
+    yield* U.say('Boss, the conductor followed us all the way to the Nuclear Lab!', { speaker: 'ASH' });
+    yield* U.say('Right on time! One surge from this reactor core and Team Steam Punk will rule every main line in Locomotia!', { speaker: 'BOSS GREASE' });
+    n.trainer = {
+      id: 'steamPunkAct3', cls: 'TEAM STEAM PUNK', name: 'BOSS GREASE', prize: 320, ai: 'ace',
+      party: [[15, 44], [27, 45], [51, 46], [30, 48]],
+      intro: 'Full reactor output! Let us see if your engines can derail our grand finale!',
+      defeat: 'No! The siphon breaker tripped -- our whole scheme is derailed!',
+    };
+    let result;
+    try {
+      result = yield* CD.encounters.fightTrainer(n, { noBlackout: true });
+    } finally {
+      n.trainer = null;
+    }
+    if (result === 'win') {
+      flags.steamPunkAct3Complete = true;
+      yield* U.say('Fine... we are done hijacking lines. Take this prototype coupler we stashed and keep the rails running clean.', { speaker: 'BOSS GREASE' });
+      yield* CD.story.give('turbocouple', 1, '{PLAYER} received a TURBO COUPLE!');
+    } else {
+      yield* U.say('Hah! Reactor pressure stays ours! Patch up at Nuclear Depot if you dare try again.', { speaker: 'BOSS GREASE' });
+    }
+  }
+  map('NuclearLab').npcs.push(
+    { id: 'bossGreaseAct3', sprite: 'grunt', look: { hatCol: '#1a1422', shirt: '#2a2028', shirt2: '#e08030', pants: '#1a1422' }, x: 6, y: 2, dir: 'down', move: 'still', talk: steamPunkAct3 },
+    { id: 'ashAct3', sprite: 'grunt', x: 7, y: 2, dir: 'down', move: 'still', talk: steamPunkAct3 },
+  );
+
   // What each prop in a story hub has to say for itself.
   const HUB_PROPS = {
     VoltageSubstation: {
