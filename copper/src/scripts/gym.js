@@ -97,13 +97,36 @@
     if (big) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + CD.frame * 0.05; s.px(cx + Math.cos(a) * 26, cy + Math.sin(a) * 26, '#fff8d0'); }
   }
   function* badgeShow(id) {
-    const sc = { update() {}, draw(s) {
-      U.frame(s, 76, 12, 88, 86, { paper: '#2a2440' });
-      draw(s, id, 120, 50, true);
-      CD.font.drawCenter(s, BADGES[id].name, 120, 84, CD.pal.brassL);
-    } };
+    const motion = new U.WindowMotion({ mode: 'fadeSlide' });
+    const sc = {
+      motion,
+      enter() { motion.start(this.bornAt); },
+      tick() { if (motion.closing && motion.stepClose()) this.done = true; },
+      update() { if (motion.closing && motion.stepClose()) this.done = true; },
+      draw(s) {
+        motion.draw(s, 76, 12, 88, 86, (t, ox, oy) => {
+          U.frame(t, ox, oy, 88, 86, { paper: '#2a2440' });
+          draw(t, id, ox + 44, oy + 38, true);
+          const age = CD.frame - (this.bornAt || 0) - motion.openFrames;
+          if (!motion.closing && age >= 0 && age < 20) {
+            const band = -22 + (age / 19) * 44;
+            for (let dy = -20; dy <= 20; dy++) {
+              for (let dx = -20; dx <= 20; dx++) {
+                if (dx * dx + dy * dy > 400) continue;
+                const d = Math.abs((dx + dy * 0.6) - band);
+                if (d < 4) t.blend(ox + 44 + dx, oy + 38 + dy, '#fff8d8', (1 - d / 4) * 0.65);
+              }
+            }
+          }
+          CD.font.drawCenter(t, BADGES[id].name, ox + 44, oy + 72, CD.pal.brassL);
+        }, this.bornAt);
+      },
+    };
     E.push(sc);
-    yield* E.wait(Math.round(CD.audio.jingleSeconds('badge') * 60) + 30);
+    const hold = Math.max(motion.openFrames + 20, Math.round(CD.audio.jingleSeconds('badge') * 60) + 30);
+    yield* E.wait(hold);
+    motion.close();
+    while (!sc.done) yield;
     E.remove(sc);
   }
   CD.badges = { BADGES, MARKS, draw, badgeShow, award };

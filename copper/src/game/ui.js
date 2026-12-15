@@ -42,7 +42,22 @@
   CD.fx = fx;
   function* fadeOut(n, color) { fx.color = color || '#000000'; yield* E.tween(n || 16, v => { fx.a = v; }); fx.a = 1; }
   function* fadeIn(n) { const a0 = fx.a; yield* E.tween(n || 16, v => { fx.a = a0 * (1 - v); }); fx.a = 0; }
+  function prefersReducedMotion() {
+    try {
+      return typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        !!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function* flash(times, color) {
+    if (prefersReducedMotion()) {
+      fx.flash = 0;
+      if (times > 0) yield* E.wait(times * 8);
+      return;
+    }
     fx.flashColor = color || '#ffffff';
     for (let i = 0; i < times; i++) { fx.flash = 0.85; yield* E.wait(4); fx.flash = 0; yield* E.wait(4); }
   }
@@ -367,5 +382,5 @@
   // A scene that just draws something until done is set by a script
   function overlay(drawFn) { return { draw: drawFn, update() {} }; }
 
-  CD.ui = { frame, cursor, say, ask, choose, TextBox, Choice, WindowMotion, CursorTrack, fadeOut, fadeIn, flash, fill, overlay, BOX, DIALOG, MENU_ANIM };
+  CD.ui = { frame, cursor, say, ask, choose, TextBox, Choice, WindowMotion, CursorTrack, prefersReducedMotion, fadeOut, fadeIn, flash, fill, overlay, BOX, DIALOG, MENU_ANIM };
 })(window.CD);
