@@ -339,4 +339,129 @@ function makeEnv(opts) {
   assert.strictEqual(env.CD.input.held.a, false, 'held.a stays false on next frame after visibilitychange');
 }
 
+// 8. swallow() preserves fresh presses on unheld buttons while suppressing held buttons until release
+{
+  const env = makeEnv({ vw: 844, vh: 390 });
+  const I = env.CD.input;
+
+  I.script('a', true);
+  I.update();
+  assert.strictEqual(I.held.a, true, 'a is held before swallow');
+  assert.strictEqual(I.held.b, false, 'b is unheld before swallow');
+
+  I.swallow();
+
+  // Next frame: a stays held (must stay swallowed), b is freshly pressed (must not be dropped)
+  I.script('b', true);
+  I.update();
+  assert.strictEqual(I.held.a, true, 'a remains held after swallow');
+  assert.strictEqual(I.pressed.a, false, 'continuously held button stays swallowed');
+  assert.strictEqual(I.held.b, true, 'freshly pressed unheld button is held');
+  assert.strictEqual(I.pressed.b, true, 'fresh press on unheld button is not dropped after swallow');
+
+  // Releasing and re-pressing the previously held button produces a fresh press
+  I.script('a', false);
+  I.script('b', false);
+  I.update();
+  assert.strictEqual(I.held.a, false, 'held button releases cleanly');
+  I.script('a', true);
+  I.update();
+  assert.strictEqual(I.pressed.a, true, 're-press after release triggers pressed');
+  I.script('a', false);
+  I.update();
+}
+
+// 9. pollGamepad() clears sources.pad on disconnect without disturbing keyboard, touch, or script sources
+{
+  const env = makeEnv({ vw: 844, vh: 390, initialTouchClass: true });
+  const I = env.CD.input;
+  I.bindKeyboard(env.ctx, env.doc);
+  I.bindTouch(env.doc, env.ctx);
+
+  let connected = true;
+  env.ctx.navigator.getGamepads = () => {
+    if (!connected) return [null];
+    const btns = Array.from({ length: 16 }, () => ({ pressed: false }));
+    btns[0] = { pressed: true }; // a
+    return [{ connected: true, buttons: btns, axes: [1.0, 0] }]; // right via axis
+  };
+
+  // Hold other buttons via keyboard, touch, and script simultaneously
+  env.winEmitter.emit('keydown', { code: 'KeyX', target: env.doc.body, preventDefault() {} }); // b
+  env.docEmitter.emit('pointerdown', { pointerId: 30, pointerType: 'touch', target: env.btnStart, preventDefault() {} }); // start
+  I.script('up', true);
+
+  I.update();
+  assert.strictEqual(I.held.a, true, 'gamepad button a is held while connected');
+  assert.strictEqual(I.held.right, true, 'gamepad right axis is held while connected');
+  assert.strictEqual(I.held.b, true, 'keyboard button b is held');
+  assert.strictEqual(I.held.start, true, 'touch button start is held');
+  assert.strictEqual(I.held.up, true, 'script button up is held');
+
+  // Disconnect gamepad: gamepad buttons release on the first disconnected frame, other sources stay intact
+  connected = false;
+  I.update();
+  assert.strictEqual(I.held.a, false, 'gamepad button a releases on disconnect');
+  assert.strictEqual(I.released.a, true, 'gamepad button a reports released edge on disconnect');
+  assert.strictEqual(I.held.right, false, 'gamepad right releases on disconnect');
+  assert.strictEqual(I.released.right, true, 'gamepad right reports released edge on disconnect');
+  assert.strictEqual(I.held.b, true, 'keyboard source is undisturbed by gamepad disconnect');
+  assert.strictEqual(I.held.start, true, 'touch source is undisturbed by gamepad disconnect');
+  assert.strictEqual(I.held.up, true, 'script source is undisturbed by gamepad disconnect');
+
+  I.script('up', false);
+}
+
+// 10. Touch D-pad applies diagonal hysteresis near 45 degrees while preserving the 0.12 deadzone
+{
+  const env = makeEnv({
+    vw: 844, vh: 390, initialTouchClass: true,
+    rects: {
+      dpad: { left: 0, right: 100, top: 0, bottom: 100, width: 100, height: 100 },
+    },
+  });
+  const I = env.CD.input;
+  I.bindTouch(env.doc, env.ctx);
+
+  const emitDpad = (type, x, y) => env.docEmitter.emit(type, {
+    pointerId: 40, pointerType: 'touch', clientX: x, clientY: y,
+    target: env.dpad, preventDefault() {},
+  });
+
+  // Start right (dx = 40, dy = 0)
+  emitDpad('pointerdown', 90, 50);
+  I.update();
+  assert.strictEqual(I.dir(), 'right', 'initial dpad press registers right');
+
+  // Slide slightly past 45 degrees (dx = 20, dy = 22): within 1.2x hysteresis band, stays right
+  emitDpad('pointermove', 70, 72);
+  I.update();
+  assert.strictEqual(I.dir(), 'right', 'diagonal slide inside hysteresis band keeps horizontal axis');
+
+  // Slide clearly past 1.2x hysteresis threshold (dx = 20, dy = 26 > 24): switches to down
+  emitDpad('pointermove', 70, 76);
+  I.update();
+  assert.strictEqual(I.dir(), 'down', 'diagonal slide past hysteresis threshold switches to vertical axis');
+
+  // Slide back slightly past 45 degrees (dx = 22, dy = 20): within 1.2x hysteresis band, stays down
+  emitDpad('pointermove', 72, 70);
+  I.update();
+  assert.strictEqual(I.dir(), 'down', 'return slide inside hysteresis band keeps vertical axis');
+
+  // Slide clearly past 1.2x horizontal threshold (dx = 26 > 24, dy = 20): switches back to right
+  emitDpad('pointermove', 76, 70);
+  I.update();
+  assert.strictEqual(I.dir(), 'right', 'return slide past hysteresis threshold switches back to horizontal axis');
+
+  // Slide into center deadzone (dx = 5, dy = 5, dist ~7.07 < 12): clears direction
+  emitDpad('pointermove', 55, 55);
+  I.update();
+  assert.strictEqual(I.dir(), null, 'center deadzone clears active direction');
+  assert.strictEqual(I.held.right, false, 'deadzone releases right');
+  assert.strictEqual(I.held.down, false, 'deadzone releases down');
+
+  emitDpad('pointerup', 55, 55);
+  I.update();
+}
+
 console.log('layout-input.test: ok');

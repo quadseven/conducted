@@ -23,6 +23,7 @@
     npcs: [],          // runtime NPCs on the current map
     locked: 0,         // >0 while a script owns the controls
     queuedDir: null,    // most recent direction tapped during a player step
+    queuedAction: null, // most recent 'a' or 'start' tapped during a player step
     banner: null,      // location name banner {text, t}
     emotes: [],        // {who, kind, t}
     particles: [],     // transient pixel particles {x, y, vx, vy, life, maxLife, color, size}
@@ -45,6 +46,7 @@
     CD.state.map = id; CD.state.x = x; CD.state.y = y; if (dir) CD.state.dir = dir;
     const p = ow.player;
     ow.queuedDir = null;
+    ow.queuedAction = null;
     ow.particles = [];
     p.x = x; p.y = y; p.tx = x; p.ty = y; p.moving = false; p.prog = 0; p.bumped = 0; p.bumpX = 0; p.bumpY = 0; p.bumpT = 0; p.turnDir = null; if (dir) p.dir = dir;
     const m = map();
@@ -387,7 +389,9 @@
         p.turnDir = null;
         if (active && !ow.locked) {
           const pressedDir = I.dir();
-          if (pressedDir && I.pressed[pressedDir]) ow.queuedDir = pressedDir;
+          if (pressedDir && I.pressed[pressedDir]) { ow.queuedDir = pressedDir; ow.queuedAction = null; }
+          if (I.pressed.start) { ow.queuedAction = 'start'; ow.queuedDir = null; }
+          else if (I.pressed.a) { ow.queuedAction = 'a'; ow.queuedDir = null; }
         }
         const canRun = I.held.b && !ow.locked && CD.state.flags.runningShoes !== false;
         const hasElectroDash = Array.isArray(CD.state.techniques) && CD.state.techniques.includes('ELECTRO-DASH');
@@ -395,13 +399,15 @@
         const prevDir = p.dir;
         if (advance(p)) onArrive(prevDir);
         if (p.moving || ow.locked) {
-          if (!active || ow.locked) ow.queuedDir = null;
+          if (!active || ow.locked) { ow.queuedDir = null; ow.queuedAction = null; }
           return;
         }
       }
-      if (!active || ow.locked) { ow.queuedDir = null; p.turnDir = null; return; }
-      if (I.pressed.start) { ow.queuedDir = null; p.turnDir = null; if (CD.menu) script(CD.menu.open(), 'menu'); return; }
-      if (I.pressed.a) { ow.queuedDir = null; p.turnDir = null; interact(); return; }
+      if (!active || ow.locked) { ow.queuedDir = null; ow.queuedAction = null; p.turnDir = null; return; }
+      const queuedAction = ow.queuedAction;
+      ow.queuedAction = null;
+      if (I.pressed.start || queuedAction === 'start') { ow.queuedDir = null; p.turnDir = null; if (CD.menu) script(CD.menu.open(), 'menu'); return; }
+      if (I.pressed.a || queuedAction === 'a') { ow.queuedDir = null; p.turnDir = null; interact(); return; }
       const queued = ow.queuedDir;
       ow.queuedDir = null;
       const d = queued || I.dir();
