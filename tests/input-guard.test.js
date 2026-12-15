@@ -631,6 +631,27 @@ for (const withGuard of [true, false]) {
   }
   assert.deepEqual(playedSounds, [], `[Grand Transit ${label}] no SFX when pressing Enter/Space on #header-mute-btn`);
 
+  // Nested <span> inside #header-mute-btn must also be protected via closest() even when activeElement is body
+  doc.activeElement = body;
+  const nestedMuteSpan = makeEl({
+    tagName: 'SPAN',
+    ownerDocument: doc,
+    closest: sel => (sel.includes('button') ? muteBtn : null),
+  });
+  let nestedSpanPrev = false;
+  winEm.emit('keydown', { key: 'Enter', target: nestedMuteSpan, preventDefault: () => { nestedSpanPrev = true; } });
+  assert.equal(nestedSpanPrev, false, `[Grand Transit ${label}] must not preventDefault(Enter) on nested span inside button`);
+  assert.equal(input.isKeyDown('Enter'), false, `[Grand Transit ${label}] must not record Enter on nested span inside button`);
+  assert.deepEqual(playedSounds, [], `[Grand Transit ${label}] no SFX when pressing Enter on nested span inside button`);
+
+  // Non-boolean truthy isContentEditable (e.g. "false" string) must not be treated as editable
+  const nonBooleanCe = { tagName: 'DIV', isContentEditable: 'false', ownerDocument: doc, closest: () => null };
+  assert.equal(ctx.shouldCaptureKey({ key: 'Enter', target: nonBooleanCe }), true, `[Grand Transit ${label}] strict isContentEditable === true check`);
+  assert.equal(input.shouldCaptureKey(null), true, `[Grand Transit ${label}] InputHandler.shouldCaptureKey handles null event`);
+  assert.equal(input.shouldCaptureKey(undefined), true, `[Grand Transit ${label}] InputHandler.shouldCaptureKey handles undefined event`);
+  assert.equal(ctx.shouldCaptureKey(null), true, `[Grand Transit ${label}] main.js shouldCaptureKey handles null event`);
+
+  doc.activeElement = muteBtn;
   muteBtn.emit('click', { detail: 0, target: muteBtn });
   assert.equal(audioMuted, true, `[Grand Transit ${label}] #header-mute-btn toggles mute`);
   assert.equal(muteBtn.getAttribute('aria-pressed'), 'true');

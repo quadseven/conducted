@@ -13,6 +13,7 @@ class InputHandler {
     }
 
     shouldCaptureKey(e) {
+        if (!e) return true;
         const guard = typeof window !== 'undefined' ? window.ConductedInputGuard : null;
         if (guard && typeof guard.shouldCaptureKey === 'function') {
             return guard.shouldCaptureKey(e);
