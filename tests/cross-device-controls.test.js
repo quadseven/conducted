@@ -259,6 +259,37 @@ async function testStaticServerCaching() {
 
       const postRes = await sendHttpRequest(server1.port, 'POST', '/app.js');
       assert.equal(postRes.statusCode, 405, 'POST request must return 405');
+
+      // Unexpected fs.readFile error must log the error, return 500, and not cache the failure.
+      const readErrPath = path.join(tmpDir, 'read-error.js');
+      fs.writeFileSync(readErrPath, 'console.log("ok");\n', 'utf8');
+      const loggedErrors = [];
+      const origReadFile = fs.readFile;
+      const origConsoleError = console.error;
+      fs.readFile = (targetPath, cb) => {
+        if (targetPath === readErrPath) {
+          process.nextTick(() => cb(new Error('simulated disk read failure')));
+          return;
+        }
+        return origReadFile(targetPath, cb);
+      };
+      console.error = (...args) => loggedErrors.push(args);
+      try {
+        const errRes = await sendHttpRequest(server1.port, 'GET', '/read-error.js');
+        assert.equal(errRes.statusCode, 500, 'fs.readFile error must return 500');
+        assert.equal(errRes.body.length, 0, '500 read error response must end cleanly');
+        assert.equal(loggedErrors.length, 1, 'fs.readFile error must be logged via console.error');
+        assert.equal(loggedErrors[0][0], 'static_server_read_error', 'error log should use static_server_read_error tag');
+        assert.equal(loggedErrors[0][1].filePath, readErrPath, 'error log should include filePath');
+        assert.match(loggedErrors[0][1].err, /simulated disk read failure/, 'error log should include error message');
+      } finally {
+        fs.readFile = origReadFile;
+        console.error = origConsoleError;
+      }
+
+      // Subsequent request after transient read error should succeed and not serve a cached failure.
+      const recoveredRes = await sendHttpRequest(server1.port, 'GET', '/read-error.js');
+      assert.equal(recoveredRes.statusCode, 200, 'subsequent request after transient read error should succeed');
     } finally {
       await server1.close();
     }

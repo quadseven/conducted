@@ -165,6 +165,7 @@ function startStaticServer(rootDir) {
         }
         fs.readFile(filePath, (readErr, body) => {
           if (readErr) {
+            console.error('static_server_read_error', { filePath, err: readErr.message });
             res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
             res.end();
             return;
