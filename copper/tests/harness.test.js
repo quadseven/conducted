@@ -77,4 +77,40 @@ const stackB = captureEngineStack(b);
 assert(stackA.includes('src/core/engine.js'), 'first load stack trace keeps src/core/engine.js filename');
 assert(stackB.includes('src/core/engine.js'), 'second load stack trace keeps src/core/engine.js filename');
 
+// 4. h.reseed(seed) installs a deterministic Mulberry32 PRNG on CD.rng and ctx.Math.random,
+//    and restores default Math.random when called with no argument.
+const freshSeeded = H.load({ seed: 42 });
+const expectedSeq = [freshSeeded.CD.rng(), freshSeeded.CD.rng(), freshSeeded.CD.rng()];
+
+const reused = H.load();
+assert.strictEqual(reused.CD.rng, undefined, 'unseeded load leaves CD.rng undefined');
+assert.strictEqual(reused.ctx.Math.random, Math.random, 'unseeded load keeps default Math.random');
+
+reused.reseed(42);
+assert.strictEqual(typeof reused.CD.rng, 'function', 'reseed(seed) installs CD.rng');
+assert.strictEqual(reused.ctx.Math.random, reused.CD.rng, 'reseed(seed) wires ctx.Math.random to CD.rng');
+assert.deepStrictEqual(
+  [reused.CD.rng(), reused.ctx.Math.random(), reused.CD.rng()],
+  expectedSeq,
+  'reseed(42) matches fresh H.load({ seed: 42 }) sequence'
+);
+
+reused.reseed(42);
+assert.deepStrictEqual(
+  [reused.CD.rng(), reused.CD.rng(), reused.CD.rng()],
+  expectedSeq,
+  'calling reseed(42) again replays the exact sequence'
+);
+
+reused.reseed(99);
+assert.notDeepStrictEqual(
+  [reused.CD.rng(), reused.CD.rng(), reused.CD.rng()],
+  expectedSeq,
+  'different seed produces a different sequence'
+);
+
+reused.reseed();
+assert.strictEqual(reused.CD.rng, undefined, 'reseed() removes CD.rng');
+assert.strictEqual(reused.ctx.Math.random, Math.random, 'reseed() restores default Math.random');
+
 console.log('harness.test: ok (' + expectedLen + ' scripts cached)');

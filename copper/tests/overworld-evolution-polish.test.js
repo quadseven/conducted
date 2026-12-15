@@ -2,21 +2,45 @@
 const assert = require('assert');
 const H = require('./harness.js');
 
-function boot(h, map, x, y, dir) {
+const shared = H.load();
+
+function boot(h, map, x, y, dir, seed) {
   const CD = h.CD;
+  while (CD.engine.top()) CD.engine.remove(CD.engine.top());
+  CD.engine.tasks.length = 0;
+  for (const b of CD.input.BTNS) CD.input.script(b, false);
+  CD.input.clearTouch();
+  CD.input.clear();
+  CD.input.update();
+  CD.input.swallow();
+  h.store.clear();
+  h.errors.length = 0;
+  CD.fx.a = 0;
+  CD.fx.color = '#000000';
+  CD.fx.flash = 0;
+  CD.fx.flashColor = '#ffffff';
+  CD.ow.locked = 0;
+  CD.ow.banner = null;
+  CD.ow.emotes.length = 0;
+  CD.ow.particles.length = 0;
+  CD.ow.queuedDir = null;
+  CD.ow.queuedAction = null;
+  CD.ow.npcs = [];
+  CD.ow.trainState = null;
+  if (seed !== undefined) h.reseed(seed);
   CD.newState();
   CD.state.flags.runningShoes = true;
   CD.overworld.enterMap(map, x, y, dir || 'down', { quiet: true });
   CD.ow.npcs = [];
-  if (CD.engine.top() !== CD.overworld.scene) CD.engine.push(CD.overworld.scene);
+  CD.engine.push(CD.overworld.scene);
   h.step(2);
 }
 
 // 1. Running speed: 2px/frame crosses a 16px tile in 8 frames (vs 16 frames walking)
 (function testRunningSpeed() {
-  const h = H.load({ seed: 11 });
+  const h = shared;
   const CD = h.CD, I = CD.input;
-  boot(h, 'PistonTown', 4, 6, 'right');
+  boot(h, 'PistonTown', 4, 6, 'right', 11);
   const p = CD.ow.player;
 
   // Walk 1 tile right
@@ -48,9 +72,9 @@ function boot(h, map, x, y, dir) {
 
 // 2. Tap-to-turn: 1-4 frame tap turns without stepping; 5-frame hold steps; same-dir & queuedDir step immediately
 (function testTapToTurn() {
-  const h = H.load({ seed: 12 });
+  const h = shared;
   const CD = h.CD, I = CD.input;
-  boot(h, 'PistonTown', 5, 6, 'down');
+  boot(h, 'PistonTown', 5, 6, 'down', 12);
   const p = CD.ow.player;
 
   // Test 1-, 2-, 3-, and 4-frame taps in new directions: turn only, never move
@@ -110,7 +134,7 @@ function boot(h, map, x, y, dir) {
 
 // 3. Traversal audio: surface-matched footsteps every 3rd step, doorOpen/doorClose warps, and Web Audio SFX synthesis
 (function testTraversalAudio() {
-  const h = H.load({ seed: 13 });
+  const h = shared;
   const CD = h.CD;
   const sfxLog = [];
   const origSfx = CD.audio.sfx;
@@ -118,48 +142,51 @@ function boot(h, map, x, y, dir) {
     sfxLog.push(name);
     return origSfx(name, arg);
   };
+  try {
+    // Grass footsteps on every 3rd step
+    boot(h, 'PistonTown', 1, 1, 'right', 13);
+    CD.state.stepCount = 0;
+    sfxLog.length = 0;
+    h.walk('right', 1);
+    assert.deepStrictEqual(sfxLog, [], 'step 1 plays no footstep');
+    h.walk('right', 1);
+    assert.deepStrictEqual(sfxLog, [], 'step 2 plays no footstep');
+    h.walk('right', 1);
+    assert.deepStrictEqual(sfxLog, ['footGrass'], 'step 3 on grass plays footGrass');
 
-  // Grass footsteps on every 3rd step
-  boot(h, 'PistonTown', 1, 1, 'right');
-  CD.state.stepCount = 0;
-  sfxLog.length = 0;
-  h.walk('right', 1);
-  assert.deepStrictEqual(sfxLog, [], 'step 1 plays no footstep');
-  h.walk('right', 1);
-  assert.deepStrictEqual(sfxLog, [], 'step 2 plays no footstep');
-  h.walk('right', 1);
-  assert.deepStrictEqual(sfxLog, ['footGrass'], 'step 3 on grass plays footGrass');
+    // Path footsteps on every 3rd step
+    boot(h, 'PistonTown', 4, 6, 'right');
+    CD.state.stepCount = 0;
+    sfxLog.length = 0;
+    h.walk('right', 3);
+    assert.deepStrictEqual(sfxLog, ['footPath'], 'step 3 on path plays footPath');
 
-  // Path footsteps on every 3rd step
-  boot(h, 'PistonTown', 4, 6, 'right');
-  CD.state.stepCount = 0;
-  sfxLog.length = 0;
-  h.walk('right', 3);
-  assert.deepStrictEqual(sfxLog, ['footPath'], 'step 3 on path plays footPath');
+    // Indoor footsteps on every 3rd step
+    boot(h, 'PlayerHouse1F', 2, 5, 'right');
+    CD.state.stepCount = 0;
+    sfxLog.length = 0;
+    h.walk('right', 3);
+    assert.deepStrictEqual(sfxLog, ['footIndoor'], 'step 3 indoors plays footIndoor');
 
-  // Indoor footsteps on every 3rd step
-  boot(h, 'PlayerHouse1F', 2, 5, 'right');
-  CD.state.stepCount = 0;
-  sfxLog.length = 0;
-  h.walk('right', 3);
-  assert.deepStrictEqual(sfxLog, ['footIndoor'], 'step 3 indoors plays footIndoor');
+    // Entering an indoor map via warp plays doorOpen (and skips footstep even when stepCount % 3 === 0)
+    boot(h, 'PistonTown', 4, 5, 'up');
+    CD.state.stepCount = 2; // next step makes stepCount === 3 on warp tile
+    sfxLog.length = 0;
+    h.walk('up', 1);
+    assert(h.until(() => CD.state.map === 'PlayerHouse1F' && !CD.ow.locked, 120), 'warped into PlayerHouse1F');
+    assert.deepStrictEqual(sfxLog, ['doorOpen'], 'entering indoor warp plays doorOpen without footstep');
 
-  // Entering an indoor map via warp plays doorOpen (and skips footstep even when stepCount % 3 === 0)
-  boot(h, 'PistonTown', 4, 5, 'up');
-  CD.state.stepCount = 2; // next step makes stepCount === 3 on warp tile
-  sfxLog.length = 0;
-  h.walk('up', 1);
-  assert(h.until(() => CD.state.map === 'PlayerHouse1F' && !CD.ow.locked, 120), 'warped into PlayerHouse1F');
-  assert.deepStrictEqual(sfxLog, ['doorOpen'], 'entering indoor warp plays doorOpen without footstep');
-
-  // Exiting an indoor map via doormat warp plays doorClose
-  CD.ow.npcs = [];
-  CD.overworld.enterMap('PlayerHouse1F', 3, 6, 'down', { quiet: true });
-  CD.state.stepCount = 2;
-  sfxLog.length = 0;
-  h.walk('down', 1);
-  assert(h.until(() => CD.state.map === 'PistonTown' && !CD.ow.locked, 120), 'warped out to PistonTown');
-  assert.deepStrictEqual(sfxLog, ['doorClose'], 'exiting indoor warp plays doorClose without footstep');
+    // Exiting an indoor map via doormat warp plays doorClose
+    CD.ow.npcs = [];
+    CD.overworld.enterMap('PlayerHouse1F', 3, 6, 'down', { quiet: true });
+    CD.state.stepCount = 2;
+    sfxLog.length = 0;
+    h.walk('down', 1);
+    assert(h.until(() => CD.state.map === 'PistonTown' && !CD.ow.locked, 120), 'warped out to PistonTown');
+    assert.deepStrictEqual(sfxLog, ['doorClose'], 'exiting indoor warp plays doorClose without footstep');
+  } finally {
+    CD.audio.sfx = origSfx;
+  }
 
   // Web Audio mock verification for footGrass, footPath, footIndoor, doorOpen, doorClose, and door alias
   const audio = H.load();
@@ -215,9 +242,9 @@ function boot(h, map, x, y, dir) {
 
 // 4. Evolution silhouette climax holds safe >= 20-frame swap gap (<= 1.5 Hz) with no full-screen flash
 (function testEvolutionFlickerClimax() {
-  const h = H.load({ seed: 14 });
+  const h = shared;
   const CD = h.CD;
-  boot(h, 'PistonTown', 4, 5, 'down');
+  boot(h, 'PistonTown', 4, 5, 'down', 14);
   const train = CD.train.make(1, 16); // evolves 1 -> 2
   CD.state.party = [train];
 
@@ -263,9 +290,9 @@ function boot(h, map, x, y, dir) {
 
 // 5. Evolution B-cancel fades out cleanly and restores overworld music
 (function testEvolutionCancelFade() {
-  const h = H.load({ seed: 15 });
+  const h = shared;
   const CD = h.CD;
-  boot(h, 'PistonTown', 4, 5, 'down');
+  boot(h, 'PistonTown', 4, 5, 'down', 15);
   const train = CD.train.make(1, 16);
   CD.state.party = [train];
 
@@ -294,9 +321,9 @@ function boot(h, map, x, y, dir) {
 
 // 6. Chained post-battle evolutions with deferResume never flash overworld between trains
 (function testChainedPostBattleDeferResume() {
-  const h = H.load({ seed: 16 });
+  const h = shared;
   const CD = h.CD;
-  boot(h, 'PistonTown', 4, 5, 'down');
+  boot(h, 'PistonTown', 4, 5, 'down', 16);
   const t1 = CD.train.make(1, 16);
   const t2 = CD.train.make(4, 16);
   CD.state.party = [t1, t2];
@@ -304,31 +331,34 @@ function boot(h, map, x, y, dir) {
   const resumeCalls = [];
   const origResume = CD.overworld.resume;
   CD.overworld.resume = function () { resumeCalls.push(CD.frame); return origResume(); };
+  try {
+    // Simulate post-battle solid-black state and two chained deferred evolutions followed by encounters.afterBattle
+    CD.fx.a = 1;
+    let overworldVisibleBetween = false;
+    const task = CD.engine.spawn((function* () {
+      yield* CD.evolution.run(t1, 2, false, { deferResume: true });
+      if (CD.fx.a < 1) overworldVisibleBetween = true;
+      yield* CD.evolution.run(t2, 5, false, { deferResume: true });
+      if (CD.fx.a < 1) overworldVisibleBetween = true;
+      yield* CD.encounters.afterBattle('win');
+    })(), 'chained-evo');
 
-  // Simulate post-battle solid-black state and two chained deferred evolutions followed by encounters.afterBattle
-  CD.fx.a = 1;
-  let overworldVisibleBetween = false;
-  const task = CD.engine.spawn((function* () {
-    yield* CD.evolution.run(t1, 2, false, { deferResume: true });
-    if (CD.fx.a < 1) overworldVisibleBetween = true;
-    yield* CD.evolution.run(t2, 5, false, { deferResume: true });
-    if (CD.fx.a < 1) overworldVisibleBetween = true;
-    yield* CD.encounters.afterBattle('win');
-  })(), 'chained-evo');
-
-  assert(h.until(() => task.done, 1500, 'a'), 'chained evolutions and afterBattle completed');
-  assert.strictEqual(t1.id, 2, 'first train evolved');
-  assert.strictEqual(t2.id, 5, 'second train evolved');
-  assert.strictEqual(overworldVisibleBetween, false, 'screen stayed black between chained evolutions');
-  assert.strictEqual(resumeCalls.length, 1, 'overworld.resume called exactly once by encounters.afterBattle');
-  assert.strictEqual(CD.fx.a, 0, 'encounters.afterBattle faded back in');
+    assert(h.until(() => task.done, 1500, 'a'), 'chained evolutions and afterBattle completed');
+    assert.strictEqual(t1.id, 2, 'first train evolved');
+    assert.strictEqual(t2.id, 5, 'second train evolved');
+    assert.strictEqual(overworldVisibleBetween, false, 'screen stayed black between chained evolutions');
+    assert.strictEqual(resumeCalls.length, 1, 'overworld.resume called exactly once by encounters.afterBattle');
+    assert.strictEqual(CD.fx.a, 0, 'encounters.afterBattle faded back in');
+  } finally {
+    CD.overworld.resume = origResume;
+  }
 })();
 
 // 7. Item-triggered evolution in partyui.js fades out before evolution and resumes afterward
 (function testItemEvolutionFade() {
-  const h = H.load({ seed: 17 });
+  const h = shared;
   const CD = h.CD;
-  boot(h, 'PistonTown', 4, 5, 'down');
+  boot(h, 'PistonTown', 4, 5, 'down', 17);
   const amp = CD.train.make(29, 20); // AMPEROAD evolves with thunderstone -> 30
   CD.state.party = [amp];
   CD.state.bag.thunderstone = 1;
@@ -339,21 +369,24 @@ function boot(h, map, x, y, dir) {
     if (CD.fx.a >= 1) sawFadeOutBeforeEvo = true;
     return yield* origRun(t, into, forced, opts);
   };
-
-  const task = CD.engine.spawn(CD.bagScreen.useOn('thunderstone'), 'item-evo');
-  // Select the first train in the party list, then advance through evolution
-  assert(h.until(() => task.done, 1200, 'a'), 'item evolution completed');
-  assert(sawFadeOutBeforeEvo, 'partyui.useOn faded out to black before starting evolution');
-  assert.strictEqual(amp.id, 30, 'AMPEROAD evolved into species 30');
-  assert.strictEqual(CD.fx.a, 0, 'screen faded back in after item evolution');
-  assert.strictEqual(CD.audio.current, 'piston', 'overworld music resumed after item evolution');
+  try {
+    const task = CD.engine.spawn(CD.bagScreen.useOn('thunderstone'), 'item-evo');
+    // Select the first train in the party list, then advance through evolution
+    assert(h.until(() => task.done, 1200, 'a'), 'item evolution completed');
+    assert(sawFadeOutBeforeEvo, 'partyui.useOn faded out to black before starting evolution');
+    assert.strictEqual(amp.id, 30, 'AMPEROAD evolved into species 30');
+    assert.strictEqual(CD.fx.a, 0, 'screen faded back in after item evolution');
+    assert.strictEqual(CD.audio.current, 'piston', 'overworld music resumed after item evolution');
+  } finally {
+    CD.evolution.run = origRun;
+  }
 })();
 
 // 8. Branching evolution (LAMPLIGHT) displays visible U.ask prompt + choices over evolution backdrop
 (function testBranchingEvolutionChoiceVisibility() {
-  const h = H.load({ seed: 18 });
+  const h = shared;
   const CD = h.CD;
-  boot(h, 'PistonTown', 4, 5, 'down');
+  boot(h, 'PistonTown', 4, 5, 'down', 18);
   const lamp = CD.train.make(134, 27); // LAMPLIGHT evolves at 28 -> [135 SEMAFOR, 127 FLAGMAN]
   lamp.moves = [CD.train.moveSlot('Charge Beam')];
   lamp.exp = CD.train.expAt(CD.species.get(134).growth, 28) - 1;

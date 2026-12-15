@@ -20,14 +20,43 @@ const ALL_MARTS = [
   'MaglevMart', 'GraveyardMart', 'NuclearMart', 'SummitMart',
 ];
 
-function resetOverworld(h, mapId, x, y, dir) {
+const shared = H.load();
+
+function resetVm(h, seed) {
   const C = h.CD;
-  while (C.engine.top() && C.engine.top() !== C.overworld.scene) C.engine.remove(C.engine.top());
+  while (C.engine.top()) C.engine.remove(C.engine.top());
+  C.engine.tasks.length = 0;
+  for (const b of C.input.BTNS) C.input.script(b, false);
+  C.input.clearTouch();
+  C.input.clear();
+  C.input.update();
+  C.input.swallow();
+  h.store.clear();
+  h.errors.length = 0;
+  C.fx.a = 0;
+  C.fx.color = '#000000';
+  C.fx.flash = 0;
+  C.fx.flashColor = '#ffffff';
+  C.ow.locked = 0;
+  C.ow.banner = null;
+  C.ow.emotes.length = 0;
+  C.ow.particles.length = 0;
+  C.ow.queuedDir = null;
+  C.ow.queuedAction = null;
+  C.ow.npcs = [];
+  C.ow.trainState = null;
+  if (seed !== undefined) h.reseed(seed);
+  return h;
+}
+
+function resetOverworld(h, mapId, x, y, dir, seed) {
+  const C = h.CD;
+  resetVm(h, seed);
   C.newState();
   C.state.flags.gotStarter = true;
   C.state.flags.gotDex = true;
   C.overworld.enterMap(mapId, x, y, dir || 'down', { quiet: true });
-  if (C.engine.top() !== C.overworld.scene) C.engine.push(C.overworld.scene);
+  C.engine.push(C.overworld.scene);
   h.step(2);
 }
 
@@ -48,7 +77,7 @@ function readMartStock(h, martId) {
 
 // 1. Catalog defines 24 valid, original railway-themed items and preserves all 16 legacy IDs
 {
-  const h = H.load({ seed: 11 });
+  const h = resetVm(shared, 11);
   const I = h.CD.items.I;
   const ids = Object.keys(I);
   assert.strictEqual(ids.length, 24, 'item catalog has 24 items');
@@ -83,7 +112,7 @@ function readMartStock(h, martId) {
 
 // 2. All 24 items are obtainable through town marts or starter registration
 {
-  const h = H.load({ seed: 12 });
+  const h = resetVm(shared, 12);
   const C = h.CD;
   const obtainable = new Set();
 
@@ -95,12 +124,12 @@ function readMartStock(h, martId) {
   }
 
   // Exercise starter registration in CypressLab to verify key item grants
-  while (C.engine.top() && C.engine.top() !== C.overworld.scene) C.engine.remove(C.engine.top());
+  resetVm(h);
   C.newState();
   C.state.flags.escorted = true;
   C.state.flags.labIntro = true;
   C.overworld.enterMap('CypressLab', 6, 4, 'up', { quiet: true });
-  if (C.engine.top() !== C.overworld.scene) C.engine.push(C.overworld.scene);
+  C.engine.push(C.overworld.scene);
   h.step(2);
   h.press('a', 8);
   assert(h.until(() => h.top() instanceof C.ui.Choice, 1000, 'a'), 'starter confirm prompt shown');
@@ -119,7 +148,7 @@ function readMartStock(h, martId) {
 
 // 3. ESCAPE TICKET warps to lastHeal from outdoor routes and rejects indoor or invalid locations
 {
-  const h = H.load({ seed: 13 });
+  const h = resetVm(shared, 13);
   const C = h.CD;
 
   // Valid outdoor use from Route1 via START -> BAG -> ESCAPE TICKET -> USE
@@ -186,7 +215,7 @@ function readMartStock(h, martId) {
 
 // 4. SPARK COIL is stocked in MaglevMart and NuclearMart and evolves AMPEROAD into MEGAWATTAGE
 {
-  const h = H.load({ seed: 14 });
+  const h = resetVm(shared, 14);
   const C = h.CD;
 
   for (const martId of ['MaglevMart', 'NuclearMart']) {
@@ -211,7 +240,7 @@ function readMartStock(h, martId) {
 
 // 5. FULL OVERHAUL heals full HP and clears status in one action in both field and battle
 {
-  const h = H.load({ seed: 15 });
+  const h = resetVm(shared, 15);
   const C = h.CD;
 
   // Field use: damaged + burned -> full HP and status cleared
@@ -266,7 +295,7 @@ function readMartStock(h, martId) {
 
 // 6. MAX JUMP START revives stalled trains to full HP in field and battle
 {
-  const h = H.load({ seed: 16 });
+  const h = resetVm(shared, 16);
   const C = h.CD;
 
   resetOverworld(h, 'Route1', 9, 20, 'up');
@@ -308,7 +337,7 @@ function readMartStock(h, martId) {
 
 // 7. BOILER TONIC, STEAM ELIXIR, SUPER HORN, MAX HORN, coupling spheres, and RAIL MAP
 {
-  const h = H.load({ seed: 17 });
+  const h = resetVm(shared, 17);
   const C = h.CD;
 
   // Mid/late-tier healing deltas: POTION (20) < SUPER POTION (50) < BOILER TONIC (100) < STEAM ELIXIR (200).
