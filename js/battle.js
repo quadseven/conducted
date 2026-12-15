@@ -20,6 +20,7 @@ const EVOLUTION_SECONDS = 2.4;
 const EVOLUTION_SWAPS = 6;
 // Minimum interval between capture shake pulses (2.0 Hz, strictly < 3 Hz).
 const CAPTURE_SHAKE_DELAY = 0.5;
+const BATTLE_MENU_LABELS = ['FIGHT', 'ITEM', 'TRAIN', 'RUN'];
 
 function prefersReducedMotion(win) {
     const target = win !== undefined ? win : (typeof window !== 'undefined' ? window : null);
@@ -124,6 +125,78 @@ class Battle {
             this.addMessage(`${trainerName} sent out ${this.enemyActive.species.name}!`);
             this.addMessage(`Go! ${this.playerActive.species.name}!`);
         }
+        this.announceCurrentMessage();
+    }
+
+    announce(text, priority = 'polite') {
+        if (!text) return;
+        try {
+            if (this.game && typeof this.game.announce === 'function') {
+                this.game.announce(text, priority);
+                return;
+            }
+            const announcer = (typeof window !== 'undefined' && window.ConductedA11yAnnouncer) ||
+                (typeof globalThis !== 'undefined' && globalThis.ConductedA11yAnnouncer);
+            if (!announcer) return;
+            const fn = priority === 'assertive'
+                ? (typeof announcer.announceAssertive === 'function' ? announcer.announceAssertive : announcer.announcePolite)
+                : announcer.announcePolite;
+            if (typeof fn === 'function') fn.call(announcer, text);
+        } catch (_) {
+            // Defensive: missing or throwing announcer/DOM must never break battles.
+        }
+    }
+
+    announceCurrentMessage() {
+        const msg = this.getCurrentMessage();
+        if (msg) this.announce(msg, 'polite');
+    }
+
+    enterMessageState() {
+        const alreadyShown = this.state === CONSTANTS.BATTLE_STATES.MESSAGE && this.currentMessage === 0;
+        this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
+        this.currentMessage = 0;
+        if (!alreadyShown) this.announceCurrentMessage();
+    }
+
+    announceMenuOption() {
+        const label = BATTLE_MENU_LABELS[this.menuSelection];
+        if (label) this.announce(label, 'polite');
+    }
+
+    announceMoveOption() {
+        if (!this.playerActive || !Array.isArray(this.playerActive.moves)) return;
+        const moveName = this.playerActive.moves[this.moveSelection];
+        if (!moveName) return;
+        const moveData = typeof MOVES_DB !== 'undefined' && MOVES_DB ? MOVES_DB[moveName] : null;
+        const typePart = moveData && moveData.type ? `, ${moveData.type} type` : '';
+        const curPP = (this.playerActive.movePP && this.playerActive.movePP[moveName]) || 0;
+        const maxPP = moveData && typeof moveData.pp === 'number' ? moveData.pp : null;
+        const ppPart = maxPP !== null ? `, ${curPP} of ${maxPP} PP` : `, ${curPP} PP`;
+        this.announce(`${moveName}${typePart}${ppPart}`, 'polite');
+    }
+
+    announceItemOption(usableItems) {
+        const items = usableItems || this.getUsableItems();
+        const item = items[this.itemSelection];
+        if (!item) return;
+        const label = item.displayName || item.name;
+        const desc = item.description ? `. ${item.description}` : '';
+        this.announce(`${label}, x${item.quantity}${desc}`, 'polite');
+    }
+
+    announceLearnMove(isEntry = false) {
+        const pending = this.pendingMoves && this.pendingMoves[0];
+        if (!pending || !pending.train) return;
+        const { train, move } = pending;
+        const focusedMove = train.moves[this.moveSelection];
+        const trainName = train.species ? train.species.name : 'Train';
+        if (isEntry) {
+            const focusPart = focusedMove ? ` Currently selected: ${focusedMove}.` : '';
+            this.announce(`${trainName} wants to learn ${move}. Forget which move? Press B to skip.${focusPart}`, 'polite');
+        } else if (focusedMove) {
+            this.announce(`Replace ${focusedMove} with ${move}`, 'polite');
+        }
     }
 
     addMessage(text) {
@@ -225,6 +298,9 @@ class Battle {
                     this.state = CONSTANTS.BATTLE_STATES.MENU;
                     this.messages = [];
                     this.currentMessage = 0;
+                    this.announceMenuOption();
+                } else {
+                    this.announceCurrentMessage();
                 }
                 break;
 
@@ -243,6 +319,7 @@ class Battle {
             case CONSTANTS.BATTLE_STATES.MESSAGE:
                 this.currentMessage++;
                 if (this.currentMessage >= this.messages.length) this.finishMessages();
+                else this.announceCurrentMessage();
                 break;
 
             case CONSTANTS.BATTLE_STATES.LEARN_MOVE:
@@ -256,25 +333,29 @@ class Battle {
     }
 
     handleMenuInput(action) {
+        const prev = this.menuSelection;
         if (action === 'up' || action === 'down') {
             this.menuSelection = (this.menuSelection + 2) % 4;
+            if (this.menuSelection !== prev) this.announceMenuOption();
         } else if (action === 'left' || action === 'right') {
             this.menuSelection = this.menuSelection < 2 ? this.menuSelection + 1 : this.menuSelection - 1;
+            if (this.menuSelection !== prev) this.announceMenuOption();
         } else if (action === 'a') {
             switch (this.menuSelection) {
                 case 0:
                     this.state = CONSTANTS.BATTLE_STATES.FIGHT;
                     this.moveSelection = 0;
+                    this.announceMoveOption();
                     break;
                 case 1:
                     // ITEM
                     if (this.getUsableItems().length > 0) {
                         this.state = CONSTANTS.BATTLE_STATES.ITEM;
                         this.itemSelection = 0;
+                        this.announceItemOption();
                     } else {
                         this.addMessage("No items available!");
-                        this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-                        this.currentMessage = 0;
+                        this.enterMessageState();
                     }
                     break;
                 case 2:
@@ -293,8 +374,7 @@ class Battle {
     attemptRun() {
         if (!this.isWild) {
             this.addMessage("Can't run from a trainer battle!");
-            this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-            this.currentMessage = 0;
+            this.enterMessageState();
             return;
         }
         const odds = (this.effectiveSpeed('player', this.playerActive) /
@@ -303,6 +383,7 @@ class Battle {
             this.addMessage("Got away safely!");
             this.battleEnded = true;
             this.playerWon = false;
+            this.announce("Got away safely!", 'polite');
             return;
         }
         this.state = CONSTANTS.BATTLE_STATES.ANIMATION;
@@ -316,15 +397,23 @@ class Battle {
         const directions = { up: -2, down: 2, left: -1, right: 1 };
         if (directions[action] !== undefined) {
             const next = this.moveSelection + directions[action];
-            if (next >= 0 && next < moves.length && (this.playerActive.movePP[moves[next]] || 0) > 0) this.moveSelection = next;
+            if (next >= 0 && next < moves.length) {
+                if ((this.playerActive.movePP[moves[next]] || 0) > 0) {
+                    if (next !== this.moveSelection) {
+                        this.moveSelection = next;
+                        this.announceMoveOption();
+                    }
+                } else {
+                    this.announce(`No PP left for ${moves[next]}!`, 'polite');
+                }
+            }
         } else if (action === 'a') {
             const move = moves[this.moveSelection];
             if ((this.playerActive.movePP[move] || 0) <= 0) {
                 const hasAnyPP = moves.some(name => (this.playerActive.movePP[name] || 0) > 0);
                 if (hasAnyPP) {
                     this.addMessage(`No PP left for ${move}!`);
-                    this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-                    this.currentMessage = 0;
+                    this.enterMessageState();
                 } else {
                     this.executeTurn('Struggle');
                 }
@@ -333,6 +422,7 @@ class Battle {
             }
         } else if (action === 'b') {
             this.state = CONSTANTS.BATTLE_STATES.MENU;
+            this.announceMenuOption();
         }
     }
 
@@ -678,8 +768,7 @@ class Battle {
         residual(this.enemyActive, 'enemy');
 
         if (!this.playerActive.fainted && !this.enemyActive.fainted) {
-            this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-            this.currentMessage = 0;
+            this.enterMessageState();
         }
     }
 
@@ -738,6 +827,7 @@ class Battle {
         this.messages = [`What? ${this.evolution.fromName} is evolving!`];
         this.currentMessage = 0;
         this.state = CONSTANTS.BATTLE_STATES.EVOLUTION;
+        this.announceCurrentMessage();
     }
 
     // B stops the evolution at any point in the scene.
@@ -776,6 +866,7 @@ class Battle {
         this.messages = [text];
         this.currentMessage = 0;
         this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
+        this.announceCurrentMessage();
     }
 
     playSound(name) {
@@ -792,6 +883,7 @@ class Battle {
         if (this.pendingMoves.length > 0) {
             this.moveSelection = 0;
             this.state = CONSTANTS.BATTLE_STATES.LEARN_MOVE;
+            this.announceLearnMove(true);
         } else if (this.victoryPending && this.pendingEvolutions.length > 0) {
             this.startEvolution(this.pendingEvolutions.shift());
         } else if (this.victoryPending) {
@@ -802,16 +894,20 @@ class Battle {
             this.handleDefeat();
         } else {
             this.state = CONSTANTS.BATTLE_STATES.MENU;
+            this.announceMenuOption();
         }
     }
 
     handleLearnMoveInput(action) {
         const { train, move } = this.pendingMoves[0];
         const last = train.moves.length - 1;
+        const prev = this.moveSelection;
         if (action === 'up' || action === 'left') {
             this.moveSelection = Math.max(0, this.moveSelection - 1);
+            if (this.moveSelection !== prev) this.announceLearnMove(false);
         } else if (action === 'down' || action === 'right') {
             this.moveSelection = Math.min(last, this.moveSelection + 1);
+            if (this.moveSelection !== prev) this.announceLearnMove(false);
         } else if (action === 'a') {
             const forgotten = train.learnMove(move, this.moveSelection);
             this.resolveLearnMove(`${train.species.name} forgot ${forgotten} and learned ${move}!`);
@@ -836,16 +932,19 @@ class Battle {
     handleVictory() {
         if (this.battleEnded) return;
 
+        let rewardMsg = '';
         if (!this.isWild && this.trainerNPC) {
             const highestLevel = Math.max(...this.trainerNPC.party.map(t => t.level));
             const baseReward = this.trainerNPC.baseReward ||
                 (this.trainerNPC.type === 'gym_leader' ? 100 : 50);
             const moneyEarned = baseReward * highestLevel * 2;
-            this.addMessage(`You won $${moneyEarned}!`);
+            rewardMsg = `You won $${moneyEarned}!`;
+            this.addMessage(rewardMsg);
             this.moneyEarned = moneyEarned;
         } else if (this.isWild) {
             const moneyEarned = Math.floor(this.enemyActive.level * 10 + Utils.randomInt(0, 20));
-            this.addMessage(`You found $${moneyEarned}!`);
+            rewardMsg = `You found $${moneyEarned}!`;
+            this.addMessage(rewardMsg);
             this.moneyEarned = moneyEarned;
         }
 
@@ -854,6 +953,7 @@ class Battle {
         this.state = CONSTANTS.BATTLE_STATES.VICTORY;
         this.battleEnded = true;
         this.playerWon = true;
+        this.announce(rewardMsg ? `Victory! ${rewardMsg}` : 'Victory!', 'polite');
     }
 
     handleDefeat() {
@@ -865,6 +965,7 @@ class Battle {
         this.battleEnded = true;
         this.playerWon = false;
         this.whiteout = true;
+        this.announce('Defeat! You have no more trains! You blacked out!', 'assertive');
     }
 
     // THE single owner of end-of-battle resolution. Called once per drained
@@ -906,8 +1007,7 @@ class Battle {
 
         // Switched in a new train without ending the battle: back to the menu.
         if (!this.battleEnded) {
-            this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-            this.currentMessage = 0;
+            this.enterMessageState();
         }
     }
 
@@ -927,13 +1027,17 @@ class Battle {
             let next = this.itemSelection + directions[action];
             // Down into a shorter last row lands on its final item instead of stopping.
             if (action === 'down' && next > last && Math.floor(last / 2) > Math.floor(this.itemSelection / 2)) next = last;
-            if (next >= 0 && next <= last) this.itemSelection = next;
+            if (next >= 0 && next <= last && next !== this.itemSelection) {
+                this.itemSelection = next;
+                this.announceItemOption(items);
+            }
         } else if (action === 'a') {
             if (items.length > 0) {
                 this.useItem(items[this.itemSelection]);
             }
         } else if (action === 'b') {
             this.state = CONSTANTS.BATTLE_STATES.MENU;
+            this.announceMenuOption();
         }
     }
 
@@ -966,8 +1070,7 @@ class Battle {
         const train = this.playerActive;
         if (train.status !== def.cures) {
             this.addMessage("It won't have any effect.");
-            this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-            this.currentMessage = 0;
+            this.enterMessageState();
             return;
         }
         train.status = null;
@@ -986,8 +1089,7 @@ class Battle {
         const currentPP = train.moves.reduce((sum, move) => sum + (train.movePP[move] || 0), 0);
         if (train.moves.every(move => (train.movePP[move] || 0) >= MOVES_DB[move].pp)) {
             this.addMessage('All move PP is already full!');
-            this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-            this.currentMessage = 0;
+            this.enterMessageState();
             return;
         }
         train.restorePP(def.amount);
@@ -1007,8 +1109,7 @@ class Battle {
         const next = this.playerTrains.find(t => t !== this.playerActive && !t.fainted);
         if (!next) {
             this.addMessage("No other trains available!");
-            this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-            this.currentMessage = 0;
+            this.enterMessageState();
             return;
         }
         this.state = CONSTANTS.BATTLE_STATES.ANIMATION;
@@ -1024,8 +1125,7 @@ class Battle {
 
         if (this.playerActive.currentHP === this.playerActive.maxHP) {
             this.addMessage("HP is already full!");
-            this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-            this.currentMessage = 0;
+            this.enterMessageState();
             return;
         }
 
@@ -1052,8 +1152,7 @@ class Battle {
         // Can't catch trainer's trains
         if (!this.isWild) {
             this.addMessage("The conductor blocked the Trainball! It was used up.");
-            this.state = CONSTANTS.BATTLE_STATES.MESSAGE;
-            this.currentMessage = 0;
+            this.enterMessageState();
             return;
         }
 
@@ -1077,12 +1176,14 @@ class Battle {
 
     finishCapture(caught, shakes) {
         if (caught) {
-            this.addMessage(`Got it! ${this.enemyActive.species.name} was caught!`);
+            const msg = `Got it! ${this.enemyActive.species.name} was caught!`;
+            this.addMessage(msg);
             this.caughtTrain = this.enemyActive;
             if (this.game && this.game.audio) this.game.audio.playSound('catch');
             this.state = CONSTANTS.BATTLE_STATES.VICTORY;
             this.battleEnded = true;
             this.playerWon = true;
+            this.announce(msg, 'polite');
             return;
         }
         const messages = ["The train broke free!", "It almost got away!", "The Trainball shook twice!", "The Trainball shook three times!"];
