@@ -55,6 +55,25 @@ for (const id of ids) {
   }
 }
 
+// 100% BFS reachability from PlayerHouse2F over warps and connections
+{
+  const seen = new Set(['PlayerHouse2F']);
+  const queue = ['PlayerHouse2F'];
+  for (let i = 0; i < queue.length; i++) {
+    const cur = W.get(queue[i]);
+    for (const wp of cur.warps || []) {
+      if (wp.to && W.maps[wp.to] && !seen.has(wp.to)) { seen.add(wp.to); queue.push(wp.to); }
+    }
+    const con = cur.connections || {};
+    for (const side of ['north', 'south', 'east', 'west']) {
+      const link = con[side];
+      if (link && link.map && W.maps[link.map] && !seen.has(link.map)) { seen.add(link.map); queue.push(link.map); }
+    }
+  }
+  const unreachable = ids.filter(id => !seen.has(id));
+  assert.deepStrictEqual(unreachable, [], `all registered maps are reachable from PlayerHouse2F; unreachable: ${unreachable.join(', ')}`);
+}
+
 // collision and ledges
 const st = { npcs: [] };
 const r1 = W.get('Route1');

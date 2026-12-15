@@ -585,6 +585,20 @@
     map(town).npcs = (map(town).npcs || []).concat([Object.assign({ move: 'look' }, greeter)]);
   }
 
+  // Residents of the furnished Steamspring Village homes.
+  map('SteamspringHomeA').npcs = [
+    {
+      id: 'ssHomeAResident', sprite: 'oldman', x: 3, y: 2, dir: 'down', move: 'look',
+      text: 'The kettle never goes cold in West House. If your trains need rest outside the depot, walk west out of town to the Hot Springs.',
+    },
+  ];
+  map('SteamspringHomeB').npcs = [
+    {
+      id: 'ssHomeBResident', sprite: 'lass', look: { hair: '#6a3a2a', shirt: '#5a8a7a' }, x: 4, y: 3, dir: 'down', move: 'look',
+      text: 'My grandfather forged brass pressure gauges for the Steamspring line. That brass wheel on the wall still turns smooth as silk.',
+    },
+  ];
+
   // 8-badge Conductor Inspector gate at the north exit of MonorailMountaintop.
   function badgeList(st) { return (st && Array.isArray(st.badges)) ? st.badges : []; }
   function hasAllEightBadges(st) {
