@@ -257,8 +257,12 @@ async function waitForPageTargetWsUrl(port, timeoutMs) {
   const endpoint = 'http://127.0.0.1:' + port + '/json/list';
   let lastError = null;
   while (Date.now() < deadline) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) break;
     try {
-      const res = await fetch(endpoint);
+      const res = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? await fetch(endpoint, { signal: AbortSignal.timeout(remainingMs) })
+        : await fetch(endpoint);
       if (res.ok) {
         const targets = await res.json();
         const page = Array.isArray(targets)
@@ -442,7 +446,7 @@ function createWaitForFunction(evaluate, deps = {}) {
 
   return async function waitForFunction(expression, waitOpts = {}) {
     const waitTimeout = waitOpts.timeoutMs || 10000;
-    const intervalMs = Number.isFinite(waitOpts.intervalMs) && waitOpts.intervalMs > 0
+    const intervalMs = Number.isInteger(waitOpts.intervalMs) && waitOpts.intervalMs > 0
       ? waitOpts.intervalMs
       : DEFAULT_POLL_INTERVAL_MS;
     const description = waitOpts.description || 'predicate';

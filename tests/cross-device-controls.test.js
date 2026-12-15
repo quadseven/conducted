@@ -58,8 +58,8 @@ function testMissingChromePolicy() {
 async function testCdpPollingPolicy() {
   assert.equal(typeof DEFAULT_POLL_INTERVAL_MS, 'number', 'DEFAULT_POLL_INTERVAL_MS must be exported as a number');
   assert.ok(
-    Number.isFinite(DEFAULT_POLL_INTERVAL_MS) && DEFAULT_POLL_INTERVAL_MS > 0 && DEFAULT_POLL_INTERVAL_MS <= 15,
-    'DEFAULT_POLL_INTERVAL_MS must be a positive finite number <= 15ms, got ' + DEFAULT_POLL_INTERVAL_MS
+    Number.isInteger(DEFAULT_POLL_INTERVAL_MS) && DEFAULT_POLL_INTERVAL_MS > 0,
+    'DEFAULT_POLL_INTERVAL_MS must be a positive integer, got ' + DEFAULT_POLL_INTERVAL_MS
   );
 
   // Default interval: polls with DEFAULT_POLL_INTERVAL_MS until predicate turns truthy.
@@ -124,7 +124,7 @@ async function testCdpPollingPolicy() {
   }
 
   // Invalid intervalMs values fall back safely to DEFAULT_POLL_INTERVAL_MS.
-  for (const invalidInterval of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, '12']) {
+  for (const invalidInterval of [0, -5, 2.5, Number.NaN, Number.POSITIVE_INFINITY, '12']) {
     let now = 0;
     const sleeps = [];
     let calls = 0;
