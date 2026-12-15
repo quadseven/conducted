@@ -179,6 +179,32 @@
     stoke: { len: 28, draw(s, f, c) { for (let i = 0; i < 6; i++) { const y = c.a.y + 10 - ((f * 2 + i * 9) % 30); s.ellipseA(c.a.x - 12 + i * 5, y, 2, 3, '#f8a040', 0.9); } } },
     rev: { len: 26, shake: 1, draw(s, f, c) { for (let i = 0; i < 5; i++) puff(s, c.a.x + c.dir * -20 - ((f * 2 + i * 6) % 18) * c.dir, c.a.y + 8 - i, 3, '#5a5460', 0.7); } },
     sparks: { len: 24, draw(s, f, c) { for (let i = 0; i < 8; i++) { const t = (f + i * 3) % 12; s.px(c.b.x + (i - 4) * 4 + t, c.b.y + 14 - t * 1.5, '#f8e060'); s.px(c.b.x + (i - 4) * 4 + t + 1, c.b.y + 14 - t * 1.5, '#f8a040'); } } },
+    catchSparkle: { len: 26, draw(s, f, c) {
+      const reduced = prefersReducedMotion();
+      const t = f / 25;
+      const col = c.col || '#f8e060';
+      if (f < 16) ring(s, c.b.x, c.b.y, reduced ? 10 : 4 + f * 1.1, '#fff8c8', Math.max(0.15, 0.85 * (1 - f / 16)), 1.4);
+      for (let i = 0; i < 6; i++) {
+        const ang = -Math.PI * 0.9 + i * (Math.PI * 0.8 / 5) + (reduced ? 0 : (i % 2 ? 0.12 : -0.12) * t);
+        const rad = reduced ? 10 + (i % 2) * 4 : 5 + ease(t) * 20;
+        const x = Math.round(c.b.x + Math.cos(ang) * rad);
+        const y = Math.round(c.b.y + Math.sin(ang) * rad - (reduced ? 2 : t * 4));
+        const sz = (f + i) % 4 < 2 ? 3 : 2;
+        sparkle(s, x, y, sz, i % 2 ? '#fff8d0' : col);
+      }
+    } },
+    faintPuff: { len: 24, draw(s, f, c) {
+      const t = f / 23;
+      const col = c.col || '#e8e4dc';
+      for (let i = 0; i < 7; i++) {
+        const Spread = (hash2(i, 4, 19) - 0.5) * 34;
+        const x = c.b.x + Spread * (0.4 + 0.6 * t);
+        const y = c.b.y + 8 - t * (14 + (i % 3) * 5) + (hash2(4, i, 19) - 0.5) * 8;
+        const r = 2.5 + t * 3.5;
+        const a = Math.max(0.18, 0.85 * (1 - t * 0.78));
+        puff(s, x, y, r, i % 2 ? col : '#b8b4c0', a);
+      }
+    } },
   };
   // Condition effects shown at end of turn
   const STATUS_FX = {
@@ -218,6 +244,15 @@
         const a = Math.sin(t * Math.PI) * 0.65;
         s.ellipseA(x, y, 1.8, 1.8, i % 2 ? '#c8e4ff' : '#e8f4ff', a);
         s.blend(Math.round(x), Math.round(y), '#ffffff', a * 0.8);
+      }
+    } },
+    conf: { len: 24, draw(s, f, c) {
+      const reduced = prefersReducedMotion();
+      for (let i = 0; i < 4; i++) {
+        const ang = i * (Math.PI / 2) + (reduced ? 0 : (f / 24) * Math.PI * 2);
+        const x = Math.round(c.a.x + Math.cos(ang) * 14);
+        const y = Math.round(c.a.y - 12 + Math.sin(ang) * 5);
+        sparkle(s, x, y, i % 2 ? 3 : 2, i % 2 ? '#f8e060' : '#ff98c8');
       }
     } },
   };

@@ -327,6 +327,26 @@
       case 'steam': noise(B, t, 0.5, 0.2, 'bandpass', 5200); break;
       case 'whistle': cry(arg || 1); break;
       case 'buzz': noise(B, t, 0.12, 0.2, 'bandpass', 300); break;
+      case 'statusBrn':
+        noise(B, t, 0.18, 0.26, 'bandpass', 2400);
+        P(0, 0.14, 420, 0.35, 1, { slideTo: 210 });
+        P(0.06, 0.12, 660, 0.25, 0, { slideTo: 320 });
+        break;
+      case 'statusPsn':
+        P(0, 0.08, 320, 0.35, 3, { slideTo: 480 });
+        P(0.09, 0.08, 260, 0.35, 3, { slideTo: 390 });
+        P(0.18, 0.1, 220, 0.3, 3, { slideTo: 160 });
+        break;
+      case 'statusPar':
+        noise(B, t, 0.12, 0.28, 'highpass', 3800);
+        [0, 1, 2, 3].forEach(i => P(i * 0.035, 0.03, i % 2 ? 1760 : 1240, 0.32, 0));
+        break;
+      case 'statusSlp':
+        [587, 494, 392].forEach((f, i) => P(i * 0.09, 0.14, f, 0.32, 3, { release: 0.05 }));
+        break;
+      case 'statusConf':
+        [0, 1, 2, 3].forEach(i => P(i * 0.055, 0.05, i % 2 ? 988 : 698, 0.3, 1, { slideTo: i % 2 ? 784 : 880 }));
+        break;
       default: break;
     }
   }
