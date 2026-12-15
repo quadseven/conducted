@@ -36,7 +36,7 @@
     npc.dir = 'left';
     CD.audio.music(null);
     CD.audio.jingle('heal', CD.world.get(CD.state.map).music);
-    for (let i = 0; i < CD.state.party.length; i++) { CD.audio.sfx('select'); yield* E.wait(14); }
+    for (let i = 0; i < CD.state.party.length; i++) { CD.audio.sfx('steam'); yield* E.wait(14); }
     yield* E.wait(Math.round(CD.audio.jingleSeconds('heal') * 60));
     for (const t of CD.state.party) T.heal(t);
     CD.state.lastHeal = here;

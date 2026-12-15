@@ -78,7 +78,7 @@
     const i = switchAt(g.puzzle, x, y);
     if (i < 0) return false;
     press(st, mapId, i);
-    if (CD.audio && CD.audio.sfx) CD.audio.sfx('shake');
+    if (CD.audio && CD.audio.sfx) CD.audio.sfx('buzz');
     return true;
   }
 
