@@ -442,56 +442,62 @@
     const pos = sc.pos(side);
     const c = { a: pos, b: pos, dir: side === 0 ? 1 : -1 };
     sc.fx = { anim: fx, f: 0, c };
-    for (let f = 0; f < fx.len; f++) {
-      sc.fx.f = f;
-      yield;
+    try {
+      for (let f = 0; f < fx.len; f++) {
+        sc.fx.f = f;
+        yield;
+      }
+    } finally {
+      sc.fx = null;
     }
-    sc.fx = null;
   }
   function* playFaint(sc, side) {
     const spr = sc.spr[side];
     const reduced = U.prefersReducedMotion();
     const anims = battleAnimsOn();
     CD.audio.sfx('faint');
-    if (!anims) {
-      yield* E.tween(10, v => {
-        spr.sink = Math.round(v * v * 64);
-        spr.alpha = Math.max(0, 1 - v);
-      });
-    } else {
-      const pos = sc.pos(side);
-      const hitStop = 5;
-      spr.flash = reduced ? 0 : 0.95;
-      sc.shake = reduced ? 0 : 3;
-      for (let f = 0; f < hitStop; f++) {
-        spr.x = reduced ? 0 : (f % 2 === 0 ? -3 : 3);
-        yield;
+    try {
+      if (!anims) {
+        yield* E.tween(10, v => {
+          spr.sink = Math.round(v * v * 64);
+          spr.alpha = Math.max(0, 1 - v);
+        });
+      } else {
+        const pos = sc.pos(side);
+        const hitStop = 5;
+        spr.flash = reduced ? 0 : 0.95;
+        sc.shake = reduced ? 0 : 3;
+        for (let f = 0; f < hitStop; f++) {
+          spr.x = reduced ? 0 : (f % 2 === 0 ? -3 : 3);
+          yield;
+        }
+        spr.x = 0;
+        const sinkFrames = 24;
+        const puffAnim = CD.vfx.FX.faintPuff;
+        const fxCtx = { a: pos, b: pos, dir: side === 0 ? 1 : -1, col: '#e8e4dc' };
+        sc.fx = puffAnim ? { anim: puffAnim, f: 0, c: fxCtx } : null;
+        for (let f = 0; f < sinkFrames; f++) {
+          const v = (f + 1) / sinkFrames;
+          spr.sink = Math.round(v * v * 64);
+          spr.alpha = Math.max(0, 1 - v);
+          spr.flash = reduced ? 0 : Math.max(0, 0.95 * (1 - v * 2.5));
+          sc.shake = reduced ? 0 : Math.max(0, 3 * (1 - v * 2));
+          if (sc.fx) sc.fx.f = Math.min(puffAnim.len - 1, Math.floor(v * puffAnim.len));
+          yield;
+        }
       }
+      spr.vis = false;
+      sc.hudOn[side] = false;
+    } finally {
       spr.x = 0;
-      const sinkFrames = 24;
-      const puffAnim = CD.vfx.FX.faintPuff;
-      const fxCtx = { a: pos, b: pos, dir: side === 0 ? 1 : -1, col: '#e8e4dc' };
-      sc.fx = puffAnim ? { anim: puffAnim, f: 0, c: fxCtx } : null;
-      for (let f = 0; f < sinkFrames; f++) {
-        const v = (f + 1) / sinkFrames;
-        spr.sink = Math.round(v * v * 64);
-        spr.alpha = Math.max(0, 1 - v);
-        spr.flash = reduced ? 0 : Math.max(0, 0.95 * (1 - v * 2.5));
-        sc.shake = reduced ? 0 : Math.max(0, 3 * (1 - v * 2));
-        if (sc.fx) sc.fx.f = Math.min(puffAnim.len - 1, Math.floor(v * puffAnim.len));
-        yield;
-      }
+      spr.flash = 0;
+      spr.sink = 0;
+      spr.alpha = 1;
+      spr.scale = 1;
+      sc.shake = 0;
+      sc.fx = null;
+      CD.fx.flash = 0;
     }
-    spr.vis = false;
-    spr.x = 0;
-    spr.flash = 0;
-    spr.sink = 0;
-    spr.alpha = 1;
-    spr.scale = 1;
-    sc.shake = 0;
-    sc.fx = null;
-    CD.fx.flash = 0;
-    sc.hudOn[side] = false;
   }
 
   // Play the events a turn produced
@@ -589,6 +595,8 @@
   }
 
   function* throwBall(sc, b, res) {
+    res = res || { caught: false, shakes: 0 };
+    const shakes = Number(res.shakes) || 0;
     const to = sc.pos(1);
     const groundY = to.y + 20;
     const reduced = U.prefersReducedMotion();
@@ -610,7 +618,7 @@
     CD.audio.sfx('bump');
     yield* E.tween(7, v => { sc.ball = { x: to.x, y: groundY - Math.sin(v * Math.PI) * 3 }; });
     sc.ball = { x: to.x, y: groundY };
-    for (let i = 0; i < res.shakes; i++) {
+    for (let i = 0; i < shakes; i++) {
       yield* E.wait(20);
       CD.audio.sfx('shake');
       yield* E.tween(16, v => { sc.ball.wob = Math.sin(v * Math.PI * 2) * 2.2; });
@@ -624,8 +632,11 @@
         const spark = CD.vfx.FX.catchSparkle;
         const pos = { x: to.x, y: groundY };
         sc.fx = { anim: spark, f: 0, c: { a: pos, b: pos, dir: 1, col: '#f8e060' } };
-        for (let f = 0; f < spark.len; f++) { sc.fx.f = f; yield; }
-        sc.fx = null;
+        try {
+          for (let f = 0; f < spark.len; f++) { sc.fx.f = f; yield; }
+        } finally {
+          sc.fx = null;
+        }
       }
       sc.shake = 0; CD.fx.flash = 0;
       yield* msg(`Gotcha! ${T.name(b.sides[1].party[0])} was coupled on!`, 110);
@@ -634,17 +645,21 @@
     sc.ball = null;
     CD.audio.sfx('poof');
     spr.vis = true; spr.alpha = 0; spr.scale = 0.4;
-    if (anims) {
-      yield* E.tween(14, v => {
-        spr.alpha = v;
-        spr.scale = 0.4 + 0.6 * v;
-        sc.fx = { anim: CD.vfx.FX.burst, f: Math.round(v * 12), c: { a: to, b: to, dir: 1, col: '#fff0c0' } };
-      });
+    try {
+      if (anims) {
+        yield* E.tween(14, v => {
+          spr.alpha = v;
+          spr.scale = 0.4 + 0.6 * v;
+          sc.fx = { anim: CD.vfx.FX.burst, f: Math.round(v * 12), c: { a: to, b: to, dir: 1, col: '#fff0c0' } };
+        });
+      }
+    } finally {
+      sc.fx = null; spr.x = 0; spr.flash = 0; spr.sink = 0; spr.alpha = 1; spr.scale = 1; sc.shake = 0; CD.fx.flash = 0;
     }
-    sc.fx = null; spr.x = 0; spr.flash = 0; spr.sink = 0; spr.alpha = 1; spr.scale = 1; sc.shake = 0; CD.fx.flash = 0;
     const foe = B.act(b.sides[1]) || b.sides[1].party[0];
     if (foe) CD.audio.cry(foe.id, T.types(foe)[0]);
-    yield* msg(['Oh no! The train broke free!', 'Aww! It appeared to be caught!', 'Aargh! Almost had it!', 'Shoot! It was so close, too!'][res.shakes]);
+    const msgs = ['Oh no! The train broke free!', 'Aww! It appeared to be caught!', 'Aargh! Almost had it!', 'Shoot! It was so close, too!'];
+    yield* msg(msgs[Math.max(0, Math.min(msgs.length - 1, shakes))]);
   }
 
   // ---------- party picker (switching in battle) ----------
