@@ -7,6 +7,9 @@
   --focus-ring-inner: #0a0e12;
   --focus-ring-width: 3px;
   --focus-ring-offset: 2px;
+  /* Shared contrast and non-text border tokens (WCAG 2.2 SC 1.4.11 / G207, SC 1.4.3 / G18). */
+  --control-border-rest: #7c6fa0;
+  --evo-chain-ink: #1b5e96;
 }
 
 /* Keep focused controls clear of fixed overlays and viewport edges when scrolled into view. */

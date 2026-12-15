@@ -464,18 +464,19 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
         display: flex !important;
         justify-content: space-between;
         align-items: center;
-        gap: 20px;
+        gap: 16px;
         margin-top: 10px;
-        padding: 13px 18px;
+        padding: 13px 16px;
         background: linear-gradient(145deg, var(--cabinet-light), #1e3932);
         border: 3px solid #07100e;
         border-radius: 8px 8px 20px 20px;
         box-shadow: inset 0 2px rgba(255,255,255,.1), 0 5px 0 #07100e;
         touch-action: none;
     }
+    .control-group { flex: 0 0 auto; }
     .control-caption { display: block; margin-bottom: 6px; color: #e3ede8; font-size: 5px; letter-spacing: 1px; text-transform: uppercase; }
-    #dpad-container { display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 43px); gap: 0; filter: drop-shadow(0 5px 0 #050b09); }
-    .dpad-btn { position: relative; width: 48px; height: 43px; color: #96a49e; background: #15221e; border: 0; border-radius: 5px; font: 14px var(--pixel); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+    #dpad-container { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 42px); gap: 0; filter: drop-shadow(0 5px 0 #050b09); }
+    .dpad-btn { position: relative; width: 44px; height: 42px; color: #96a49e; background: #15221e; border: 0; border-radius: 5px; font: 14px var(--pixel); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
     .dpad-btn::after { content: ""; position: absolute; inset: 4px; border: 1px solid rgba(255,255,255,.045); }
     .dpad-btn:active, .dpad-btn.active { color: var(--brass-light); background: #0a1210; transform: translateY(3px); }
     #btn-up { grid-column: 2; grid-row: 1; }
@@ -484,13 +485,16 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
     #btn-center::before { content: "GT"; color: #0b1714; font-size: 7px; }
     #btn-right { grid-column: 3; grid-row: 2; }
     #btn-down { grid-column: 2; grid-row: 3; }
-    #action-buttons { position: absolute; right: 18px; top: 50%; display: flex; align-items: center; gap: 12px; transform: translateY(-50%) rotate(-8deg); }
-    .action-btn { width: 61px; height: 61px; color: var(--cream); background: var(--signal-accessible); border: 3px solid #5f1815; border-radius: 50%; box-shadow: inset 0 -7px 0 rgba(86,13,11,.42), 0 5px 0 #07100e; cursor: pointer; font-family: var(--pixel); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+    #action-buttons { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+    .action-pair { display: flex; align-items: center; justify-content: center; gap: 14px; }
+    .action-btn { width: 58px; height: 58px; color: var(--cream); background: var(--signal-accessible); border: 3px solid #5f1815; border-radius: 50%; box-shadow: inset 0 -7px 0 rgba(86,13,11,.42), 0 5px 0 #07100e; cursor: pointer; font-family: var(--pixel); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
     .action-btn b { display: block; font-size: 15px; }
     .action-btn small { display: block; margin-top: 4px; font: 5px var(--pixel); text-transform: uppercase; }
     .action-btn:active, .action-btn.active { translate: 0 4px; box-shadow: inset 0 -3px 0 rgba(86,13,11,.42), 0 1px 0 #07100e; }
-    .action-b { width: 54px; height: 54px; margin-top: 25px; color: var(--ink); background: var(--brass); border-color: #6d4511; }
-    .action-menu { width: 50px; height: 50px; margin-top: 35px; background: #2b564c; border-color: #122c26; }
+    .action-b { width: 56px; height: 56px; color: var(--ink); background: var(--brass); border-color: #6d4511; }
+    .action-menu { width: 128px; height: 38px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; background: #2b564c; border-color: #122c26; }
+    .action-menu b { font-size: 9px; }
+    .action-menu small { margin-top: 0; font-size: 7px; }
 }
 
 @media (max-width: 480px) {
@@ -502,13 +506,14 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
     .mute-toggle-btn { min-height: 34px; padding: 6px 8px; font-size: 9px; gap: 5px; }
     .mute-toggle-btn .mute-icon { width: 14px; height: 14px; }
     .cabinet-topline span:nth-child(2) { display: none; }
-    #mobile-controls { padding: 10px 9px 12px; gap: 4px; }
-    #dpad-container { grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(3, 39px); }
-    .dpad-btn { width: 42px; height: 39px; }
-    #action-buttons { right: 10px; gap: 8px; }
-    .action-btn { width: 54px; height: 54px; }
-    .action-b { width: 49px; height: 49px; }
-    .action-menu { width: 44px; height: 44px; margin-top: 25px; }
+    #mobile-controls { padding: 10px 9px 12px; gap: 8px; }
+    #dpad-container { grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(3, 38px); }
+    .dpad-btn { width: 38px; height: 38px; }
+    #action-buttons { gap: 10px; }
+    .action-pair { gap: 10px; }
+    .action-btn { width: 52px; height: 52px; }
+    .action-b { width: 50px; height: 50px; }
+    .action-menu { width: 112px; height: 36px; padding: 0 8px; }
     .modal-content { padding: 26px 20px; }
     .modal-actions { flex-direction: column; }
     .modal-btn { width: 100%; }
