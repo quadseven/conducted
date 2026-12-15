@@ -8,6 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
+const DEFAULT_POLL_INTERVAL_MS = 10;
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -236,7 +238,7 @@ function waitForDebugPort(child, userDataDir, timeoutMs) {
       } catch (_) {
         // File may not exist yet while Chrome is starting.
       }
-    }, 40);
+    }, DEFAULT_POLL_INTERVAL_MS);
     if (poller.unref) poller.unref();
 
     const timer = setTimeout(() => {
@@ -267,7 +269,7 @@ async function waitForPageTargetWsUrl(port, timeoutMs) {
     } catch (err) {
       lastError = err;
     }
-    await sleep(40);
+    await sleep(DEFAULT_POLL_INTERVAL_MS);
   }
   throw new Error(
     'Timed out waiting for CDP page target on ' + endpoint + (lastError ? ': ' + lastError.message : '')
@@ -434,6 +436,29 @@ async function removeDirSafe(dirPath) {
   }
 }
 
+function createWaitForFunction(evaluate, deps = {}) {
+  const sleepFn = typeof deps.sleep === 'function' ? deps.sleep : sleep;
+  const nowFn = typeof deps.now === 'function' ? deps.now : Date.now;
+
+  return async function waitForFunction(expression, waitOpts = {}) {
+    const waitTimeout = waitOpts.timeoutMs || 10000;
+    const intervalMs = Number.isFinite(waitOpts.intervalMs) && waitOpts.intervalMs > 0
+      ? waitOpts.intervalMs
+      : DEFAULT_POLL_INTERVAL_MS;
+    const description = waitOpts.description || 'predicate';
+    const deadline = nowFn() + waitTimeout;
+    let lastValue;
+    while (nowFn() < deadline) {
+      lastValue = await evaluate(expression);
+      if (lastValue) return lastValue;
+      await sleepFn(intervalMs);
+    }
+    throw new Error(
+      'Timed out after ' + waitTimeout + 'ms waiting for ' + description + ' (last value: ' + JSON.stringify(lastValue) + ')'
+    );
+  };
+}
+
 async function launchBrowser(options = {}) {
   const rootDir = path.resolve(options.rootDir || path.join(__dirname, '..'));
   const timeoutMs = options.timeoutMs || 15000;
@@ -515,21 +540,7 @@ async function launchBrowser(options = {}) {
       return res.result ? res.result.value : undefined;
     }
 
-    async function waitForFunction(expression, waitOpts = {}) {
-      const waitTimeout = waitOpts.timeoutMs || 10000;
-      const intervalMs = waitOpts.intervalMs || 40;
-      const description = waitOpts.description || 'predicate';
-      const deadline = Date.now() + waitTimeout;
-      let lastValue;
-      while (Date.now() < deadline) {
-        lastValue = await evaluate(expression);
-        if (lastValue) return lastValue;
-        await sleep(intervalMs);
-      }
-      throw new Error(
-        'Timed out after ' + waitTimeout + 'ms waiting for ' + description + ' (last value: ' + JSON.stringify(lastValue) + ')'
-      );
-    }
+    const waitForFunction = createWaitForFunction(evaluate);
 
     async function setViewport({ width, height, deviceScaleFactor = 1, mobile = false, touch = false }) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -603,6 +614,8 @@ async function launchBrowser(options = {}) {
 }
 
 module.exports = {
+  DEFAULT_POLL_INTERVAL_MS,
+  createWaitForFunction,
   findChromeBinary,
   resolveChromeOrSkip,
   resolveStaticFile,
