@@ -19,12 +19,20 @@
             box-sizing: border-box;
         }
 
+        html {
+            scroll-padding-top: 72px;
+        }
+
         body {
             background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
             font-family: 'Courier New', monospace;
             color: #fff;
             min-height: 100vh;
             padding: 20px;
+        }
+
+        nav[aria-label="Breadcrumb"] {
+            margin-bottom: 16px;
         }
 
         .header {
@@ -37,7 +45,7 @@
         }
 
         .header h1 {
-            font-size: 48px;
+            font-size: clamp(24px, 8vw, 48px);
             color: #ffd700;
             text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.8);
             margin-bottom: 10px;
@@ -59,8 +67,11 @@
 
         .control-group {
             display: inline-flex;
+            flex-wrap: wrap;
+            justify-content: center;
             align-items: center;
             gap: 10px;
+            max-width: 100%;
         }
 
         .controls label {
@@ -78,11 +89,11 @@
             border-radius: 10px;
             background: rgba(255, 255, 255, 0.95);
             color: #1a252f;
+            max-width: 100%;
         }
 
         .controls input {
-            width: 280px;
-            max-width: 100%;
+            width: min(280px, 100%);
         }
 
         .catalog-status {
@@ -96,7 +107,7 @@
 
         .train-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
             gap: 20px;
             max-width: 1600px;
             margin: 0 auto;
@@ -232,17 +243,14 @@
 
         .evolution-chain {
             font-size: 10px;
-            color: #3498db;
+            color: var(--evo-chain-ink);
             margin-top: 5px;
             font-style: italic;
         }
 
         .back-button {
-            position: fixed;
-            top: 20px;
-            left: 20px;
-            z-index: 10;
-            padding: 15px 30px;
+            display: inline-block;
+            padding: 12px 24px;
             background: #ffd700;
             color: #000;
             text-decoration: none;
@@ -250,6 +258,7 @@
             font-weight: bold;
             font-size: 18px;
             border: 3px solid #000;
+            max-width: 100%;
             transition: all 0.2s;
         }
 
