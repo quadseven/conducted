@@ -12,8 +12,23 @@
     return h + ':' + String(m % 60).padStart(2, '0');
   }
 
+  function championLabel(st) {
+    if (!st || typeof st !== 'object') return '';
+    const flags = (st.flags && typeof st.flags === 'object') ? st.flags : {};
+    if (!flags.champion) return '';
+    const hall = Array.isArray(st.hallOfConductors) ? st.hallOfConductors : [];
+    const clears = Math.max(1, hall.length);
+    return clears > 1 ? 'CHAMPION x' + clears : 'CHAMPION';
+  }
+
   function* card() {
-    const st = CD.state;
+    const st = (CD.state && typeof CD.state === 'object') ? CD.state : {};
+    const name = (typeof st.name === 'string' && st.name) ? st.name : 'ALEX';
+    const badges = Array.isArray(st.badges) ? st.badges : [];
+    const caught = (st.dex && st.dex.caught && typeof st.dex.caught === 'object') ? Object.keys(st.dex.caught).length : 0;
+    const money = Number.isFinite(st.money) ? st.money : 0;
+    const frames = Number.isFinite(st.frames) ? st.frames : 0;
+    const champText = championLabel(st);
     const motion = new U.WindowMotion({ mode: 'fadeSlide' });
     const sc = {
       opaque: false,
@@ -30,15 +45,24 @@
           U.frame(t, ox, oy, 216, 140, { paper: '#f4ecd8' });
           t.fill(ox + 4, oy + 4, 208, 18, '#8b5230'); t.hline(ox + 4, oy + 21, 208, P.brass);
           F.draw(t, 'CONDUCTOR PASS', ox + 10, oy + 10, P.cream, P.ink);
-          F.drawRight(t, 'No. ' + String((st.name.charCodeAt(0) * 7919) % 100000).padStart(5, '0'), ox + 206, oy + 10, P.brassL);
-          const rows = [['NAME', st.name], ['MONEY', '\x07' + st.money], ['TRAINDEX', Object.keys(st.dex.caught).length + ' caught'], ['TIME', fmtTime(st.frames)]];
+          F.drawRight(t, 'No. ' + String((name.charCodeAt(0) * 7919) % 100000).padStart(5, '0'), ox + 206, oy + 10, P.brassL);
+          const rows = [['NAME', name], ['MONEY', '\x07' + money], ['TRAINDEX', caught + ' caught'], ['TIME', fmtTime(frames)]];
           rows.forEach(([k, v], i) => { F.draw(t, k, ox + 12, oy + 32 + i * 14, '#8a6a52'); F.draw(t, v, ox + 76, oy + 32 + i * 14, P.ink); });
           const f = CD.chars.frames('player');
           t.blitScaled(f.down[0], ox + 158, oy + 28, 2);
           F.draw(t, 'RAIL BADGES', ox + 12, oy + 94, '#8a6a52');
+          if (champText) {
+            const bx = ox + 114, by = oy + 91, bw = 94, bh = 12;
+            t.fill(bx, by, bw, bh, '#8b5230');
+            t.hline(bx, by, bw, P.brassL);
+            t.hline(bx, by + bh - 1, bw, P.brassD);
+            t.ellipse(bx + 7, by + 6, 4, 4, P.brassL);
+            t.px(bx + 7, by + 6, '#fff8d0');
+            F.drawRight(t, champText, bx + bw - 4, by + 3, P.cream, P.ink);
+          }
           for (let i = 0; i < 8; i++) {
             const x = ox + 14 + i * 24, y = oy + 108;
-            const got = st.badges[i];
+            const got = badges[i];
             t.ellipse(x + 8, y + 8, 8, 8, got ? P.brassD : '#d8ccb4');
             t.ellipse(x + 8, y + 8, 6, 6, got ? P.brass : '#e8dcc4');
             if (got && CD.badges && CD.badges.draw) CD.badges.draw(t, got, x + 8, y + 8);
@@ -121,5 +145,5 @@
     }
   }
 
-  CD.menu = { open, screens, card, options, doSave, fmtTime };
+  CD.menu = { open, screens, card, options, doSave, fmtTime, championLabel };
 })(window.CD);
