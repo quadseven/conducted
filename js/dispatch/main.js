@@ -70,6 +70,18 @@
         }
     }
 
+    function prefersReducedMotion(win) {
+        const target = win !== undefined ? win : (typeof window !== 'undefined' ? window : null);
+        if (target && target.ConductedMotionSafety && typeof target.ConductedMotionSafety.prefersReducedMotion === 'function') {
+            try {
+                return Boolean(target.ConductedMotionSafety.prefersReducedMotion());
+            } catch (err) {
+                warn('ConductedMotionSafety.prefersReducedMotion check failed:', err);
+            }
+        }
+        return detectReducedMotion(target);
+    }
+
     function createJuice(opts) {
         const cfg = opts || {};
         const rand = typeof cfg.rng === 'function' ? cfg.rng : Math.random;
@@ -348,7 +360,7 @@
     // ------------------------------------------------------------------
     // Browser shell (runs only when the Runaway Junction DOM is present)
 
-    const api = { JUICE_CONFIG, detectReducedMotion, createJuice, mounted: null };
+    const api = { JUICE_CONFIG, detectReducedMotion, prefersReducedMotion, createJuice, mounted: null };
     if (typeof document === 'undefined' || typeof window === 'undefined') return api;
     const canvas = document.getElementById('rj-canvas');
     if (!canvas || typeof canvas.getContext !== 'function') return api;
@@ -358,7 +370,7 @@
     const hud = {
         round: $('rj-round'), score: $('rj-score'), best: $('rj-best'), onTime: $('rj-ontime'),
         engine: $('rj-engine'), engineBar: $('rj-engine-bar'), runaway: $('rj-runaway'), runawayBar: $('rj-runaway-bar'),
-        msg: $('rj-msg'), mute: $('rj-mute')
+        msg: $('rj-msg'), mute: $('rj-mute'), pause: document.querySelector('[data-act="pause"]')
     };
 
     const store = {
@@ -369,19 +381,10 @@
     const sound = new S.Sound();
     sound.setMuted(store.get('rj-muted', '0') === '1');
 
-    const juice = createJuice({ reducedMotion: detectReducedMotion(window) });
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        try {
-            const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
-            if (mql && typeof mql.addEventListener === 'function') {
-                mql.addEventListener('change', e => juice.setReducedMotion(e.matches));
-            }
-        } catch (err) {
-            warn('prefers-reduced-motion listener failed:', err);
-        }
-    }
+    const juice = createJuice({ reducedMotion: prefersReducedMotion(window) });
 
     let mode = 'title';
+    let titlePaused = false;
     let world = null, renderer = null, image = null;
     let round = 1, best = +store.get('rj-best', '0') || 0;
     let banner = null;            // { title, sub, color, until }
@@ -393,6 +396,55 @@
     const holdUnbinders = [];
     let holdControlsBound = false;
     const popups = [];
+
+    function syncPauseButton() {
+        if (!hud.pause) return;
+        const paused = mode === 'pause' || (mode === 'title' && titlePaused);
+        hud.pause.textContent = paused ? 'Resume' : 'Pause';
+        if (typeof hud.pause.setAttribute === 'function') {
+            hud.pause.setAttribute('aria-pressed', paused ? 'true' : 'false');
+        }
+    }
+
+    function setTitlePaused(paused) {
+        titlePaused = Boolean(paused);
+        if (mode === 'title') {
+            banner = titlePaused
+                ? { title: 'RUNAWAY JUNCTION', sub: 'DEMO PAUSED  -  ENTER TO START' }
+                : { title: 'RUNAWAY JUNCTION', sub: 'TAP OR PRESS ENTER TO START' };
+        }
+        syncPauseButton();
+    }
+
+    function syncReducedMotion(enabled) {
+        const reduced = Boolean(enabled);
+        juice.setReducedMotion(reduced);
+        if (reduced) {
+            canvas.style.transform = '';
+            if (mode === 'title' && !titlePaused) {
+                setTitlePaused(true);
+            }
+        }
+    }
+
+    if (typeof window !== 'undefined' && window.ConductedMotionSafety && typeof window.ConductedMotionSafety.subscribe === 'function') {
+        try {
+            window.ConductedMotionSafety.subscribe(state => {
+                syncReducedMotion(state ? state.reduced : prefersReducedMotion(window));
+            });
+        } catch (err) {
+            warn('ConductedMotionSafety.subscribe failed:', err);
+        }
+    } else if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        try {
+            const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+            if (mql && typeof mql.addEventListener === 'function') {
+                mql.addEventListener('change', e => syncReducedMotion(e.matches));
+            }
+        } catch (err) {
+            warn('prefers-reduced-motion listener failed:', err);
+        }
+    }
 
     function releaseAllHolds() {
         held.power = false;
@@ -420,7 +472,7 @@
         world = L.createWorld({ seed: 1 + Math.floor(Math.random() * 9999), player: false, runaway: false });
         renderer = new A.Renderer(world.layout, 5);
         fitCanvas();
-        banner = { title: 'RUNAWAY JUNCTION', sub: 'TAP OR PRESS ENTER TO START' };
+        setTitlePaused(prefersReducedMotion(window));
         setMessage('A freight car has broken loose. Catch it before it hits a passenger train.');
     }
 
@@ -441,6 +493,8 @@
         renderer = new A.Renderer(world.layout, 5);
         fitCanvas();
         mode = 'play';
+        titlePaused = false;
+        syncPauseButton();
         banner = { title: 'ROUND ' + round, sub: 'CATCH THE RUNAWAY!', until: 2.6 };
         setMessage('Chase the red wagons. Match speed to couple, then brake to a stop.');
         sound.play(seed, [57, 60, 55, 62, 59][(round - 1) % 5]);
@@ -467,8 +521,22 @@
         if (!L.reversePlayer(world)) setMessage(world.player.coupled ? 'Coupled: brake to a stop instead.' : 'Stop the engine before reversing.');
     }
     function togglePause() {
-        if (mode === 'play') { releaseAllHolds(); mode = 'pause'; banner = { title: 'PAUSED', sub: 'PRESS P OR TAP TO RESUME' }; sound.stop(); }
-        else if (mode === 'pause') { releaseAllHolds(); mode = 'play'; banner = null; sound.play(world.seed, 57); }
+        if (mode === 'title') {
+            releaseAllHolds();
+            setTitlePaused(!titlePaused);
+        } else if (mode === 'play') {
+            releaseAllHolds();
+            mode = 'pause';
+            banner = { title: 'PAUSED', sub: 'PRESS P OR TAP TO RESUME' };
+            sound.stop();
+            syncPauseButton();
+        } else if (mode === 'pause') {
+            releaseAllHolds();
+            mode = 'play';
+            banner = null;
+            sound.play(world.seed, 57);
+            syncPauseButton();
+        }
     }
     function toggleMute() {
         sound.setMuted(!sound.muted);
@@ -720,7 +788,7 @@
     function popup(x, y, str, color) { popups.push({ x: x * T, y: y * T, str, color, age: 0 }); }
 
     function burst(x, y) {
-        if (juice.reducedMotion) return;
+        if (juice.reducedMotion || prefersReducedMotion(window)) return;
         const px = x * T, py = y * T;
         for (let i = 0; i < 40; i++) {
             const a = Math.random() * Math.PI * 2, v = 10 + Math.random() * 50;
@@ -729,6 +797,8 @@
     }
 
     function handleEvents() {
+        const reduced = juice.reducedMotion || prefersReducedMotion(window);
+        if (reduced && !juice.reducedMotion) juice.setReducedMotion(true);
         for (const ev of L.takeEvents(world)) {
             const res = juice.onEvent(ev, { world, sound, mode });
             switch (ev.type) {
@@ -745,7 +815,7 @@
                     break;
                 }
                 case 'couple':
-                    if (!juice.reducedMotion) renderer.particles.emit({ kind: 'ring', x: ev.x * T, y: ev.y * T, vx: 0, vy: 0, life: 0.6 });
+                    if (!reduced) renderer.particles.emit({ kind: 'ring', x: ev.x * T, y: ev.y * T, vx: 0, vy: 0, life: 0.6 });
                     setMessage('Coupled! Hold BRAKE to bring her to a stand.');
                     break;
                 case 'caught':
@@ -764,6 +834,8 @@
                     sound.stop();
                     burst(ev.x, ev.y);
                     mode = 'over';
+                    titlePaused = false;
+                    syncPauseButton();
                     modeTimer = 1.2;
                     if (world.score > best) { best = world.score; store.set('rj-best', String(best)); }
                     banner = null;
@@ -837,11 +909,13 @@
 
     function draw() {
         const p = world.player;
+        const reduced = juice.reducedMotion || prefersReducedMotion(window);
         const hint = mode === 'play' && p ? L.nextFacingSwitch(world, p) : null;
         const warn = mode === 'play' ? L.gatesAtRisk(world, world.runaway, 7) : null;
-        const fx = juice.getRenderState();
+        const fx = reduced ? { flash: null, switchPulses: [], sparks: [] } : juice.getRenderState();
         const frame = renderer.draw({
             time: clock,
+            reducedMotion: reduced,
             trains: world.trains,
             hint,
             warnGates: warn,
@@ -854,8 +928,8 @@
         for (const pp of popups) A.text(frame, pp.str, Math.round(pp.x - A.textWidth(pp.str, 1) / 2), Math.round(pp.y), pp.color, 1, A.P.outline);
         image.data.set(new Uint8ClampedArray(frame.data.buffer));
         ctx.putImageData(image, 0, 0);
-        const sh = juice.getShakeOffset();
-        canvas.style.transform = (sh.x !== 0 || sh.y !== 0)
+        const sh = reduced ? { x: 0, y: 0 } : juice.getShakeOffset();
+        canvas.style.transform = (!reduced && (sh.x !== 0 || sh.y !== 0))
             ? 'translate(' + sh.x.toFixed(1) + 'px,' + sh.y.toFixed(1) + 'px)'
             : '';
         updateHud(warn);
@@ -867,7 +941,7 @@
         const pv = p ? p.speed : 0, rv = r ? r.speed : 0;
         const gateKey = world.layout.gates.map(g => (g.red ? '1' : '0')).join('');
         const switchKey = world.layout.switches.map(t => (t.sw.diverge ? '1' : '0')).join('');
-        const key = [mode, round, world.score, best, world.onTime, pv.toFixed(1), rv.toFixed(1), warn ? [...warn].join('') : '', gateKey, switchKey].join('|');
+        const key = [mode, titlePaused ? '1' : '0', round, world.score, best, world.onTime, pv.toFixed(1), rv.toFixed(1), warn ? [...warn].join('') : '', gateKey, switchKey].join('|');
         if (key === lastHud) return;
         lastHud = key;
         hud.round.textContent = mode === 'title' ? '-' : String(round);
@@ -903,8 +977,9 @@
     function loop(now) {
         acc += Math.min(0.1, (now - last) / 1000);
         last = now;
+        const paused = mode === 'pause' || (mode === 'title' && titlePaused);
         let n = 0;
-        while (acc >= STEP && n < 5) { if (mode !== 'pause') tick(); acc -= STEP; n++; }
+        while (acc >= STEP && n < 5) { if (!paused) tick(); acc -= STEP; n++; }
         draw();
         requestAnimationFrame(loop);
     }
@@ -913,6 +988,13 @@
     hud.mute.textContent = sound.muted ? 'Sound off' : 'Sound on';
     hud.mute.setAttribute('aria-pressed', sound.muted ? 'true' : 'false');
     requestAnimationFrame(loop);
-    api.mounted = { juice, held, releaseAllHolds, unbindHoldControls };
+    api.mounted = {
+        juice,
+        held,
+        releaseAllHolds,
+        unbindHoldControls,
+        togglePause,
+        getState: () => ({ mode, titlePaused, clock })
+    };
     return api;
 });
