@@ -28,7 +28,10 @@
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
     const pads = navigator.getGamepads();
     const gp = pads && [...pads].find(p => p && p.connected);
-    if (!gp) return;
+    if (!gp) {
+      for (const b of BTNS) sources.pad[b] = false;
+      return;
+    }
     const bt = i => !!(gp.buttons[i] && gp.buttons[i].pressed);
     const ax = gp.axes || [];
     set('pad', 'a', bt(0)); set('pad', 'b', bt(1));
@@ -62,8 +65,8 @@
   function clear() {
     for (const b of BTNS) { pressed[b] = false; repeat[b] = false; latched[b] = false; }
   }
-  // Eat all current input until every button is released (used on scene changes)
-  function swallow() { clear(); for (const b of BTNS) prev[b] = true; }
+  // Eat currently held input until released (used on scene changes)
+  function swallow() { clear(); for (const b of BTNS) prev[b] = rawDown(b); }
 
   function shouldCaptureKey(e) {
     const guard = typeof window !== 'undefined' && window.ConductedInputGuard;
@@ -164,12 +167,19 @@
       recompute();
     }
     resetTouch = clearAll;
-    function dpadDirs(el, e) {
+    function dpadDirs(el, e, currentDir) {
       const r = el.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
       if (Math.hypot(dx, dy) < r.width * 0.12) return [];
-      // four-way only: the grid game moves in cardinal steps
-      return Math.abs(dx) > Math.abs(dy) ? [dx < 0 ? 'left' : 'right'] : [dy < 0 ? 'up' : 'down'];
+      // four-way only: the grid game moves in cardinal steps, with hysteresis near 45 degrees
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if (currentDir === 'left' || currentDir === 'right') {
+        return ay > ax * 1.2 ? [dy < 0 ? 'up' : 'down'] : [dx < 0 ? 'left' : 'right'];
+      }
+      if (currentDir === 'up' || currentDir === 'down') {
+        return ax > ay * 1.2 ? [dx < 0 ? 'left' : 'right'] : [dy < 0 ? 'up' : 'down'];
+      }
+      return ax > ay ? [dx < 0 ? 'left' : 'right'] : [dy < 0 ? 'up' : 'down'];
     }
     const a11y = typeof window !== 'undefined' && window.ConductedA11y;
     const bindControl = a11y && typeof a11y.bindAccessibleControl === 'function'
@@ -239,7 +249,7 @@
     function move(e) {
       const p = pointers.get(e.pointerId);
       if (!p || !p.dpad) return;
-      p.btns = dpadDirs(p.dpad, e);
+      p.btns = dpadDirs(p.dpad, e, p.btns[0]);
       recompute();
     }
     doc.addEventListener('pointerdown', down, { passive: false });
