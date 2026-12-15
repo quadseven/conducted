@@ -345,4 +345,118 @@ function extractTags(html, tagName) {
   }
 }
 
+// 6. Real Game.load / Game.importSaveToken never leaks decoded token payload via console.* or alert()
+{
+  const gameSrc = fs.readFileSync(path.join(ROOT, 'js', 'game.js'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'js', 'main.js'), 'utf8');
+  const docEm = makeEmitter();
+  const winEm = makeEmitter();
+  const doc = Object.assign({ activeElement: null, body: makeEl({ tagName: 'BODY' }) }, docEm);
+  const bg = makeEl({ id: 'game-container', ownerDocument: doc, withInert: true });
+  const triggerBtn = makeEl({ id: 'btn-import', tagName: 'BUTTON', ownerDocument: doc });
+  const textarea = Object.assign(makeEl({ id: 'import-textarea', tagName: 'TEXTAREA', ownerDocument: doc }), { value: '' });
+  const importBtn = makeEl({ id: 'btn-import-confirm', tagName: 'BUTTON', ownerDocument: doc });
+  const closeBtn = makeEl({ id: 'btn-close-import-modal', tagName: 'BUTTON', ownerDocument: doc });
+  const statusEl = Object.assign(makeEl({ id: 'save-status', ownerDocument: doc }), { textContent: '' });
+  const modal = makeEl({
+    id: 'import-modal',
+    classes: ['modal', 'hidden'],
+    ownerDocument: doc,
+    querySelectorAll: () => [textarea, importBtn, closeBtn],
+  });
+  const byId = {
+    'game-container': bg,
+    'btn-import': triggerBtn,
+    'import-modal': modal,
+    'import-textarea': textarea,
+    'btn-import-confirm': importBtn,
+    'btn-close-import-modal': closeBtn,
+    'save-status': statusEl,
+  };
+  doc.getElementById = id => byId[id] || null;
+
+  const store = new Map();
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: k => { store.delete(k); },
+  };
+  const alerts = [];
+  const consoleCalls = [];
+  const spyConsole = {};
+  for (const method of ['log', 'info', 'warn', 'error', 'debug']) {
+    spyConsole[method] = (...args) => {
+      const text = args.map(a => {
+        if (a && typeof a === 'object') {
+          return [String(a), a.message || '', a.stack || ''].join(' ');
+        }
+        return String(a);
+      }).join(' ');
+      consoleCalls.push({ method, text });
+    };
+  }
+
+  const ctx = {
+    window: { addEventListener: winEm.addEventListener, ConductedA11y: A11y },
+    document: doc,
+    localStorage,
+    atob: globalThis.atob,
+    btoa: globalThis.btoa,
+    alert: msg => { alerts.push(String(msg)); },
+    console: spyConsole,
+    module: { exports: {} },
+  };
+  vm.runInNewContext(gameSrc, ctx);
+  const GameCtor = ctx.module.exports;
+  assert.equal(typeof GameCtor, 'function');
+  vm.runInNewContext(mainSrc, ctx);
+  assert.equal(typeof ctx.showImportModal, 'function');
+
+  const realGame = Object.create(GameCtor.prototype);
+  realGame.maps = {};
+
+  const SENTINEL = 'SNTL_8B2F';
+  const malformedJson = SENTINEL;
+  const encodedBadToken = Buffer.from(malformedJson, 'utf8').toString('base64');
+
+  // Verify JSON.parse in this runtime actually repeats the sentinel in its SyntaxError message
+  let parseErrMsg = '';
+  try { JSON.parse(malformedJson); } catch (e) { parseErrMsg = String(e && e.message); }
+  assert.ok(parseErrMsg.includes(SENTINEL), 'JSON.parse error must echo sentinel to prove the test catches leaks');
+
+  // 6a. End-to-end: showImportModal -> real Game.prototype.importSaveToken -> real Game.prototype.load
+  ctx.showImportModal(realGame, triggerBtn);
+  textarea.value = encodedBadToken;
+  importBtn.onclick();
+
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].includes(SENTINEL), false, 'alert must not contain decoded sentinel');
+  assert.equal(alerts[0].includes(encodedBadToken), false, 'alert must not contain encoded token');
+  for (const call of consoleCalls) {
+    assert.equal(call.text.includes(SENTINEL), false, `console.${call.method} must not leak decoded sentinel`);
+    assert.equal(call.text.includes(encodedBadToken), false, `console.${call.method} must not leak encoded token`);
+  }
+  assert.equal(statusEl.textContent.includes(SENTINEL), false, '#save-status must not leak decoded sentinel');
+  assert.equal(modal.classList.contains('hidden'), false);
+  closeBtn.onclick();
+
+  // 6b. Direct Game.prototype.load with malformed JSON in localStorage
+  consoleCalls.length = 0;
+  localStorage.setItem(realGame.SAVE_KEY, malformedJson);
+  assert.equal(realGame.load(), false);
+  assert.ok(consoleCalls.some(c => c.method === 'error'));
+  for (const call of consoleCalls) {
+    assert.equal(call.text.includes(SENTINEL), false, `direct Game.load console.${call.method} must not leak decoded sentinel`);
+  }
+
+  // 6c. Direct Game.prototype.importSaveToken with invalid base64 containing sentinel
+  consoleCalls.length = 0;
+  const badBase64 = `!!!${SENTINEL}!!!`;
+  assert.equal(realGame.importSaveToken(badBase64), false);
+  assert.ok(consoleCalls.some(c => c.method === 'error'));
+  for (const call of consoleCalls) {
+    assert.equal(call.text.includes(SENTINEL), false, `invalid base64 import console.${call.method} must not leak sentinel`);
+  }
+}
+
 console.log('grand-transit-a11y-controls.test: ok');

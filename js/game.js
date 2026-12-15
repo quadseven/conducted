@@ -2085,7 +2085,7 @@ Game.prototype.load = function () {
         console.log('📁 Game loaded');
         return true;
     } catch (err) {
-        console.error('Load failed:', err);
+        console.error('Failed to load save data');
         return false;
     }
 };
@@ -2101,7 +2101,7 @@ Game.prototype.importSaveToken = function (token) {
         localStorage.setItem(this.SAVE_KEY, decoded);
         return this.load();
     } catch (err) {
-        console.error('Import failed:', err);
+        console.error('Failed to import save token');
         return false;
     }
 };
