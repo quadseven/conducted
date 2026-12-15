@@ -20,7 +20,6 @@ const EVOLUTION_SECONDS = 2.4;
 const EVOLUTION_SWAPS = 6;
 // Minimum interval between capture shake pulses (2.0 Hz, strictly < 3 Hz).
 const CAPTURE_SHAKE_DELAY = 0.5;
-const BATTLE_MENU_LABELS = ['FIGHT', 'ITEM', 'TRAIN', 'RUN'];
 
 function prefersReducedMotion(win) {
     const target = win !== undefined ? win : (typeof window !== 'undefined' ? window : null);
@@ -46,6 +45,8 @@ function prefersReducedMotion(win) {
 }
 
 class Battle {
+    static MENU_LABELS = ['FIGHT', 'ITEM', 'TRAIN', 'RUN'];
+
     constructor(game, playerTrains, enemyTrains, isWild = true, trainerNPC = null) {
         this.game = game;
         this.playerTrains = playerTrains;
@@ -130,11 +131,15 @@ class Battle {
 
     announce(text, priority = 'polite') {
         if (!text) return;
-        try {
-            if (this.game && typeof this.game.announce === 'function') {
+        if (this.game && typeof this.game.announce === 'function') {
+            try {
                 this.game.announce(text, priority);
                 return;
+            } catch (_) {
+                // Fall through to ConductedA11yAnnouncer if game.announce throws.
             }
+        }
+        try {
             const announcer = (typeof window !== 'undefined' && window.ConductedA11yAnnouncer) ||
                 (typeof globalThis !== 'undefined' && globalThis.ConductedA11yAnnouncer);
             if (!announcer) return;
@@ -159,9 +164,15 @@ class Battle {
         if (!alreadyShown) this.announceCurrentMessage();
     }
 
-    announceMenuOption() {
-        const label = BATTLE_MENU_LABELS[this.menuSelection];
-        if (label) this.announce(label, 'polite');
+    announceMenuOption(isEntry = false) {
+        const label = Battle.MENU_LABELS[this.menuSelection];
+        if (!label) return;
+        const trainName = this.playerActive && (this.playerActive.nickname || (this.playerActive.species && this.playerActive.species.name));
+        if (isEntry && trainName) {
+            this.announce(`What will ${trainName} do? ${label}`, 'polite');
+            return;
+        }
+        this.announce(label, 'polite');
     }
 
     announceMoveOption() {
@@ -182,7 +193,7 @@ class Battle {
         if (!item) return;
         const label = item.displayName || item.name;
         const desc = item.description ? `. ${item.description}` : '';
-        this.announce(`${label}, x${item.quantity}${desc}`, 'polite');
+        this.announce(`${label}, ${item.quantity} left${desc}`, 'polite');
     }
 
     announceLearnMove(isEntry = false) {
@@ -298,7 +309,7 @@ class Battle {
                     this.state = CONSTANTS.BATTLE_STATES.MENU;
                     this.messages = [];
                     this.currentMessage = 0;
-                    this.announceMenuOption();
+                    this.announceMenuOption(true);
                 } else {
                     this.announceCurrentMessage();
                 }
@@ -422,7 +433,7 @@ class Battle {
             }
         } else if (action === 'b') {
             this.state = CONSTANTS.BATTLE_STATES.MENU;
-            this.announceMenuOption();
+            this.announceMenuOption(true);
         }
     }
 
@@ -894,7 +905,7 @@ class Battle {
             this.handleDefeat();
         } else {
             this.state = CONSTANTS.BATTLE_STATES.MENU;
-            this.announceMenuOption();
+            this.announceMenuOption(true);
         }
     }
 
@@ -958,14 +969,14 @@ class Battle {
 
     handleDefeat() {
         if (this.battleEnded) return;
-        this.addMessage("You have no more trains!");
-        this.addMessage("You blacked out!");
+        const defeatMessages = ["You have no more trains!", "You blacked out!"];
+        defeatMessages.forEach(msg => this.addMessage(msg));
         if (typeof this.onDefeat === 'function') this.onDefeat();
         this.state = CONSTANTS.BATTLE_STATES.DEFEAT;
         this.battleEnded = true;
         this.playerWon = false;
         this.whiteout = true;
-        this.announce('Defeat! You have no more trains! You blacked out!', 'assertive');
+        this.announce(`Defeat! ${defeatMessages.join(' ')}`, 'assertive');
     }
 
     // THE single owner of end-of-battle resolution. Called once per drained
@@ -1037,7 +1048,7 @@ class Battle {
             }
         } else if (action === 'b') {
             this.state = CONSTANTS.BATTLE_STATES.MENU;
-            this.announceMenuOption();
+            this.announceMenuOption(true);
         }
     }
 
@@ -1395,9 +1406,9 @@ class Battle {
             this.wrapText(ctx, this.messages[this.currentMessage], 40, 595, canvas.width - 410, 24);
         }
 
-        // Action menu (FIGHT/TRAIN/ITEM/RUN)
+        // Action menu (FIGHT/ITEM/TRAIN/RUN)
         if (this.state === CONSTANTS.BATTLE_STATES.MENU) {
-            this.drawMenuGrid(ctx, ['FIGHT', 'TRAIN', 'ITEM', 'RUN'], this.menuSelection);
+            this.drawMenuGrid(ctx, Battle.MENU_LABELS, this.menuSelection);
         }
 
         if (this.state === CONSTANTS.BATTLE_STATES.LEARN_MOVE) this.drawLearnMove(ctx);

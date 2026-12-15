@@ -91,13 +91,13 @@ test('announces intro messages on display and advancement, then announces MENU f
 
     battle.handleInput('a');
     assert.equal(battle.state, S.MENU);
-    assert.equal(log.length, 3, 'entering MENU announces focused option');
-    assert.equal(log[2].text, 'FIGHT');
+    assert.equal(log.length, 3, 'entering MENU announces turn prompt and focused option');
+    assert.equal(log[2].text, `What will ${playerTrain.species.name} do? FIGHT`);
     assert.equal(log[2].priority, 'polite');
 });
 
 test('announces queued battle messages on display and advancement without duplicates', () => {
-    const { battle, log } = createFixture();
+    const { battle, playerTrain, log } = createFixture();
     log.length = 0;
 
     battle.messages = ['First battle status.', 'Second battle status.'];
@@ -117,31 +117,76 @@ test('announces queued battle messages on display and advancement without duplic
     battle.handleInput('a');
     assert.equal(battle.state, S.MENU);
     assert.equal(log.length, 3);
-    assert.equal(log[2].text, 'FIGHT');
+    assert.equal(log[2].text, `What will ${playerTrain.species.name} do? FIGHT`);
 });
 
-test('announces MENU cursor movement across all four actions', () => {
+test('enterMessageState at MESSAGE index 0 does not re-announce index 0 and announces appended message on advance', () => {
     const { battle, log } = createFixture();
-    battle.state = S.MENU;
-    battle.menuSelection = 0;
     log.length = 0;
 
-    battle.handleInput('right');
-    assert.equal(battle.menuSelection, 1);
-    assert.equal(log.at(-1).text, 'ITEM');
+    battle.messages = ['Initial status message.'];
+    battle.enterMessageState();
+    assert.equal(battle.state, S.MESSAGE);
+    assert.equal(battle.currentMessage, 0);
+    assert.equal(log.length, 1);
+    assert.equal(log[0].text, 'Initial status message.');
 
-    battle.handleInput('down');
-    assert.equal(battle.menuSelection, 3);
-    assert.equal(log.at(-1).text, 'RUN');
+    battle.addMessage('Appended follow-up message.');
+    battle.enterMessageState();
+    assert.equal(log.length, 1, 'index 0 is not re-announced when already in MESSAGE at index 0');
 
-    battle.handleInput('left');
-    assert.equal(battle.menuSelection, 2);
-    assert.equal(log.at(-1).text, 'TRAIN');
+    battle.handleInput('a');
+    assert.equal(battle.currentMessage, 1);
+    assert.equal(log.length, 2, 'appended message announces on advance');
+    assert.equal(log[1].text, 'Appended follow-up message.');
+});
 
-    battle.handleInput('up');
-    assert.equal(battle.menuSelection, 0);
-    assert.equal(log.at(-1).text, 'FIGHT');
-    assert.equal(log.length, 4);
+test('announces MENU cursor movement concisely and matches rendered canvas menu label order', () => {
+    const { battle, log } = createFixture();
+    const prevAtlas = global.spriteAtlas;
+    global.spriteAtlas = { draw() {} };
+
+    try {
+        battle.state = S.MENU;
+        battle.menuSelection = 0;
+        log.length = 0;
+
+        // Cursor navigation stays concise without repeating the turn prompt.
+        battle.handleInput('right');
+        assert.equal(battle.menuSelection, 1);
+        assert.equal(log.at(-1).text, 'ITEM');
+
+        battle.handleInput('down');
+        assert.equal(battle.menuSelection, 3);
+        assert.equal(log.at(-1).text, 'RUN');
+
+        battle.handleInput('left');
+        assert.equal(battle.menuSelection, 2);
+        assert.equal(log.at(-1).text, 'TRAIN');
+
+        battle.handleInput('up');
+        assert.equal(battle.menuSelection, 0);
+        assert.equal(log.at(-1).text, 'FIGHT');
+        assert.equal(log.length, 4);
+
+        // Canvas MENU labels match handleMenuInput and announcer order: FIGHT, ITEM, TRAIN, RUN.
+        const drawnTexts = [];
+        const ctx = makeStubCtx();
+        ctx.fillText = (text) => { drawnTexts.push(String(text)); };
+        battle.render(ctx);
+        const menuLabels = drawnTexts.filter(t => ['FIGHT', 'ITEM', 'TRAIN', 'RUN'].includes(t));
+        assert.deepEqual(menuLabels, ['FIGHT', 'ITEM', 'TRAIN', 'RUN']);
+
+        // Entry prompt falls back to bare label when playerActive is missing.
+        log.length = 0;
+        battle.playerActive = null;
+        battle.announceMenuOption(true);
+        assert.equal(log.length, 1);
+        assert.equal(log[0].text, 'FIGHT');
+    } finally {
+        if (prevAtlas === undefined) delete global.spriteAtlas;
+        else global.spriteAtlas = prevAtlas;
+    }
 });
 
 test('announces FIGHT move name, type, remaining PP, and No PP feedback', () => {
@@ -186,15 +231,15 @@ test('announces FIGHT move name, type, remaining PP, and No PP feedback', () => 
     assert.equal(log.length, 4);
     assert.match(log[3].text, /no pp left for Ram/i);
 
-    // Returning from FIGHT to MENU via B announces focused menu option
+    // Returning from FIGHT to MENU via B announces turn prompt and focused menu option
     battle.state = S.FIGHT;
     battle.handleInput('b');
     assert.equal(battle.state, S.MENU);
-    assert.equal(log.at(-1).text, 'FIGHT');
+    assert.equal(log.at(-1).text, `What will ${playerTrain.species.name} do? FIGHT`);
 });
 
 test('announces ITEM entry and cursor navigation with name, count, and description', () => {
-    const { battle, log } = createFixture({ items: { potion: 3, antidote: 2 } });
+    const { battle, playerTrain, log } = createFixture({ items: { potion: 3, antidote: 2 } });
     battle.state = S.MENU;
     battle.menuSelection = 1;
     log.length = 0;
@@ -204,14 +249,16 @@ test('announces ITEM entry and cursor navigation with name, count, and descripti
     const usable = battle.getUsableItems();
     assert.equal(log.length, 1);
     assert.ok(log[0].text.includes(usable[0].displayName), 'includes first item display name');
-    assert.ok(log[0].text.includes(`x${usable[0].quantity}`), 'includes first item quantity');
+    assert.ok(log[0].text.includes(`${usable[0].quantity} left`), 'includes natural first item quantity wording');
+    assert.ok(!log[0].text.includes(`x${usable[0].quantity}`), 'does not use raw xN notation in speech');
     assert.ok(log[0].text.includes(usable[0].description), 'includes first item description');
 
     battle.handleInput('right');
     assert.equal(battle.itemSelection, 1);
     assert.equal(log.length, 2);
     assert.ok(log[1].text.includes(usable[1].displayName), 'includes second item display name');
-    assert.ok(log[1].text.includes(`x${usable[1].quantity}`), 'includes second item quantity');
+    assert.ok(log[1].text.includes(`${usable[1].quantity} left`), 'includes natural second item quantity wording');
+    assert.ok(!log[1].text.includes(`x${usable[1].quantity}`), 'does not use raw xN notation in speech');
     assert.ok(log[1].text.includes(usable[1].description), 'includes second item description');
 
     // Moving past last item does not change selection or spam announcements
@@ -219,10 +266,10 @@ test('announces ITEM entry and cursor navigation with name, count, and descripti
     assert.equal(battle.itemSelection, 1);
     assert.equal(log.length, 2, 'no-op item boundary press does not spam announcer');
 
-    // Back to MENU announces focused option
+    // Back to MENU announces turn prompt and focused option
     battle.handleInput('b');
     assert.equal(battle.state, S.MENU);
-    assert.equal(log.at(-1).text, 'ITEM');
+    assert.equal(log.at(-1).text, `What will ${playerTrain.species.name} do? ITEM`);
 });
 
 test('announces LEARN_MOVE entry prompt, cursor changes, and resolution message', () => {
@@ -311,6 +358,23 @@ test('falls back defensively to ConductedA11yAnnouncer when game.announce is mis
         battle.handleDefeat();
         assert.equal(assertiveCalls.length, 1, 'defeat falls back to ConductedA11yAnnouncer.announceAssertive');
         assert.match(assertiveCalls[0], /blacked out/i);
+
+        // When game.announce exists and throws, falls through to ConductedA11yAnnouncer
+        const throwingGame = {
+            player: { items: {}, party: [], storage: [], registerSeen() {} },
+            announce() { throw new Error('game.announce failed'); }
+        };
+        const fallbackBattle = new Battle(throwingGame, [new Train(1, 5)], [new Train(10, 5)]);
+        const politeBefore = politeCalls.length;
+        const assertiveBefore = assertiveCalls.length;
+        assert.doesNotThrow(() => {
+            fallbackBattle.announce('Polite fallback', 'polite');
+            fallbackBattle.announce('Assertive fallback', 'assertive');
+        }, 'throwing game.announce falls through to ConductedA11yAnnouncer without throwing');
+        assert.equal(politeCalls.length, politeBefore + 1);
+        assert.equal(politeCalls.at(-1), 'Polite fallback');
+        assert.equal(assertiveCalls.length, assertiveBefore + 1);
+        assert.equal(assertiveCalls.at(-1), 'Assertive fallback');
 
         // Neither game.announce nor ConductedA11yAnnouncer present: must never throw
         delete globalThis.ConductedA11yAnnouncer;
