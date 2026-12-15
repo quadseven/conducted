@@ -17,7 +17,9 @@ const COPPER_WORKER = path.join(__dirname, 'copper-worker.js');
 const COPPER_PREFIX = 'copper/tests/';
 const ROOT_WORKER = path.join(__dirname, 'root-worker.js');
 const ROOT_PREFIX = 'tests/';
-const NON_SYNC_ROOT_PATTERN = /\b(?:node:test|worker_threads|async|Promise|setTimeout|setInterval|setImmediate)\b|process\.exit\b/;
+const NON_SYNC_ROOT_PATTERN = /\b(?:node:test|worker_threads|async|Promise|setInterval|setImmediate)\b|process\.exit\b/;
+const SET_TIMEOUT_PATTERN = /\bsetTimeout\b/g;
+const DISALLOWED_SET_TIMEOUT_RECEIVERS = new Set(['global', 'globalThis', 'window', 'self', 'timers']);
 
 // How long one suite may take before the run gives up on it and moves on.
 const TIMEOUT_MS = 120000;
@@ -86,6 +88,29 @@ function isCopperSuite(suite) {
   return suite.indexOf('/', COPPER_PREFIX.length) === -1;
 }
 
+// Conservatively returns true if any `setTimeout` token in `source` could
+// reference or invoke a real timer. Only local mock/stub object keys
+// (`setTimeout: ...`), object method definitions (`setTimeout(...) {`), and
+// non-global member reads (`clock.setTimeout`) are treated as safe.
+function hasRealSetTimeout(source) {
+  for (const match of source.matchAll(SET_TIMEOUT_PATTERN)) {
+    const before = source.slice(0, match.index);
+    const after = source.slice(match.index + match[0].length);
+
+    if (/[{,]\s*$/.test(before) && (/^\s*:/.test(after) || /^\s*\([^(){}]*\)\s*\{/.test(after))) {
+      continue;
+    }
+
+    const memberMatch = before.match(/([A-Za-z_$][\w$]*)\s*\.\s*$/);
+    if (memberMatch && !DISALLOWED_SET_TIMEOUT_RECEIVERS.has(memberMatch[1]) && !/^\s*[.(]/.test(after)) {
+      continue;
+    }
+
+    return true;
+  }
+  return false;
+}
+
 function isSyncRootSuite(suite) {
   if (typeof suite !== 'string') return false;
   if (!suite.startsWith(ROOT_PREFIX) || !suite.endsWith('.test.js')) return false;
@@ -93,7 +118,7 @@ function isSyncRootSuite(suite) {
   if (suite.indexOf('/', ROOT_PREFIX.length) !== -1) return false;
   try {
     const source = fs.readFileSync(path.join(ROOT, suite), 'utf8');
-    return !NON_SYNC_ROOT_PATTERN.test(source);
+    return !NON_SYNC_ROOT_PATTERN.test(source) && !hasRealSetTimeout(source);
   } catch (_) {
     return false;
   }
