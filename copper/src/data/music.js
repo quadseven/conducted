@@ -8,10 +8,15 @@
   const NAMES = ['c', 'c+', 'd', 'd+', 'e', 'f', 'f+', 'g', 'g+', 'a', 'a+', 'b'];
   const ROOT = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
   const QUAL = { '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], m7: [0, 3, 7, 10], dim: [0, 3, 6], sus4: [0, 5, 7], aug: [0, 4, 8], maj7: [0, 4, 7, 11] };
+  const parseCache = Object.create(null);
   function parse(ch) {
+    let cached = parseCache[ch];
+    if (cached) return cached;
     const m = /^([A-G][#b]?)(.*)$/.exec(ch);
-    if (!m || !(m[2] in QUAL)) throw new Error('unknown chord ' + ch);   // fail at load, never mid-song
-    return { root: ROOT[m[1]], iv: QUAL[m[2]] };
+    if (!m || !Object.prototype.hasOwnProperty.call(QUAL, m[2])) throw new Error('unknown chord ' + ch);   // fail at load, never mid-song
+    cached = { root: ROOT[m[1]], iv: QUAL[m[2]] };
+    parseCache[ch] = cached;
+    return cached;
   }
   // absolute note (octave, semitone) -> MML token with explicit octave
   function n(oct, semi, len) { const o = oct + Math.floor(semi / 12); return 'o' + o + NAMES[((semi % 12) + 12) % 12] + (len || ''); }
@@ -40,14 +45,32 @@
   };
   function bars(chart, fn, oct) { return chart.map(ch => ch === '-' ? 'r1' : fn(ch, oct)).join(' '); }
 
+  function validateChart(chart) {
+    if (!chart) return;
+    for (let i = 0; i < chart.length; i++) {
+      const ch = chart[i];
+      if (ch !== '-' && !parseCache[ch]) parse(ch);
+    }
+  }
+
   function song(id, def) {
-    const ch = [def.lead];
     const pre = def.intro || [];
     const chart = def.chart;
-    if (def.arp) ch.push(`v${def.arpVol || 6} @${def.arpDuty === undefined ? 1 : def.arpDuty} q6 ${bars(pre, ARP[def.arp], def.arpOct || 4)} | ${bars(chart, ARP[def.arp], def.arpOct || 4)}`);
-    if (def.bass) ch.push(`v12 @3 q7 ${bars(pre, BASS[def.bass], def.bassOct || 3)} | ${bars(chart, BASS[def.bass], def.bassOct || 3)}`);
-    if (def.drum) ch.push(`v${def.drumVol || 7} ${pre.map(() => DRUM[def.drum]).join(' ')} | ${chart.map((_, i) => (def.fill && i % 8 === 7) ? DRUM[def.fill] : DRUM[def.drum]).join(' ')}`);
-    CD.audio.define(id, { bpm: def.bpm, ch, loop: def.loop });
+    if (def.arp || def.bass) {
+      validateChart(pre);
+      validateChart(chart);
+    }
+    CD.audio.define(id, {
+      bpm: def.bpm,
+      loop: def.loop,
+      ch: () => {
+        const ch = [def.lead];
+        if (def.arp) ch.push(`v${def.arpVol || 6} @${def.arpDuty === undefined ? 1 : def.arpDuty} q6 ${bars(pre, ARP[def.arp], def.arpOct || 4)} | ${bars(chart, ARP[def.arp], def.arpOct || 4)}`);
+        if (def.bass) ch.push(`v12 @3 q7 ${bars(pre, BASS[def.bass], def.bassOct || 3)} | ${bars(chart, BASS[def.bass], def.bassOct || 3)}`);
+        if (def.drum) ch.push(`v${def.drumVol || 7} ${pre.map(() => DRUM[def.drum]).join(' ')} | ${chart.map((_, i) => (def.fill && i % 8 === 7) ? DRUM[def.fill] : DRUM[def.drum]).join(' ')}`);
+        return ch;
+      },
+    });
   }
 
   // ---------------------------------------------------------------- Title

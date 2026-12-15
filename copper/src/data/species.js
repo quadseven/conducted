@@ -16,9 +16,20 @@
     phys: [1, 1.45, 1, 0.95, 0.6], spec: [0.9, 0.65, 0.8, 1.1, 1.55], wall: [1.5, 0.7, 1.25, 0.5, 1.05],
     glass: [0.7, 1.3, 0.6, 1.45, 1.05], swift: [0.8, 0.8, 0.8, 1.6, 1.1], bruiser: [1.25, 1.35, 1.1, 0.65, 0.65],
   };
+  const ROLE_SUMS = Object.create(null);
+  for (const k in ROLES) {
+    const w = ROLES[k];
+    ROLE_SUMS[k] = w[0] + w[1] + w[2] + w[3] + w[4];
+  }
   function st(role, total) {
-    const w = ROLES[role], sum = w.reduce((a, b) => a + b, 0);
-    return w.map(x => Math.max(10, Math.round(total * x / sum)));
+    const w = ROLES[role], sum = ROLE_SUMS[role];
+    return [
+      Math.max(10, Math.round(total * w[0] / sum)),
+      Math.max(10, Math.round(total * w[1] / sum)),
+      Math.max(10, Math.round(total * w[2] / sum)),
+      Math.max(10, Math.round(total * w[3] / sum)),
+      Math.max(10, Math.round(total * w[4] / sum)),
+    ];
   }
   // Type move pools, weakest first. Derived learnsets walk these by level.
   const POOL = {
@@ -33,13 +44,43 @@
   };
   const P_LV = [1, 6, 11, 16, 22, 28, 35, 42, 50];
   const S_LV = [9, 19, 31, 45];
+  const DERIVE_CACHE = Object.create(null);
   function derive(types) {
-    const out = [{ level: 1, move: 'Ram' }];
-    const prim = POOL[types[0]];
-    prim.forEach((m, i) => { if (i < P_LV.length) out.push({ level: P_LV[i], move: m }); });
-    const second = types[1] ? POOL[types[1]] : POOL.PASSENGER.slice(1);
-    second.forEach((m, i) => { if (i < S_LV.length) out.push({ level: S_LV[i], move: m }); });
-    return out.filter((l, i, a) => a.findIndex(o => o.move === l.move) === i).sort((a, b) => a.level - b.level);
+    const key = types[1] ? types[0] + '/' + types[1] : types[0];
+    let cached = DERIVE_CACHE[key];
+    if (!cached) {
+      const seen = new Set(['Ram']);
+      cached = [{ level: 1, move: 'Ram' }];
+      const prim = POOL[types[0]];
+      const pLen = prim.length < P_LV.length ? prim.length : P_LV.length;
+      for (let i = 0; i < pLen; i++) {
+        const m = prim[i];
+        if (!seen.has(m)) { seen.add(m); cached.push({ level: P_LV[i], move: m }); }
+      }
+      if (types[1]) {
+        const second = POOL[types[1]];
+        const sLen = second.length < S_LV.length ? second.length : S_LV.length;
+        for (let i = 0; i < sLen; i++) {
+          const m = second[i];
+          if (!seen.has(m)) { seen.add(m); cached.push({ level: S_LV[i], move: m }); }
+        }
+      } else {
+        const second = POOL.PASSENGER;
+        const sLen = second.length - 1 < S_LV.length ? second.length - 1 : S_LV.length;
+        for (let i = 0; i < sLen; i++) {
+          const m = second[i + 1];
+          if (!seen.has(m)) { seen.add(m); cached.push({ level: S_LV[i], move: m }); }
+        }
+      }
+      cached.sort((a, b) => a.level - b.level);
+      DERIVE_CACHE[key] = cached;
+    }
+    const out = new Array(cached.length);
+    for (let i = 0; i < cached.length; i++) {
+      const e = cached[i];
+      out[i] = { level: e.level, move: e.move };
+    }
+    return out;
   }
   function S(id, name, types, base, growth, catchRate, exp, evo, moves, dex, art) {
     const ts = types.split('/');
