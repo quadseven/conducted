@@ -13,9 +13,36 @@ const LOCO_VIEWS = {
 const LOCO_FRAMES = 6;
 
 // How long the evolution animation runs before the new form holds, and how
-// many times the old and new forms swap places over that run.
+// many times the old and new forms swap places over that run. Kept at 6 swaps
+// over 2.4s (1.25 Hz) so default motion stays strictly below the WCAG 2.2
+// SC 2.3.1 three-flashes-per-second threshold.
 const EVOLUTION_SECONDS = 2.4;
-const EVOLUTION_SWAPS = 24;
+const EVOLUTION_SWAPS = 6;
+// Minimum interval between capture shake pulses (2.0 Hz, strictly < 3 Hz).
+const CAPTURE_SHAKE_DELAY = 0.5;
+
+function prefersReducedMotion(win) {
+    const target = win !== undefined ? win : (typeof window !== 'undefined' ? window : null);
+    if (!target) return false;
+    try {
+        if (target.ConductedMotionSafety && typeof target.ConductedMotionSafety.prefersReducedMotion === 'function') {
+            return !!target.ConductedMotionSafety.prefersReducedMotion();
+        }
+    } catch (err) {
+        if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+            console.warn('ConductedMotionSafety.prefersReducedMotion failed; falling back to matchMedia.', err);
+        }
+    }
+    try {
+        if (typeof target.matchMedia === 'function') {
+            const mql = target.matchMedia('(prefers-reduced-motion: reduce)');
+            return !!(mql && mql.matches);
+        }
+    } catch (_) {
+        return false;
+    }
+    return false;
+}
 
 class Battle {
     constructor(game, playerTrains, enemyTrains, isWild = true, trainerNPC = null) {
@@ -155,7 +182,10 @@ class Battle {
     }
 
     updateAnimation(deltaTime) {
-        if (this.animationQueue.length > 0 && this.animationTimer > 0.18) {
+        const minDelay = this.animationQueue.length > 0 && typeof this.animationQueue[0].delay === 'number'
+            ? this.animationQueue[0].delay
+            : 0.18;
+        if (this.animationQueue.length > 0 && this.animationTimer > minDelay) {
             const anim = this.animationQueue.shift();
             anim.callback();
             this.animationTimer = 0;
@@ -1036,13 +1066,13 @@ class Battle {
                 shakes++;
                 this.enemyShake = 0.6;
                 this.capturePulse = 1;
-                if (shakes < 4) this.animationQueue.push({ callback: shake });
+                if (shakes < 4) this.animationQueue.push({ delay: CAPTURE_SHAKE_DELAY, callback: shake });
                 else this.finishCapture(true, shakes);
             } else {
                 this.finishCapture(false, shakes);
             }
         };
-        this.animationQueue.push({ callback: shake });
+        this.animationQueue.push({ delay: CAPTURE_SHAKE_DELAY, callback: shake });
     }
 
     finishCapture(caught, shakes) {
@@ -1200,9 +1230,10 @@ class Battle {
         this.drawBattlePlatform(ctx, 575, 285, 150, 33, false);
         this.drawBattlePlatform(ctx, 198, 465, 178, 39, true);
 
-        // deltaTime-driven shake (no Date.now())
-        const enemyShakeX = this.enemyShake > 0 ? Math.sin(this.animationTimer * 40) * this.enemyShake * 2 : 0;
-        const playerShakeX = this.playerShake > 0 ? Math.sin(this.animationTimer * 40) * this.playerShake * 2 : 0;
+        // deltaTime-driven shake (no Date.now()), suppressed under reduced motion
+        const reducedMotion = prefersReducedMotion();
+        const enemyShakeX = (!reducedMotion && this.enemyShake > 0) ? Math.sin(this.animationTimer * 40) * this.enemyShake * 2 : 0;
+        const playerShakeX = (!reducedMotion && this.playerShake > 0) ? Math.sin(this.animationTimer * 40) * this.playerShake * 2 : 0;
 
         if (this.enemyActive) {
             ctx.save();
@@ -1229,10 +1260,12 @@ class Battle {
         if (this.visualMoveTimer > 0) this.drawMoveTrail(ctx);
         const overlayStrength = Math.max(this.criticalFlash, this.effectivenessFlash, this.capturePulse);
         if (overlayStrength > 0) {
-            const flash = this.criticalFlash > 0 ? this.criticalFlash * 0.16 : overlayStrength * 0.1;
-            const color = this.criticalFlash > 0 ? '#fff8cf' : '#ffeb96';
-            if (typeof BattleGraphics !== 'undefined') BattleGraphics.drawFlash(ctx, canvas.width, 548, flash, color);
-            else { ctx.fillStyle = `rgba(255,235,150,${flash})`; ctx.fillRect(0, 0, canvas.width, 548); }
+            if (!reducedMotion) {
+                const flash = this.criticalFlash > 0 ? this.criticalFlash * 0.16 : overlayStrength * 0.1;
+                const color = this.criticalFlash > 0 ? '#fff8cf' : '#ffeb96';
+                if (typeof BattleGraphics !== 'undefined') BattleGraphics.drawFlash(ctx, canvas.width, 548, flash, color);
+                else { ctx.fillStyle = `rgba(255,235,150,${flash})`; ctx.fillRect(0, 0, canvas.width, 548); }
+            }
             if (this.effectivenessFlash > 0) {
                 ctx.fillStyle = '#fff1a8'; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
                 ctx.fillText('SUPER EFFECTIVE!', canvas.width / 2, 74); ctx.textAlign = 'left';
@@ -1401,8 +1434,9 @@ class Battle {
         const view = LOCO_VIEWS[facing];
         const s = view.bake * view.scale;
         const anchorX = view.mirror ? x + 194 - LOCO_BOUNDS.right * s : x + LOCO_BOUNDS.left * s;
-        const frame = Math.floor(this.animationTimer * 1.7 / (Math.PI * 2) * LOCO_FRAMES) % LOCO_FRAMES;
-        const bob = Math.round(Math.sin(this.animationTimer * 2.4 + id)) * view.scale;
+        const reducedMotion = prefersReducedMotion();
+        const frame = reducedMotion ? 0 : Math.floor(this.animationTimer * 1.7 / (Math.PI * 2) * LOCO_FRAMES) % LOCO_FRAMES;
+        const bob = reducedMotion ? 0 : Math.round(Math.sin(this.animationTimer * 2.4 + id)) * view.scale;
         const shadowX = view.mirror ? x + 194 - 83 * s : x + 83 * s;
         ctx.fillStyle = 'rgba(0,0,0,.36)';
         ctx.beginPath(); ctx.ellipse(Math.round(shadowX), Math.round(y + 111 * s), Math.round(76 * s), Math.round(12 * s), 0, 0, Math.PI * 2); ctx.fill();
@@ -1559,7 +1593,9 @@ class Battle {
         ctx.fillRect(0, 0, ctx.canvas.width, 548);
         ctx.fillStyle = `rgba(248,232,176,${0.15 + 0.6 * progress})`;
         ctx.beginPath(); ctx.ellipse(ctx.canvas.width / 2, 250, 170, 120, 0, 0, Math.PI * 2); ctx.fill();
-        const showNew = Math.floor(progress * progress * EVOLUTION_SWAPS) % 2 === 1;
+        const showNew = prefersReducedMotion()
+            ? progress >= 0.5
+            : Math.floor(progress * EVOLUTION_SWAPS) % 2 === 1;
         const shown = showNew ? { speciesId: target, types: TRAIN_SPECIES[target].types } : train;
         this.drawLoco(ctx, ctx.canvas.width / 2 - 97, 150, 'front', shown);
     }
@@ -1586,6 +1622,8 @@ class Battle {
         return this.battleEnded;
     }
 }
+
+Battle.prefersReducedMotion = prefersReducedMotion;
 
 // Export
 if (typeof module !== 'undefined' && module.exports) {
