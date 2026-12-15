@@ -390,6 +390,8 @@
     const held = { power: false, brake: false };
     const holdButtons = Array.from(document.querySelectorAll('[data-hold]'));
     const actButtons = Array.from(document.querySelectorAll('[data-act]'));
+    const holdUnbinders = [];
+    let holdControlsBound = false;
     const popups = [];
 
     function releaseAllHolds() {
@@ -397,6 +399,9 @@
         held.brake = false;
         for (const btn of holdButtons) btn.classList.remove('down');
         for (const btn of actButtons) btn.classList.remove('down');
+        if (holdControlsBound && holdButtons.every(b => typeof b.removeEventListener === 'function')) {
+            rebindHoldControls();
+        }
     }
 
     function setMessage(str) { hud.msg.textContent = str; }
@@ -477,12 +482,48 @@
         else if (mode === 'pause') togglePause();
     }
 
+    function shouldCaptureKey(e) {
+        const a11y = typeof window !== 'undefined' ? window.ConductedA11y : null;
+        if (a11y && typeof a11y.shouldCaptureGameKey === 'function') {
+            return a11y.shouldCaptureGameKey(e);
+        }
+        const target = e && e.target;
+        const doc = (target && target.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+        const isInteractive = el => {
+            if (!el || typeof el !== 'object') return false;
+            const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') return true;
+            if (el.isContentEditable === true) return true;
+            if (typeof el.getAttribute === 'function') {
+                const role = el.getAttribute('role');
+                if (role && String(role).toLowerCase() === 'button') return true;
+            }
+            if (typeof el.closest === 'function') {
+                try {
+                    if (el.closest('input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="dialog"]:not(.hidden), dialog[open]')) {
+                        return true;
+                    }
+                } catch (_) { /* ignore selector errors */ }
+            }
+            return false;
+        };
+        if (isInteractive(target)) return false;
+        if (doc) {
+            if (isInteractive(doc.activeElement)) return false;
+            if (typeof doc.querySelector === 'function' && doc.querySelector('[role="dialog"]:not(.hidden), dialog[open]')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     const KEYS = {
         ArrowUp: 'power', w: 'power', W: 'power',
         ArrowDown: 'brake', s: 'brake', S: 'brake'
     };
     window.addEventListener('keydown', e => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (!shouldCaptureKey(e)) return;
         sound.unlock();
         const k = e.key;
         if (KEYS[k]) { held[KEYS[k]] = true; e.preventDefault(); return; }
@@ -517,16 +558,99 @@
         if (bestAct) bestAct();
     });
 
-    for (const btn of holdButtons) {
-        const k = btn.getAttribute('data-hold');
-        const on = e => { e.preventDefault(); sound.unlock(); held[k] = true; btn.classList.add('down'); if (btn.setPointerCapture && e.pointerId !== undefined) try { btn.setPointerCapture(e.pointerId); } catch (err) { warn('setPointerCapture failed:', err); } };
-        const off = () => { held[k] = false; btn.classList.remove('down'); };
-        btn.addEventListener('pointerdown', on);
-        btn.addEventListener('pointerup', off);
-        btn.addEventListener('pointercancel', off);
-        btn.addEventListener('lostpointercapture', off);
-        btn.addEventListener('contextmenu', e => e.preventDefault());
+    function isActivationKey(e) {
+        if (!e) return false;
+        return e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar' ||
+            e.code === 'Enter' || e.code === 'Space';
     }
+
+    function bindHoldButton(btn, k) {
+        const onPress = e => {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            sound.unlock();
+            held[k] = true;
+            btn.classList.add('down');
+        };
+        const onRelease = () => {
+            held[k] = false;
+            btn.classList.remove('down');
+        };
+        const preventContext = e => { if (e && typeof e.preventDefault === 'function') e.preventDefault(); };
+        btn.addEventListener('contextmenu', preventContext);
+
+        const a11y = typeof window !== 'undefined' ? window.ConductedA11y : null;
+        if (a11y && typeof a11y.bindAccessibleControl === 'function') {
+            const unbindControl = a11y.bindAccessibleControl(btn, { onPress, onRelease });
+            return () => {
+                unbindControl();
+                if (typeof btn.removeEventListener === 'function') {
+                    btn.removeEventListener('contextmenu', preventContext);
+                }
+            };
+        }
+
+        // Safe fallback if ConductedA11y is absent
+        const onPointerDown = e => {
+            if (e && e.pointerType === 'mouse' && typeof e.button === 'number' && e.button !== 0) return;
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            if (btn.setPointerCapture && e && e.pointerId !== undefined) {
+                try { btn.setPointerCapture(e.pointerId); } catch (err) { warn('setPointerCapture failed:', err); }
+            }
+            onPress(e);
+        };
+        const onKeyDown = e => {
+            if (!isActivationKey(e)) return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            if (e.repeat) return;
+            onPress(e);
+        };
+        const onKeyUp = e => {
+            if (!isActivationKey(e)) return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            onRelease();
+        };
+        btn.addEventListener('pointerdown', onPointerDown);
+        btn.addEventListener('pointerup', onRelease);
+        btn.addEventListener('pointercancel', onRelease);
+        btn.addEventListener('lostpointercapture', onRelease);
+        btn.addEventListener('keydown', onKeyDown);
+        btn.addEventListener('keyup', onKeyUp);
+        btn.addEventListener('blur', onRelease);
+        return () => {
+            if (typeof btn.removeEventListener !== 'function') return;
+            btn.removeEventListener('pointerdown', onPointerDown);
+            btn.removeEventListener('pointerup', onRelease);
+            btn.removeEventListener('pointercancel', onRelease);
+            btn.removeEventListener('lostpointercapture', onRelease);
+            btn.removeEventListener('keydown', onKeyDown);
+            btn.removeEventListener('keyup', onKeyUp);
+            btn.removeEventListener('blur', onRelease);
+            btn.removeEventListener('contextmenu', preventContext);
+        };
+    }
+
+    function unbindHoldControls() {
+        holdControlsBound = false;
+        while (holdUnbinders.length) {
+            const fn = holdUnbinders.pop();
+            if (typeof fn === 'function') fn();
+        }
+    }
+
+    function bindHoldControls() {
+        for (const btn of holdButtons) {
+            const k = btn.getAttribute('data-hold');
+            holdUnbinders.push(bindHoldButton(btn, k));
+        }
+        holdControlsBound = true;
+    }
+
+    function rebindHoldControls() {
+        unbindHoldControls();
+        bindHoldControls();
+    }
+
+    bindHoldControls();
     const ACTIONS = {
         next: throwNext, reverse, pause: togglePause, mute: toggleMute, start: primary,
         'gate-A': () => gate('A'), 'gate-B': () => gate('B'), 'gate-C': () => gate('C'),
@@ -745,11 +869,18 @@
         for (const id of ['A', 'B', 'C']) {
             const b = document.querySelector('[data-act="gate-' + id + '"]');
             const g = world.layout.gates.find(q => q.id === id);
-            if (b && g) { b.classList.toggle('red', g.red); b.classList.toggle('warn', !!(warn && warn.has(id))); }
+            if (b && g) {
+                b.classList.toggle('red', g.red);
+                b.classList.toggle('warn', !!(warn && warn.has(id)));
+                b.setAttribute('aria-pressed', g.red ? 'true' : 'false');
+            }
         }
         for (const t of world.layout.switches) {
             const b = document.querySelector('[data-act="points-' + t.sw.id.slice(1) + '"]');
-            if (b) b.classList.toggle('diverge', t.sw.diverge);
+            if (b) {
+                b.classList.toggle('diverge', t.sw.diverge);
+                b.setAttribute('aria-pressed', t.sw.diverge ? 'true' : 'false');
+            }
         }
     }
 
@@ -768,7 +899,8 @@
 
     attract();
     hud.mute.textContent = sound.muted ? 'Sound off' : 'Sound on';
+    hud.mute.setAttribute('aria-pressed', sound.muted ? 'true' : 'false');
     requestAnimationFrame(loop);
-    api.mounted = { juice, held, releaseAllHolds };
+    api.mounted = { juice, held, releaseAllHolds, unbindHoldControls };
     return api;
 });
