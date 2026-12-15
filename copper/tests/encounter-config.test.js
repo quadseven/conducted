@@ -125,7 +125,7 @@ function testEncounterConfigStructure() {
   // Test 8: Map encounters configuration exists and points to valid ENCOUNTER_TABLES
   console.log('Testing map encounter assignments...');
   const knownTables = new Set(Object.values(config.ENCOUNTER_TABLES));
-  const maps = ['Route1', 'CoalHarbor', 'Route5', 'Route10', 'MysteryCave', 'VictoryRoad'];
+  const maps = ['Route1', 'CoalHarbor', 'Route5', 'Route10', 'MysteryCave', 'SummitSwitchbacks'];
   maps.forEach(mapName => {
     const mapEncounters = config.MAP_ENCOUNTERS[mapName];
     assert(mapEncounters, `Map ${mapName} should have encounter config`);
@@ -143,8 +143,8 @@ function testEncounterConfigStructure() {
 
   const sampleSlot = config.ENCOUNTER_TABLES.LATE_GAME[0];
   const originalSpecies = sampleSlot.species;
-  const originalVictoryTable = config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table;
-  const originalVictoryRate = config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate;
+  const originalSummitTable = config.MAP_ENCOUNTERS.SummitSwitchbacks.darkCave.table;
+  const originalSummitRate = config.MAP_ENCOUNTERS.SummitSwitchbacks.darkCave.rate;
   const origConsoleError = h.ctx.console.error;
   try {
     h.ctx.console.error = () => {};
@@ -159,30 +159,30 @@ function testEncounterConfigStructure() {
     sampleSlot.species = originalSpecies;
 
     // Missing or unregistered MAP_ENCOUNTERS table references must be rejected
-    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = undefined;
+    config.MAP_ENCOUNTERS.SummitSwitchbacks.darkCave.table = undefined;
     assert.strictEqual(
       config.validateConfig(),
       false,
       'validateConfig should reject undefined MAP_ENCOUNTERS table reference'
     );
-    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = [];
+    config.MAP_ENCOUNTERS.SummitSwitchbacks.darkCave.table = [];
     assert.strictEqual(
       config.validateConfig(),
       false,
       'validateConfig should reject unregistered MAP_ENCOUNTERS table reference'
     );
-    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = originalVictoryTable;
+    config.MAP_ENCOUNTERS.SummitSwitchbacks.darkCave.table = originalSummitTable;
 
     // Invalid MAP_ENCOUNTERS rates must be rejected
     [-1, 257, Number.NaN, undefined].forEach(badRate => {
-      config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate = badRate;
+      config.MAP_ENCOUNTERS.SummitSwitchbacks.darkCave.rate = badRate;
       assert.strictEqual(
         config.validateConfig(),
         false,
         `validateConfig should reject invalid MAP_ENCOUNTERS rate ${badRate}`
       );
     });
-    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate = originalVictoryRate;
+    config.MAP_ENCOUNTERS.SummitSwitchbacks.darkCave.rate = originalSummitRate;
 
     // Fallback check when CD.species is unavailable in an isolated load
     const originalSpeciesRegistry = CD.species;
@@ -205,8 +205,8 @@ function testEncounterConfigStructure() {
     }
   } finally {
     sampleSlot.species = originalSpecies;
-    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.table = originalVictoryTable;
-    config.MAP_ENCOUNTERS.VictoryRoad.darkCave.rate = originalVictoryRate;
+    config.MAP_ENCOUNTERS.SummitSwitchbacks.darkCave.table = originalSummitTable;
+    config.MAP_ENCOUNTERS.SummitSwitchbacks.darkCave.rate = originalSummitRate;
     h.ctx.console.error = origConsoleError;
   }
   assert.strictEqual(config.validateConfig(), true, 'validateConfig should pass after restoring valid config');

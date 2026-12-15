@@ -16,6 +16,27 @@
     const T = 16;                 // tile size in pixels
     const { DX, DY, opp, key } = L;
 
+    function prefersReducedMotion() {
+        try {
+            if (typeof window !== 'undefined' && window) {
+                if (window.ConductedMotionSafety && typeof window.ConductedMotionSafety.prefersReducedMotion === 'function') {
+                    return Boolean(window.ConductedMotionSafety.prefersReducedMotion());
+                }
+                if (typeof window.matchMedia === 'function') {
+                    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+                    return Boolean(mql && mql.matches);
+                }
+            }
+            if (typeof globalThis !== 'undefined' && globalThis && globalThis.ConductedMotionSafety &&
+                typeof globalThis.ConductedMotionSafety.prefersReducedMotion === 'function') {
+                return Boolean(globalThis.ConductedMotionSafety.prefersReducedMotion());
+            }
+        } catch (_) {
+            return false;
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------
     // Colour
 
@@ -465,11 +486,12 @@
         }
     }
 
-    function paintGateFrame(s, g, red, time) {
+    function paintGateFrame(s, g, red, time, reduced) {
         if (!red) return;
         let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
         for (const [x, y] of g.cells) { x0 = Math.min(x0, x * T); y0 = Math.min(y0, y * T); x1 = Math.max(x1, x * T + T - 1); y1 = Math.max(y1, y * T + T - 1); }
-        const phase = Math.floor(time * 6);
+        // Technique G19: <= 2 steps/s under default motion; static under reduced motion.
+        const phase = reduced ? 0 : Math.floor(time * 2);
         for (let x = x0 - 3; x <= x1 + 3; x++) {
             for (const y of [y0 - 1, y1 + 1]) s.set(x, y, ((x + phase) >> 1) & 1 ? P.red : P.cream);
         }
@@ -584,13 +606,14 @@
         }
     }
 
-    function paintTrain(s, train, time) {
+    function paintTrain(s, train, time, reduced) {
         const poses = L.carPoses(train);
         for (let i = poses.length - 1; i >= 0; i--) {
             const pose = poses[i];
             if (pose.x < -1 || pose.y < -1 || pose.x > 21 || pose.y > 13) continue;
             if (train.kind === 'player') paintCar(s, pose, locoShader, { livery: LIVERY.player });
-            else if (train.kind === 'runaway') paintCar(s, pose, wagonShader, { livery: LIVERY.runaway, beacon: !train.coupled && !train.stopped, flash: Math.floor(time * 6 + i * 3) % 2 === 0 });
+            // Technique G19: <= 1.5 Hz beacon under default motion; steady gold under reduced motion.
+            else if (train.kind === 'runaway') paintCar(s, pose, wagonShader, { livery: LIVERY.runaway, beacon: !train.coupled && !train.stopped, flash: reduced ? true : Math.floor(time * 3 + i) % 2 === 0 });
             else paintCar(s, pose, coachShader, { livery: LIVERY[train.line] || LIVERY.east, front: i === 0, back: i === poses.length - 1 });
         }
     }
@@ -641,31 +664,88 @@
         this.particles = new Particles();
     }
 
-    // view: { time, trains, cursor: {x,y}|null, hint: tile|null, warnGates: Set, banner, sub, dim }
+    function paintSwitchPulse(s, pulse) {
+        if (!s || typeof s.set !== 'function' || !pulse || !Number.isFinite(pulse.x) || !Number.isFinite(pulse.y) || !Number.isFinite(pulse.t)) return;
+        const t = Math.max(0, Math.min(1, pulse.t));
+        const cx = pulse.x * T + 8, cy = pulse.y * T + 8;
+        const recoil = t < 0.35 ? (pulse.locked ? (Math.floor(t * 40) % 2 === 0 ? -1 : 1) : (pulse.diverge ? 1 : -1)) : 0;
+        const color = pulse.locked ? P.red : (t < 0.32 ? P.white : (pulse.diverge ? P.amber : P.green));
+        // Expanding crisp ring around the toggled junction
+        const r = 3 + t * 8;
+        const steps = 24;
+        for (let a = 0; a < steps; a++) {
+            if (t > 0.55 && (a & 1)) continue;
+            const ang = (a / steps) * Math.PI * 2;
+            s.set(Math.round(cx + recoil + Math.cos(ang) * r), Math.round(cy + Math.sin(ang) * r), color);
+        }
+        // Brief core flash accent on initial recoil frames
+        if (t < 0.4) {
+            const ox = cx + recoil, oy = cy;
+            s.set(ox, oy, P.white);
+            s.set(ox - 1, oy, color);
+            s.set(ox + 1, oy, color);
+            s.set(ox, oy - 1, color);
+            s.set(ox, oy + 1, color);
+        }
+    }
+
+    function paintSparks(s, sparks) {
+        if (!s || typeof s.set !== 'function' || !Array.isArray(sparks) || sparks.length === 0) return;
+        for (const sp of sparks) {
+            if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y) || !Number.isFinite(sp.age) || !Number.isFinite(sp.life) || sp.life <= 0) continue;
+            const k = sp.age / sp.life;
+            if (k < 0 || k >= 1) continue;
+            const c = k < 0.35 ? P.white : k < 0.7 ? P.gold : P.amber;
+            const x = Math.round(sp.x), y = Math.round(sp.y);
+            s.set(x, y, c);
+            // Subtle 1px trailing tail for fast sparks
+            if (Number.isFinite(sp.vx) && Number.isFinite(sp.vy) && Math.hypot(sp.vx, sp.vy) > 22) {
+                const tx = x - Math.sign(sp.vx), ty = y - Math.sign(sp.vy);
+                s.set(tx, ty, k < 0.5 ? P.gold : P.amber);
+            }
+        }
+    }
+
+    function paintFlash(s, flash) {
+        if (!s || !s.data || !flash || typeof flash.alpha !== 'number' || !Number.isFinite(flash.alpha) || flash.alpha <= 0) return;
+        const alpha = Math.max(0, Math.min(0.85, flash.alpha));
+        const col = typeof flash.color === 'number' ? flash.color : P.white;
+        for (let i = 0; i < s.data.length; i++) s.data[i] = mix(s.data[i], col, alpha);
+    }
+
+    // view: { time, reducedMotion, trains, cursor: {x,y}|null, hint: tile|null, warnGates: Set, banner, sub, dim, switchPulses, sparks, flash }
     Renderer.prototype.draw = function (view) {
         const s = this.frame, layout = this.layout, time = view.time || 0;
+        const reduced = typeof view.reducedMotion === 'boolean' ? view.reducedMotion : prefersReducedMotion();
         s.data.set(this.bg.data);
-        paintWater(s, this.deco.pond, time);
+        paintWater(s, this.deco.pond, reduced ? 0 : time);
         for (const t of layout.switches) paintTrack(s, t);
         for (const t of layout.switches) paintSwitchLamp(s, t);
-        const blink = Math.floor(time * 4) % 2 === 0;
+        if (view.switchPulses && view.switchPulses.length) {
+            for (const pulse of view.switchPulses) paintSwitchPulse(s, pulse);
+        }
+        const blink = reduced ? true : Math.floor(time * 4) % 2 === 0;
         for (const g of layout.gates) {
             const warn = view.warnGates && view.warnGates.has(g.id);
-            paintGateFrame(s, g, g.red, time);
+            paintGateFrame(s, g, g.red, time, reduced);
             for (const sg of g.signals) paintSignal(s, sg, g.red, blink);
             const [lx, ly] = g.cells[0];
-            const bgc = g.red ? hex('#7d211d') : warn && blink ? P.amber : hex('#1d4a3c');
-            paintLabel(s, lx * T + 18, ly * T - 11, g.id, P.cream, bgc);
+            const warnLit = !g.red && warn && (reduced || blink);
+            const bgc = g.red ? hex('#7d211d') : warnLit ? P.amber : hex('#1d4a3c');
+            const fgc = warnLit ? P.ink : P.cream;
+            paintLabel(s, lx * T + 18, ly * T - 11, g.id, fgc, bgc);
         }
         for (const t of layout.switches) {
             const n = t.sw.id.slice(1);
             const lx = t.x * T + (t.y === 1 ? 5 : 5), ly = t.y === 1 ? t.y * T - 9 : t.y * T + T + 2 > this.H - 8 ? t.y * T - 9 : t.y * T + T + 1;
             paintLabel(s, lx, ly, n, P.ink, t.sw.diverge ? P.amber : P.green);
         }
-        if (view.hint) this.bracket(view.hint.x, view.hint.y, P.gold, time, true);
+        if (view.hint) this.bracket(view.hint.x, view.hint.y, P.gold, time, !reduced);
         if (view.cursor) this.bracket(view.cursor.x, view.cursor.y, P.white, time, false);
-        for (const tr of view.trains || []) paintTrain(s, tr, time);
+        for (const tr of view.trains || []) paintTrain(s, tr, time, reduced);
         this.particles.draw(s);
+        paintSparks(s, view.sparks);
+        paintFlash(s, view.flash);
         if (view.dim) for (let i = 0; i < s.data.length; i++) s.data[i] = tone(s.data[i], -0.45);
         if (view.banner) this.banner(view.banner, view.sub, view.bannerColor);
         return s;
@@ -673,7 +753,7 @@
 
     Renderer.prototype.bracket = function (tx, ty, c, time, pulse) {
         const s = this.frame;
-        const o = pulse ? (Math.floor(time * 5) % 2) : 0;
+        const o = (pulse && !prefersReducedMotion()) ? (Math.floor(time * 5) % 2) : 0;
         const x0 = tx * T - 2 - o, y0 = ty * T - 2 - o, x1 = tx * T + T + 1 + o, y1 = ty * T + T + 1 + o;
         for (let i = 0; i < 4; i++) {
             s.set(x0 + i, y0, c); s.set(x0, y0 + i, c);
@@ -695,5 +775,5 @@
         if (sub) text(s, sub, Math.floor((this.W - sw) / 2), y0 + 24, P.gold);
     };
 
-    return { T, Surface, Renderer, Particles, hex, mix, tone, text, textWidth, GLYPHS, P, buildBackground };
+    return { T, Surface, Renderer, Particles, hex, mix, tone, text, textWidth, GLYPHS, P, buildBackground, prefersReducedMotion };
 });

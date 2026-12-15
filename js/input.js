@@ -12,10 +12,58 @@ class InputHandler {
         this.setupListeners();
     }
 
+    shouldCaptureKey(e) {
+        if (!e) return true;
+        const guard = typeof window !== 'undefined' ? window.ConductedInputGuard : null;
+        if (guard && typeof guard.shouldCaptureKey === 'function') {
+            return guard.shouldCaptureKey(e);
+        }
+        if (e && (e.ctrlKey || e.metaKey || e.altKey)) return false;
+        const a11y = typeof window !== 'undefined' ? window.ConductedA11y : null;
+        if (a11y && typeof a11y.shouldCaptureGameKey === 'function') {
+            return a11y.shouldCaptureGameKey(e);
+        }
+        const target = e && e.target;
+        const doc = (target && target.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+        const isInteractive = (el) => {
+            if (!el || typeof el !== 'object') return false;
+            const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') return true;
+            if (el.isContentEditable === true) return true;
+            if (typeof el.getAttribute === 'function') {
+                const role = el.getAttribute('role');
+                if (role && /^(button|link|menuitem|tab|checkbox|switch)$/i.test(String(role))) return true;
+            }
+            if (typeof el.closest === 'function') {
+                try {
+                    if (el.closest('input, textarea, select, button, a[href], summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="switch"], [role="dialog"]:not(.hidden), [aria-modal="true"]:not(.hidden), .modal:not(.hidden), dialog[open]')) {
+                        return true;
+                    }
+                } catch (_) { /* ignore selector errors */ }
+            }
+            return false;
+        };
+        if (isInteractive(target)) return false;
+        if (doc) {
+            if (isInteractive(doc.activeElement)) return false;
+            if (typeof doc.querySelector === 'function' && doc.querySelector('[role="dialog"]:not(.hidden), [aria-modal="true"]:not(.hidden), .modal:not(.hidden), dialog[open]')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    releaseAllKeys() {
+        this.keys = {};
+        this.keyJustPressed = {};
+    }
+
     setupListeners() {
         if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
 
         window.addEventListener('keydown', (e) => {
+            if (!this.shouldCaptureKey(e)) return;
+
             if (!this.keys[e.key]) {
                 this.keyJustPressed[e.key] = true;
             }
@@ -31,6 +79,21 @@ class InputHandler {
             this.keys[e.key] = false;
             // Don't clear keyJustPressed on keyup - let it be consumed by the game loop
         });
+
+        const doc = typeof document !== 'undefined' ? document : null;
+        const guard = typeof window !== 'undefined' ? window.ConductedInputGuard : null;
+        const release = () => this.releaseAllKeys();
+        if (guard && typeof guard.bindReleaseOnFocusLoss === 'function') {
+            guard.bindReleaseOnFocusLoss(release, { window, document: doc });
+        } else {
+            window.addEventListener('blur', release);
+            window.addEventListener('pagehide', release);
+            if (doc && typeof doc.addEventListener === 'function') {
+                doc.addEventListener('visibilitychange', () => {
+                    if (doc.hidden || doc.visibilityState === 'hidden') release();
+                });
+            }
+        }
     }
 
     isKeyDown(key) {

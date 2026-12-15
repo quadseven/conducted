@@ -18,17 +18,21 @@
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body { background: var(--night); }
         body {
-            min-height: 100vh; color: var(--cream); font-family: var(--mono);
+            min-height: 100vh; min-height: 100dvh; color: var(--cream); font-family: var(--mono);
             background: radial-gradient(circle at 50% -10%, rgba(119, 175, 147, .2), transparent 45%), linear-gradient(180deg, #10251f, #050b0a 70%);
-            padding: 16px; overflow-x: hidden;
+            padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+            overflow-x: hidden;
             -webkit-tap-highlight-color: transparent;
         }
         main { max-width: 1000px; margin: 0 auto; display: grid; gap: 12px; }
-        header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-        h1 { font-size: clamp(22px, 5vw, 34px); letter-spacing: .06em; color: var(--brass-light); text-shadow: 0 2px 0 #000; }
+        .play-area { display: grid; gap: 12px; }
+        .console { display: grid; gap: 12px; }
+        header { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
+        .title-block { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        h1 { font-size: clamp(20px, 4.6vw, 34px); letter-spacing: .06em; color: var(--brass-light); text-shadow: 0 2px 0 #000; line-height: 1.1; }
         header p { color: var(--paper); font-size: 13px; }
         header a { color: var(--mint); }
-        .bezel { background: linear-gradient(180deg, var(--cabinet-light), var(--cabinet)); border: 2px solid #0b1a16; border-radius: 12px; padding: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12); }
+        .bezel { background: linear-gradient(180deg, var(--cabinet-light), var(--cabinet)); border: 2px solid #0b1a16; border-radius: 12px; padding: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12); min-width: 0; }
         .screen { background: #000; border-radius: 6px; overflow: hidden; line-height: 0; }
         canvas { width: 100%; height: auto; aspect-ratio: 20 / 12; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; display: block; }
         .hud { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; font-size: 12px; }
@@ -38,8 +42,10 @@
         .meter { height: 5px; background: #06100d; border-radius: 3px; margin-top: 4px; overflow: hidden; }
         .meter i { display: block; height: 100%; width: 0; background: var(--mint); transition: width .1s linear; }
         .meter.hot i { background: var(--signal); }
-        #rj-msg { margin-top: 8px; min-height: 1.4em; color: var(--brass-light); font-size: 13px; }
-        .controls { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; }
+        .bezel-status { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+        #rj-msg { min-height: 1.4em; color: var(--brass-light); font-size: 13px; }
+        .ontime { font-size: 11px; color: var(--paper); }
+        .controls { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; min-width: 0; }
         .drive, .panel { display: grid; gap: 8px; }
         .drive { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         .panel { grid-template-columns: repeat(6, minmax(44px, 1fr)); }
@@ -56,17 +62,149 @@
         .panel button.warn { animation: warn .5s steps(2) infinite; }
         .panel button.diverge { color: var(--ink); background: linear-gradient(180deg, var(--brass), var(--brass-deep)); }
         @keyframes warn { 50% { background: var(--amber); color: #10151c; } }
+        @media (prefers-reduced-motion: reduce) {
+            html:not([data-reduced-motion="false"]) .panel button.warn {
+                animation: none;
+                background: var(--amber);
+                color: #10151c;
+                border-color: var(--cream);
+            }
+        }
+        html[data-reduced-motion="true"] .panel button.warn {
+            animation: none;
+            background: var(--amber);
+            color: #10151c;
+            border-color: var(--cream);
+        }
         .guide { background: #0f2520; border: 1px solid #0b1a16; border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: var(--paper); }
         .guide h2 { font-size: 14px; color: var(--brass-light); margin-bottom: 6px; letter-spacing: .06em; }
         .guide kbd { background: #1e3a33; border: 1px solid #0b1a16; border-radius: 4px; padding: 0 5px; color: var(--cream); font-family: inherit; }
         .guide ul { padding-left: 18px; }
-        .utility { display: flex; gap: 8px; }
-        .utility button { min-height: 36px; font-size: 12px; }
+        .utility { display: flex; gap: 8px; flex-wrap: nowrap; align-items: center; }
+        .utility button { min-height: 44px; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+        #motion-toggle[aria-pressed="true"] { border-color: var(--brass-light); color: var(--brass-light); }
+        @media (pointer: coarse) {
+            .utility button { min-height: 48px; }
+        }
         @media (max-width: 720px) {
-            body { padding: 10px; }
-            .controls { grid-template-columns: 1fr; }
-            .hud { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            body {
+                padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+            }
+            .play-area, .console { gap: 8px; }
+            .utility { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+            .utility button { padding: 6px 6px; }
+            .controls { grid-template-columns: 1fr; gap: 8px; }
+            .drive { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .hud { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
             .bezel { padding: 6px; }
+        }
+        @media (orientation: landscape) and (max-height: 520px) {
+            body {
+                padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+            }
+            main { max-width: 1120px; gap: 10px; }
+            .play-area {
+                height: calc(100dvh - max(6px, env(safe-area-inset-top)) - max(6px, env(safe-area-inset-bottom)));
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                min-height: 0;
+            }
+            header { flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; }
+            .title-block { gap: 1px; }
+            h1 { font-size: clamp(14px, 2.6vw, 20px); }
+            header p { font-size: 11px; white-space: nowrap; }
+            header .tagline { display: none; }
+            .utility { width: auto; display: flex; gap: 6px; flex-shrink: 0; }
+            .utility button { padding: 4px 8px; font-size: 11px; }
+            .console {
+                flex: 1 1 0;
+                min-height: 0;
+                display: grid;
+                grid-template-columns: minmax(0, 1.35fr) minmax(210px, 0.95fr);
+                gap: 8px;
+                align-items: stretch;
+            }
+            .bezel {
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+                padding: 6px;
+                min-height: 0;
+            }
+            .screen {
+                flex: 1 1 0;
+                min-height: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                container-type: size;
+            }
+            canvas {
+                width: min(100cqw, calc(100cqh * 20 / 12));
+                height: auto;
+                max-width: 100%;
+                max-height: 100%;
+                aspect-ratio: 20 / 12;
+            }
+            .hud {
+                flex: 0 0 auto;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 4px;
+                margin-top: 0;
+                font-size: 10px;
+            }
+            .hud div { padding: 3px 5px; }
+            .hud small { font-size: 8px; letter-spacing: .04em; }
+            .hud strong { font-size: 12px; }
+            .meter { height: 4px; margin-top: 2px; }
+            .bezel-status {
+                flex: 0 0 auto;
+                flex-direction: row;
+                align-items: baseline;
+                justify-content: space-between;
+                gap: 8px;
+                margin-top: 0;
+            }
+            #rj-msg {
+                min-height: 1.2em;
+                font-size: 11px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .ontime { font-size: 10px; white-space: nowrap; flex-shrink: 0; }
+            .controls {
+                background: linear-gradient(180deg, var(--cabinet-light), var(--cabinet));
+                border: 2px solid #0b1a16;
+                border-radius: 12px;
+                padding: 6px;
+                box-shadow: 0 12px 32px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12);
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                min-height: 0;
+                align-items: stretch;
+            }
+            .drive {
+                flex: 1 1 0;
+                min-height: 0;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                grid-template-rows: repeat(2, minmax(0, 1fr));
+                gap: 6px;
+            }
+            .panel {
+                flex: 0 0 auto;
+                grid-template-columns: repeat(3, minmax(44px, 1fr));
+                gap: 6px;
+            }
+            .controls button {
+                min-height: 44px;
+                padding: 4px 6px;
+                font-size: 12px;
+                border-radius: 8px;
+            }
+            .controls button small { font-size: 9px; }
         }
         @media (hover: hover) and (pointer: fine) { .touch-note { display: none; } }
     </style>
@@ -74,39 +212,53 @@
 </head>
 <body>
 <main>
-    <header>
-        <h1>RUNAWAY JUNCTION</h1>
-        <p>A Grand Transit signal-box game. <a href="index.html">Back to the main line</a></p>
-    </header>
+    <div class="play-area">
+        <header>
+            <div class="title-block">
+                <h1>RUNAWAY JUNCTION</h1>
+                <p><span class="tagline">A Grand Transit signal-box game. </span><a href="index.html">Back to the main line</a></p>
+            </div>
+            <div class="utility" role="group" aria-label="Session controls">
+                <button type="button" data-act="start">Start / retry</button>
+                <button type="button" data-act="pause" aria-pressed="false">Pause</button>
+                <button type="button" data-act="mute" id="rj-mute" aria-pressed="false">Sound on</button>
+                <button type="button" id="motion-toggle" data-motion-toggle aria-pressed="false" title="Toggle reduced motion"><span id="motion-toggle-label" data-motion-label>Reduce motion</span></button>
+            </div>
+        </header>
 
-    <section class="bezel" aria-label="Runaway Junction game">
-        <div class="screen"><canvas id="rj-canvas" width="320" height="192" aria-label="Rail yard. Tap points or gates to operate them."></canvas></div>
-        <div class="hud" aria-live="off">
-            <div><small>Round</small><strong id="rj-round">-</strong></div>
-            <div><small>Score / best</small><strong><span id="rj-score">0</span> / <span id="rj-best">0</span></strong></div>
-            <div><small>Your engine</small><strong id="rj-engine">0 km/h</strong><div class="meter"><i id="rj-engine-bar"></i></div></div>
-            <div><small>Runaway</small><strong id="rj-runaway">-</strong><div class="meter hot"><i id="rj-runaway-bar"></i></div></div>
-        </div>
-        <p id="rj-msg" role="status" aria-live="polite"></p>
-        <p style="font-size:11px;color:var(--paper);margin-top:4px">Passenger trains on time: <span id="rj-ontime">0 / 0</span></p>
-    </section>
+        <div class="console">
+            <section class="bezel" aria-label="Runaway Junction game">
+                <div class="screen"><canvas id="rj-canvas" width="320" height="192" aria-label="Rail yard. Tap points or gates to operate them."></canvas></div>
+                <div class="hud" aria-live="off">
+                    <div><small>Round</small><strong id="rj-round">-</strong></div>
+                    <div><small>Score / best</small><strong><span id="rj-score">0</span> / <span id="rj-best">0</span></strong></div>
+                    <div><small>Your engine</small><strong id="rj-engine">0 km/h</strong><div class="meter"><i id="rj-engine-bar"></i></div></div>
+                    <div><small>Runaway</small><strong id="rj-runaway">-</strong><div class="meter hot"><i id="rj-runaway-bar"></i></div></div>
+                </div>
+                <div class="bezel-status">
+                    <p id="rj-msg" role="status" aria-live="polite"></p>
+                    <p class="ontime">Passenger trains on time: <span id="rj-ontime">0 / 0</span></p>
+                </div>
+            </section>
 
-    <section class="controls" aria-label="Controls">
-        <div class="drive">
-            <button class="brake" data-hold="brake">BRAKE <small>hold</small></button>
-            <button class="power" data-hold="power">POWER <small>hold</small></button>
-            <button data-act="next">POINTS <small>next ahead</small></button>
-            <button data-act="reverse">REVERSE <small>when stopped</small></button>
+            <section class="controls" aria-label="Controls">
+                <div class="drive">
+                    <button type="button" class="brake" data-hold="brake">BRAKE <small>hold</small></button>
+                    <button type="button" class="power" data-hold="power">POWER <small>hold</small></button>
+                    <button type="button" data-act="next">POINTS <small>next ahead</small></button>
+                    <button type="button" data-act="reverse">REVERSE <small>when stopped</small></button>
+                </div>
+                <div class="panel">
+                    <button type="button" data-act="points-1" aria-label="Points 1" aria-pressed="false">1</button>
+                    <button type="button" data-act="points-2" aria-label="Points 2" aria-pressed="false">2</button>
+                    <button type="button" data-act="points-3" aria-label="Points 3" aria-pressed="false">3</button>
+                    <button type="button" data-act="gate-A" aria-label="Gate A" aria-pressed="false">A</button>
+                    <button type="button" data-act="gate-B" aria-label="Gate B" aria-pressed="false">B</button>
+                    <button type="button" data-act="gate-C" aria-label="Gate C" aria-pressed="false">C</button>
+                </div>
+            </section>
         </div>
-        <div class="panel">
-            <button data-act="points-1" aria-label="Points 1">1</button>
-            <button data-act="points-2" aria-label="Points 2">2</button>
-            <button data-act="points-3" aria-label="Points 3">3</button>
-            <button data-act="gate-A" aria-label="Gate A">A</button>
-            <button data-act="gate-B" aria-label="Gate B">B</button>
-            <button data-act="gate-C" aria-label="Gate C">C</button>
-        </div>
-    </section>
+    </div>
 
     <section class="guide">
         <h2>HOW TO PLAY</h2>
@@ -118,13 +270,11 @@
         </ul>
         <p style="margin-top:8px">Keyboard: <kbd>Up</kbd>/<kbd>W</kbd> power, <kbd>Down</kbd>/<kbd>S</kbd> brake, <kbd>Space</kbd> next points ahead, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> points, <kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> gates, <kbd>R</kbd> reverse, <kbd>P</kbd> pause, <kbd>M</kbd> mute.</p>
         <p class="touch-note" style="margin-top:6px">Touch: tap a gate or set of points on the map, or use the buttons.</p>
-        <div class="utility" style="margin-top:10px">
-            <button data-act="start">Start / retry</button>
-            <button data-act="pause">Pause</button>
-            <button data-act="mute" id="rj-mute" aria-pressed="false">Sound on</button>
-        </div>
     </section>
 </main>
+<script src="js/input-guard.js"></script>
+<script src="js/shared/a11y-controls.js"></script>
+<script src="js/shared/motion-safety.js"></script>
 <script src="js/dispatch/logic.js?v=1"></script>
 <script src="js/dispatch/art.js?v=1"></script>
 <script src="js/dispatch/sound.js?v=1"></script>

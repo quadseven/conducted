@@ -93,38 +93,68 @@
 
   // ---------- name entry ----------
   class NameEntry {
-    constructor(prompt, def) {
+    constructor(prompt, def, opts) {
+      this.opts = opts || {};
       this.prompt = prompt; this.name = ''; this.def = def;
       this.rows = ['ABCDEFGHI', 'JKLMNOPQR', 'STUVWXYZ-', 'abcdefghi', 'jklmnopqr', 'stuvwxyz.'];
       this.cx = 0; this.cy = 0; this.max = 8;
+      this.motion = new U.WindowMotion({ mode: 'fadeSlide', animate: this.opts.animate !== false });
+      this.cursor = new U.CursorTrack(0, 0);
     }
+    get opaque() { return this.motion.settled(this.bornAt); }
+    enter() { this.motion.start(this.bornAt); }
+    tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(active) {
+      if (this.motion.closing) {
+        if (this.motion.stepClose()) this.done = true;
+        return;
+      }
       if (!active) return;
+      this.cursor.update();
       const R = this.rows.length + 1;
+      const prevX = this.cx, prevY = this.cy;
       if (I.repeat.up) { this.cy = (this.cy + R - 1) % R; CD.audio.sfx('cursor'); }
       if (I.repeat.down) { this.cy = (this.cy + 1) % R; CD.audio.sfx('cursor'); }
       if (I.repeat.left) { this.cx = (this.cx + 8) % 9; CD.audio.sfx('cursor'); }
       if (I.repeat.right) { this.cx = (this.cx + 1) % 9; CD.audio.sfx('cursor'); }
+      if (this.cx !== prevX || this.cy !== prevY) {
+        const endRow = this.rows.length;
+        if (this.cy === endRow) {
+          this.cursor.snap(0, endRow);
+        } else if (prevY === endRow || Math.abs(this.cx - prevX) > 1 || Math.abs(this.cy - prevY) > 1) {
+          this.cursor.snap(this.cx, this.cy);
+        } else {
+          this.cursor.aim(this.cx, this.cy);
+        }
+      }
       if (I.pressed.b) { this.name = this.name.slice(0, -1); CD.audio.sfx('cancel'); }
       if (I.pressed.start) { this.finish(); return; }
       if (I.pressed.a) {
         if (this.cy === this.rows.length) { this.finish(); return; }
-        if (this.name.length < this.max) { this.name += this.rows[this.cy][this.cx]; CD.audio.sfx('select'); if (this.name.length === this.max) { this.cy = this.rows.length; } }
+        if (this.name.length < this.max) {
+          this.name += this.rows[this.cy][this.cx];
+          CD.audio.sfx('select');
+          if (this.name.length === this.max) {
+            this.cy = this.rows.length;
+            this.cursor.snap(0, this.rows.length);
+          }
+        }
       }
     }
     finish() { CD.audio.sfx('select'); this.result = this.name.trim() || this.def; this.done = true; }
     draw(s) {
-      s.clear(P.paper2);
-      U.frame(s, 8, 6, 224, 34);
-      F.draw(s, this.prompt, 18, 12, P.ink);
-      const shown = this.name + ((CD.frame >> 4) % 2 ? '_' : ' ');
-      F.draw(s, shown, 18, 25, P.copperD);
-      U.frame(s, 8, 44, 224, 110);
-      this.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) F.draw(s, r[x], 30 + x * 22, 54 + y * 14, P.ink); });
-      F.draw(s, 'END', 30, 54 + this.rows.length * 14, P.ink);
-      F.draw(s, 'B: erase   START: done', 110, 54 + this.rows.length * 14, '#8a7a6a');
-      if (this.cy === this.rows.length) U.cursor(s, 22, 54 + this.rows.length * 14);
-      else U.cursor(s, 22 + this.cx * 22, 54 + this.cy * 14);
+      this.motion.draw(s, 0, 0, SW, SH, t => {
+        t.clear(P.paper2);
+        U.frame(t, 8, 6, 224, 34);
+        F.draw(t, this.prompt, 18, 12, P.ink);
+        const shown = this.name + ((CD.frame >> 4) % 2 ? '_' : ' ');
+        F.draw(t, shown, 18, 25, P.copperD);
+        U.frame(t, 8, 44, 224, 110);
+        this.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) F.draw(t, r[x], 30 + x * 22, 54 + y * 14, P.ink); });
+        F.draw(t, 'END', 30, 54 + this.rows.length * 14, P.ink);
+        F.draw(t, 'B: erase   START: done', 110, 54 + this.rows.length * 14, '#8a7a6a');
+        U.cursor(t, 22 + Math.round(this.cursor.x * 22), 54 + Math.round(this.cursor.y * 14));
+      }, this.bornAt);
     }
   }
 

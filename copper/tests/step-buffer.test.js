@@ -72,4 +72,91 @@ assert.strictEqual(C.ow.queuedDir, null, 'deactivation during a step discards th
 h.step(30);
 assert.strictEqual(p.x, 4, 'reactivation does not replay the queued turn');
 
+// Mid-step A tap buffers and runs interact() upon arrival (facing the PistonTown sign at 7,10).
+C.overworld.enterMap('PistonTown', 7, 12, 'up', { quiet: true });
+h.step(2);
+C.input.script('up', true); h.step(1); C.input.script('up', false);
+assert(p.moving, 'started stepping toward sign');
+C.input.script('a', true); h.step(1); C.input.script('a', false);
+assert.strictEqual(C.ow.queuedAction, 'a', 'mid-step A tap is buffered in queuedAction');
+assert(h.until(() => !p.moving && p.x === 7 && p.y === 11, 40), 'arrived in front of sign');
+assert.strictEqual(C.ow.queuedAction, null, 'buffered A is consumed on arrival');
+assert(C.ow.locked > 0, 'buffered A triggers sign interaction script on arrival');
+h.step(1);
+assert(C.engine.scenes.length > 1, 'sign dialogue scene opens after buffered A');
+// Dismiss sign dialogue cleanly.
+assert(h.until(() => {
+  if (C.ow.locked === 0) return true;
+  C.input.script('a', true); h.step(1); C.input.script('a', false);
+  return C.ow.locked === 0;
+}, 120), 'sign dialogue closes cleanly');
+
+// Mid-step START tap buffers and opens the menu upon arrival.
+C.overworld.enterMap('PistonTown', 4, 5, 'down', { quiet: true });
+h.step(2);
+C.input.script('down', true); h.step(1); C.input.script('down', false);
+assert(p.moving, 'started stepping before mid-step START');
+C.input.script('start', true); h.step(1); C.input.script('start', false);
+assert.strictEqual(C.ow.queuedAction, 'start', 'mid-step START tap is buffered in queuedAction');
+assert(h.until(() => !p.moving && p.x === 4 && p.y === 6, 40), 'arrived after mid-step START');
+assert.strictEqual(C.ow.queuedAction, null, 'buffered START is consumed on arrival');
+assert(C.ow.locked > 0, 'buffered START starts menu script on arrival');
+h.step(1);
+assert(C.engine.scenes.length > 1, 'buffered START opens the menu scene on arrival');
+// Close menu cleanly.
+assert(h.until(() => {
+  if (C.ow.locked === 0 && C.engine.scenes.length === 1) return true;
+  C.input.script('b', true); h.step(1); C.input.script('b', false);
+  return C.ow.locked === 0 && C.engine.scenes.length === 1;
+}, 120), 'menu closes cleanly');
+
+// Mutual exclusion: queueing an action clears queuedDir, and tapping a new direction clears queuedAction.
+C.overworld.enterMap('PistonTown', 4, 5, 'down', { quiet: true });
+h.step(2);
+C.input.script('down', true); h.step(1); C.input.script('down', false);
+C.input.script('right', true); h.step(1); C.input.script('right', false);
+assert.strictEqual(C.ow.queuedDir, 'right', 'direction is queued');
+C.input.script('a', true); h.step(1); C.input.script('a', false);
+assert.strictEqual(C.ow.queuedAction, 'a', 'action is queued');
+assert.strictEqual(C.ow.queuedDir, null, 'queueing an action clears queuedDir');
+C.input.script('right', true); h.step(1); C.input.script('right', false);
+assert.strictEqual(C.ow.queuedDir, 'right', 'new direction tap replaces queuedAction');
+assert.strictEqual(C.ow.queuedAction, null, 'tapping a new direction clears queuedAction');
+assert(h.until(() => p.x === 5 && p.y === 6 && !p.moving, 80), 'direction executes on arrival instead of cleared action');
+assert.strictEqual(C.ow.locked, 0, 'cleared action did not fire');
+
+// Cancellation: enterMap and scene deactivation discard queuedAction.
+C.overworld.enterMap('PistonTown', 4, 5, 'down', { quiet: true });
+h.step(2);
+C.input.script('down', true); h.step(1); C.input.script('down', false);
+C.input.script('start', true); h.step(1); C.input.script('start', false);
+assert.strictEqual(C.ow.queuedAction, 'start', 'START queued before enterMap');
+C.overworld.enterMap('PistonTown', 4, 5, 'down', { quiet: true });
+assert.strictEqual(C.ow.queuedAction, null, 'enterMap clears queuedAction');
+h.step(20);
+assert.strictEqual(C.ow.locked, 0, 'cleared START does not open menu after enterMap');
+
+C.overworld.enterMap('PistonTown', 4, 5, 'down', { quiet: true });
+h.step(2);
+C.input.script('down', true); h.step(1); C.input.script('down', false);
+C.input.script('start', true); h.step(1); C.input.script('start', false);
+assert.strictEqual(C.ow.queuedAction, 'start', 'START queued before deactivation');
+C.overworld.scene.update(false);
+assert.strictEqual(C.ow.queuedAction, null, 'deactivation during a step discards queuedAction');
+h.step(30);
+assert.strictEqual(C.ow.locked, 0, 'reactivation does not open menu for discarded START');
+
+// Cancellation on arrival warp/lock: stepping into PlayerHouse1F warp (4,4) with buffered START does not open menu on destination map.
+C.overworld.enterMap('PistonTown', 4, 5, 'up', { quiet: true });
+h.step(2);
+C.input.script('up', true); h.step(1); C.input.script('up', false);
+assert(p.moving, 'started stepping into door warp');
+C.input.script('start', true); h.step(1); C.input.script('start', false);
+assert.strictEqual(C.ow.queuedAction, 'start', 'START buffered during step into warp');
+assert(h.until(() => C.state.map === 'PlayerHouse1F' && C.ow.locked === 0 && !p.moving, 120), 'warp completed to PlayerHouse1F');
+h.step(10);
+assert.strictEqual(C.ow.queuedAction, null, 'warp clears buffered action');
+assert.strictEqual(C.ow.locked, 0, 'buffered START does not lock or open menu after warp');
+assert.strictEqual(C.engine.scenes.length, 1, 'no menu scene opened on destination map');
+
 console.log('step-buffer.test: ok');

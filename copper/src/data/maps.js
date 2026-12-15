@@ -536,9 +536,9 @@
         ],
       },
       hub: {
-        id: 'MaglevInstitute', name: 'WEATHER INSTITUTE',
-        post: 'WEATHER INSTITUTE\nThey read the sky for the whole line.',
-        style: 'lab', sign: 'WEATHER',
+        id: 'MaglevInstitute', name: 'SKYLINE OBSERVATORY',
+        post: 'SKYLINE OBSERVATORY\nThey read the sky for the whole line.',
+        style: 'lab', sign: 'SKYLINE',
         floor: 'tile', wallTint: '#c8dcec', music: 'lab', mat: [5, 9],
         rows: [
           'WWWWWWWWWWWW',
@@ -715,21 +715,34 @@
       },
     },
   };
-  // Until story text defines residents or a count, reserve two generic home
-  // lots in Steamspring without assigning owners or plot.
+  // Two furnished Steamspring Village homes with distinct interior layouts.
   const STEAMSPRING_HOMES = [
-    { id: 'SteamspringHomeA', label: 'WEST HOUSE', sign: 'WEST HOUSE', x: 12, y: 7, postX: 12, door: 1, style: 'house' },
-    { id: 'SteamspringHomeB', label: 'EAST HOUSE', sign: 'EAST HOUSE', x: 16, y: 7, postX: 18, door: 1, style: 'houseTeal' },
-  ];
-  const STEAMSPRING_HOME_ROWS = [
-    'WWWWWWWW',
-    'W......W',
-    'W......W',
-    'W......W',
-    'W......W',
-    'W......W',
-    'W......W',
-    '....M...',
+    {
+      id: 'SteamspringHomeA', label: 'WEST HOUSE', sign: 'WEST HOUSE', x: 12, y: 7, postX: 12, door: 1, style: 'house',
+      rows: [
+        'WWWWWWWW',
+        'WKk..pKW',
+        'W......W',
+        'W.htth.W',
+        'W..cc..W',
+        'W..cc..W',
+        'Wp....pW',
+        '....M...',
+      ],
+    },
+    {
+      id: 'SteamspringHomeB', label: 'EAST HOUSE', sign: 'EAST HOUSE', x: 16, y: 7, postX: 18, door: 1, style: 'houseTeal',
+      rows: [
+        'WWWWWWWW',
+        'WKv..wKW',
+        'W......W',
+        'W..cc..W',
+        'W.htth.W',
+        'W......W',
+        'We....pW',
+        '....M...',
+      ],
+    },
   ];
   // Write a building footprint into the town rows.
   function stampBuilding(rows, b) {
@@ -771,7 +784,7 @@
       warps.push({ x: dx, y: dy, to: home.id, tx: 4, ty: 7, dir: 'up' });
       D(home.id, {
         name: home.label, indoor: true, floor: 'wood', wallTint: '#e0d0b8', music: 'harbor',
-        rows: STEAMSPRING_HOME_ROWS,
+        rows: home.rows,
         warps: [{ x: 4, y: 7, to: 'SteamspringVillage', tx: dx, ty: dy, dir: 'down' }],
       });
     }
@@ -961,12 +974,277 @@
       pickups: pickups || [],
     });
   }
-  function addSpecial(id, name, theme) {
-    const rows = makeOutdoorRows(theme);
-    rows[0] = 'TTTTTTTTT==TTTTTTTTT';
-    rows[17] = 'TTTTTTTTT==TTTTTTTTT';
-    D(id, { name, music: 'route1', base: theme === 'snow' ? 'snow' : 'grass', rows,
-      signs: [{ x: 7, y: 10, text: name + '\nWild trains gather near the old tracks.' }] });
+  // Carve a 2-row horizontal connector opening on the east or west edge of a 20x18 map.
+  function openSide(rows, side, yStart) {
+    for (let y = yStart; y < yStart + 2; y++) {
+      rows[y] = side === 'east'
+        ? rows[y].slice(0, 18) + '=='
+        : '==' + rows[y].slice(2);
+    }
+  }
+  function setCell(rows, x, y, ch) {
+    rows[y] = rows[y].slice(0, x) + ch + rows[y].slice(x + 1);
+  }
+  // Distinct 20x18 outdoor layouts for each optional side zone and landmark.
+  const SPECIAL_LAYOUTS = {
+    voltage: [
+      'TTTTTTTTTTTTTTTTTTTT',
+      'T..l..++++++++..l..T',
+      'T.."".+......+.."".T',
+      'T.."".+..SS..+.."".T',
+      'T.....+......+.....T',
+      'T..###X######X###..T',
+      'T..................T',
+      'T....+========+....T',
+      '===..+........+..l.T',
+      '===..+........+....T',
+      'T....+.i......+....T',
+      'T....+========+....T',
+      'T..""..........""..T',
+      'T..""...::::...""..T',
+      'T.......::::.......T',
+      'T..l....::::....l..T',
+      'TTTT............TTTT',
+      'TTTTTTTTTTTTTTTTTTTT',
+    ],
+    forest: [
+      'PPPPPPPPPPPPPPPPPPPP',
+      'PP..""..f..f..""..PP',
+      'P...""........""...P',
+      'P..PP..======..PP..P',
+      'P..PP..=....=..PP..P',
+      'P......=....=......P',
+      'P..""..=....=..""..P',
+      'P..""..........""..P',
+      'P..f...======....===',
+      'P......=....=....===',
+      'P......i....=......P',
+      'P..PP..........PP..P',
+      'P..""..........""..P',
+      'P..""..f....f..""..P',
+      'P......======......P',
+      'PP..P..........P..PP',
+      'PPPP............PPPP',
+      'PPPPPPPPPPPPPPPPPPPP',
+    ],
+    springs: [
+      'TTTTTTTTTTTTTTTTTTTT',
+      'T..f..~~~~~~~~..f..T',
+      'T.....~~~~~~~~.....T',
+      'T..~~.::::::::.~~..T',
+      'T..~~.:++++++:.~~..T',
+      'T.....:+....+:.....T',
+      'T.."".:+....+:.."".T',
+      'T.."".:+....+:.."".T',
+      'T.....::::::::.....T',
+      'T..f...======....===',
+      'T......i=====....===',
+      'T..~~..........~~..T',
+      'T..""..........""..T',
+      'T..""..........""..T',
+      'T.....f..::..f.....T',
+      'T..l.....::.....l..T',
+      'TTTT............TTTT',
+      'TTTTTTTTTTTTTTTTTTTT',
+    ],
+    mountain: [
+      'RRRRRRRRRRRRRRRRRRRR',
+      'RR..""..RRRR..""..RR',
+      'R...""..RRRR..""...R',
+      'R..RR..::::::..RR..R',
+      'R......:....:......R',
+      'R..Y###X####X###Y..R',
+      'R......:....:......R',
+      'R......::::::......R',
+      '===....======....R.R',
+      '===....======......R',
+      'R......i...........R',
+      'R..RR..........RR..R',
+      'R..""..........""..R',
+      'R..""..::::::..""..R',
+      'R..R...:....:...R..R',
+      'RR.....::::::.....RR',
+      'RRRR............RRRR',
+      'RRRRRRRRRRRRRRRRRRRR',
+    ],
+    railport: [
+      'TTTTTTTTTTTTTTTTTTTT',
+      'T..S..++++++++..S..T',
+      'T..l..+::::::+..l..T',
+      'T.....+:....:+.....T',
+      'T.."".+:....:+.."".T',
+      'T.."".+::::::+.."".T',
+      'T..................T',
+      'T..###X======X###..T',
+      'T......======......T',
+      'T..""..======..""..T',
+      'T..""..i=====..""..T',
+      'T......======......T',
+      'T..l...======...l..T',
+      'T......======......T',
+      'T..""..======..""..T',
+      'T..S...======...S..T',
+      'TTTT....====....TTTT',
+      'TTTTTTTTT==TTTTTTTTT',
+    ],
+    spire: [
+      'TTTTTTTTTTTTTTTTTTTT',
+      'T..l..FFFFFFFF..l..T',
+      'T..""..........""..T',
+      'T..""..l....l..""..T',
+      'T......::::::......T',
+      'T..F...:....:...F..T',
+      'T..................T',
+      'T..###X======X###..T',
+      'T......======......T',
+      'T..""..======..""..T',
+      'T..""..i=====..""..T',
+      'T......======......T',
+      'T..l...======...l..T',
+      'T......======......T',
+      'T..""..======..""..T',
+      'T..F...======...F..T',
+      'TTTT....====....TTTT',
+      'TTTTTTTTT==TTTTTTTTT',
+    ],
+    desert: [
+      'RRRRRRRRRRRRRRRRRRRR',
+      'Rss""sssRRRRsss""ssR',
+      'Rss""ssssssssss""ssR',
+      'RssRRss======ssRRssR',
+      'Rssssss=ssss=ssssssR',
+      'RssCsss=ssss=sssOssR',
+      'Rssssss======ssssssR',
+      'RssssssssssssssssssR',
+      '===ssss======ssssssR',
+      '===ssss======ssssssR',
+      'Rssssssi===========R',
+      'RssRRssssssssssRRssR',
+      'Rss""ssssssssss""ssR',
+      'Rss""ss======ss""ssR',
+      'RssOsss=ssss=sssCssR',
+      'Rssssss======ssssssR',
+      'RRRssssssssssssssRRR',
+      'RRRRRRRRRRRRRRRRRRRR',
+    ],
+    powerhouse: [
+      'RRRRRRRRRRRRRRRRRRRR',
+      'R..S..++++++++..S..R',
+      'R..C..+::::::+..O..R',
+      'R.."".+:....:+.."".R',
+      'R.."".+::::::+.."".R',
+      'R..###X======X###..R',
+      'R..................R',
+      'R..O...======...C..R',
+      'R..""..======..""..R',
+      'R..""..======..""..R',
+      'R......i=====......R',
+      'R..S...======...S..R',
+      'R......======......R',
+      'R..""..======..""..R',
+      'R..C...======...O..R',
+      'R......======......R',
+      'RRRR....====....RRRR',
+      'RRRRRRRRR==RRRRRRRRR',
+    ],
+    caves: [
+      'RRRRRRRRRRRRRRRRRRRR',
+      'RR..""..~~~~..""..RR',
+      'R...""..~~~~..""...R',
+      'R..RR..::::::..RR..R',
+      'R......:....:......R',
+      'R..""..:....:..""..R',
+      'R..................R',
+      'R..RR..::::::..RR..R',
+      'R..""..::::::..""..R',
+      'R..""..::::::..""..R',
+      'R......i:::::......R',
+      'R..~~..::::::..~~..R',
+      'R..""..::::::..""..R',
+      'R..""..::::::..""..R',
+      'R..RR..::::::..RR..R',
+      'RR.....::::::.....RR',
+      'RRRR....====....RRRR',
+      'RRRRRRRRR==RRRRRRRRR',
+    ],
+    tundra: [
+      'PPPPPPPPPPPPPPPPPPPP',
+      'PP..""..~~~~..""..PP',
+      'P...""..~~~~..""...P',
+      'P..PR..======..RP..P',
+      'P......=....=......P',
+      'P..""..=....=..""..P',
+      'P..""..........""..P',
+      'P..PP..======..PP..P',
+      'P......=....=....===',
+      'P......=....=....===',
+      'P......i....=......P',
+      'P..RR..........RR..P',
+      'P..""..........""..P',
+      'P..""..======..""..P',
+      'P..~~..=....=..~~..P',
+      'PP.....======.....PP',
+      'PPPP............PPPP',
+      'PPPPPPPPPPPPPPPPPPPP',
+    ],
+    switchbacks: [
+      'RRRRRRRRRRRRRRRRRRRR',
+      'RR..""..P..P..""..RR',
+      'R...""..::::..""...R',
+      'R..RR..::::::..RR..R',
+      'R......:....:......R',
+      'R..""..:....:..""..R',
+      'R..................R',
+      'R..PP..::::::..PP..R',
+      'R..""..::::::..""..R',
+      'R..""..::::::..""..R',
+      'R......i:::::......R',
+      'R..RR..::::::..RR..R',
+      'R..""..::::::..""..R',
+      'R..""..::::::..""..R',
+      'R..PP..::::::..PP..R',
+      'RR.....::::::.....RR',
+      'RRRR....====....RRRR',
+      'RRRRRRRRR==RRRRRRRRR',
+    ],
+  };
+
+  function addSpecial(id, name, theme, link) {
+    const preset = (link && link.preset) || theme;
+    const rows = (SPECIAL_LAYOUTS[preset] || makeOutdoorRows(theme)).slice();
+    const def = {
+      name,
+      music: 'route1',
+      base: theme === 'snow' ? 'snow' : (theme === 'desert' ? 'sand' : 'grass'),
+      rows,
+      signs: [{ x: 7, y: 10, text: name + '\nWild trains gather near the old tracks.' }],
+    };
+    if (link && link.kind === 'edge') {
+      const opp = { east: 'west', west: 'east' };
+      const parent = CD.world.maps[link.parent];
+      const yStart = link.y !== undefined ? link.y : 8;
+      openSide(parent.rows, link.side, yStart);
+      parent.connections = parent.connections || {};
+      parent.connections[link.side] = { map: id, offset: 0 };
+      def.connections = {};
+      def.connections[opp[link.side]] = { map: link.parent, offset: 0 };
+    } else if (link && link.kind === 'warp') {
+      const parent = CD.world.maps[link.parent];
+      const px = link.x, py = link.y;
+      setCell(parent.rows, px, py, '=');
+      if (link.signX !== undefined && link.signY !== undefined) {
+        setCell(parent.rows, link.signX, link.signY, 'I');
+        parent.signs = parent.signs || [];
+        parent.signs.push({ x: link.signX, y: link.signY, text: link.signText || (name + '\nSide track ahead.') });
+      }
+      parent.warps = parent.warps || [];
+      parent.warps.push({ x: px, y: py, to: id, tx: 9, ty: 16, dir: 'up' });
+      def.warps = [
+        { x: 9, y: 17, to: link.parent, tx: px, ty: py + 1, dir: 'down' },
+        { x: 10, y: 17, to: link.parent, tx: px, ty: py + 1, dir: 'down' },
+      ];
+    }
+    D(id, def);
   }
 
   addRoute('Route2', 'ROUTE 2 - COASTAL LINE', 'CoalHarbor', 'VoltageCity', 'coast', [
@@ -980,45 +1258,106 @@
     { x: 3, y: 10, item: 'repel', qty: 1 },
     { x: 16, y: 15, item: 'awakening', qty: 1 },
   ]);
-  addSpecial('VoltageValley', 'VOLTAGE VALLEY', 'city', null);
+  addSpecial('VoltageValley', 'VOLTAGE VALLEY', 'city', { kind: 'edge', parent: 'Route3', side: 'east', y: 8, preset: 'voltage' });
   addTown('SteamspringVillage', 'STEAMSPRING VILLAGE', 'historic', 'Route4', 'south', 'DieselDen', GYMS.SteamspringVillage);
   addRoute('Route4', 'ROUTE 4 - WHISTLESTOP WAY', 'Route3', 'SteamspringVillage', 'forest', [
     { x: 2, y: 1, item: 'burnheal', qty: 1 },
     { x: 16, y: 15, item: 'boilertonic', qty: 1 },
   ]);
-  addSpecial('WhistlestopForest', 'WHISTLESTOP FOREST', 'forest', null);
+  addSpecial('WhistlestopForest', 'WHISTLESTOP FOREST', 'forest', { kind: 'edge', parent: 'Route4', side: 'west', y: 8, preset: 'forest' });
+  addSpecial('HotSprings', 'HOT SPRINGS', 'historic', { kind: 'edge', parent: 'SteamspringVillage', side: 'west', y: 9, preset: 'springs' });
   addTown('DieselDen', 'DIESEL DEN', 'industrial', 'SteamspringVillage', 'south', 'Route5', GYMS.DieselDen);
   addRoute('Route5', 'ROUTE 5 - IRON MOUNTAIN', 'DieselDen', 'MaglevHeights', 'mountain', [
     { x: 17, y: 1, item: 'boilertonic', qty: 1 },
     { x: 3, y: 10, item: 'superhorn', qty: 1 },
     { x: 16, y: 15, item: 'ultraball', qty: 1 },
   ]);
-  addSpecial('IronMountainRange', 'IRON MOUNTAIN RANGE', 'mountain', null);
+  addSpecial('IronMountainRange', 'IRON MOUNTAIN RANGE', 'mountain', { kind: 'edge', parent: 'Route5', side: 'east', y: 8, preset: 'mountain' });
   addTown('MaglevHeights', 'MAGLEV HEIGHTS', 'city', 'Route5', 'south', 'Route6', GYMS.MaglevHeights);
+  addSpecial('OrbitalRailport', 'ORBITAL RAILPORT', 'city', {
+    kind: 'warp', parent: 'MaglevHeights', x: 6, y: 1, signX: 5, signY: 1, preset: 'railport',
+    signText: 'ORBITAL RAILPORT\nShuttle pad to the high-altitude test track.',
+  });
   addRoute('Route6', 'ROUTE 6 - THE OLD SIDING', 'MaglevHeights', 'GhostRailGraveyard', 'haunted', [
     { x: 2, y: 1, item: 'fullheal', qty: 1 },
     { x: 16, y: 10, item: 'escape', qty: 1 },
   ]);
   addTown('GhostRailGraveyard', 'GHOST RAIL GRAVEYARD', 'haunted', 'Route6', 'south', 'Route7', GYMS.GhostRailGraveyard);
-  addSpecial('MysteryTower', 'MYSTERY TOWER', 'haunted', null);
+  addSpecial('SignalSpire', 'SIGNAL SPIRE', 'haunted', {
+    kind: 'warp', parent: 'GhostRailGraveyard', x: 6, y: 1, signX: 5, signY: 1, preset: 'spire',
+    signText: 'SIGNAL SPIRE\nAn old relay tower overlooking the ghost yards.',
+  });
   addRoute('Route7', 'ROUTE 7 - SUNSET DESERT', 'GhostRailGraveyard', 'NuclearStation', 'desert', [
     { x: 17, y: 1, item: 'steamelixir', qty: 1 },
     { x: 3, y: 15, item: 'revive', qty: 1 },
   ]);
-  addSpecial('SunsetDesert', 'SUNSET DESERT', 'desert', null);
+  addSpecial('SunsetDesert', 'SUNSET DESERT', 'desert', { kind: 'edge', parent: 'Route7', side: 'east', y: 8, preset: 'desert' });
   addTown('NuclearStation', 'NUCLEAR STATION', 'facility', 'Route7', 'south', 'Route8', GYMS.NuclearStation);
-  addSpecial('PowerPlant', 'POWER PLANT', 'facility', null);
-  addSpecial('RadioactiveCaves', 'RADIOACTIVE CAVES', 'facility', null);
+  addSpecial('TurbinePowerhouse', 'TURBINE POWERHOUSE', 'facility', {
+    kind: 'warp', parent: 'NuclearStation', x: 6, y: 1, signX: 5, signY: 1, preset: 'powerhouse',
+    signText: 'TURBINE POWERHOUSE\nAuxiliary generator hall for the northern grid.',
+  });
+  addSpecial('RadioactiveCaves', 'RADIOACTIVE CAVES', 'facility', {
+    kind: 'warp', parent: 'NuclearStation', x: 16, y: 8, signX: 15, signY: 8, preset: 'caves',
+    signText: 'RADIOACTIVE CAVES\nDeep ore tunnels beneath the station.',
+  });
   addRoute('Route8', 'ROUTE 8 - FROZEN TUNDRA', 'NuclearStation', 'MonorailMountaintop', 'snow', [
     { x: 2, y: 1, item: 'maxhorn', qty: 1 },
     { x: 16, y: 10, item: 'fulloverhaul', qty: 1 },
     { x: 16, y: 15, item: 'maxjumpstart', qty: 1 },
   ]);
-  addSpecial('FrozenTundra', 'FROZEN TUNDRA', 'snow', null);
-  addTown('MonorailMountaintop', 'MONORAIL MOUNTAINTOP', 'snow', 'Route8', 'south', null, GYMS.MonorailMountaintop);
-  addSpecial('VictoryRoad', 'VICTORY ROAD', 'mountain', null);
-  addSpecial('SpaceStation', 'SPACE STATION', 'city', null);
-  addSpecial('WeatherInstitute', 'WEATHER RESEARCH INSTITUTE', 'city', null);
-  addSpecial('TrainMuseum', 'TRAIN MUSEUM', 'historic', null);
-  addSpecial('HotSprings', 'HOT SPRINGS', 'historic', null);
+  addSpecial('FrozenTundra', 'FROZEN TUNDRA', 'snow', { kind: 'edge', parent: 'Route8', side: 'west', y: 8, preset: 'tundra' });
+  addTown('MonorailMountaintop', 'MONORAIL MOUNTAINTOP', 'snow', 'Route8', 'south', 'TerminusTunnel', GYMS.MonorailMountaintop);
+  addSpecial('SummitSwitchbacks', 'SUMMIT SWITCHBACKS', 'mountain', {
+    kind: 'warp', parent: 'MonorailMountaintop', x: 6, y: 1, signX: 5, signY: 1, preset: 'switchbacks',
+    signText: 'SUMMIT SWITCHBACKS\nHigh-altitude switchback caverns along the ridge.',
+  });
+  D('TerminusTunnel', {
+    name: 'TERMINUS TUNNEL', music: 'route1', base: 'grass',
+    rows: [
+      'TTTTTTTTTTTTTTTTTTTT',
+      'T..RR..BBBBBB..RR..T',
+      'T..""..BBBBBB..""..T',
+      'T..""..BBBBBB..""..T',
+      'T.....IBBBBBB......T',
+      'T..""....==....""..T',
+      'TTTT.....==.....TTTT',
+      'TT..""...==...""..TT',
+      'TT..""...==...""..TT',
+      'TT.......==.......TT',
+      'TT.....i.==.......TT',
+      'TT..""...==...""..TT',
+      'TT..""...==...""..TT',
+      'TT.......==.......TT',
+      'TT..RR...==...RR..TT',
+      'TT..""...==...""..TT',
+      'TTTT.....==.....TTTT',
+      'TTTTTTTTT==TTTTTTTTT',
+    ],
+    connections: { south: { map: 'MonorailMountaintop', offset: 0 } },
+    buildings: [{ x: 7, y: 1, w: 6, h: 4, door: 2, style: 'station', sign: 'TERMINUS', label: 'GRAND TERMINUS' }],
+    warps: [{ x: 9, y: 4, to: 'GrandTerminusLobby', tx: 6, ty: 11, dir: 'up' }],
+    signs: [
+      { x: 6, y: 4, text: 'GRAND TERMINUS\nHome of the Elite Conductors and the Champion.' },
+      { x: 7, y: 10, text: 'TERMINUS TUNNEL\nWild endgame trains ahead. North to the Grand Terminus.' },
+    ],
+  });
+  D('GrandTerminusLobby', {
+    name: 'GRAND TERMINUS LOBBY', indoor: true, floor: 'tile', wallTint: '#d8dce8', carpetTint: '#8b5230', music: 'depot',
+    rows: [
+      'WWWWWWWWWWWWW',
+      'pH..ccccc..Ep',
+      '.NN.ccccc.nn.',
+      '....ccccc....',
+      '....ccccc....',
+      'p...ccccc...p',
+      '....ccccc....',
+      '.Q..ccccc..e.',
+      '....ccccc....',
+      '....ccccc....',
+      'p...ccccc...p',
+      '......M......',
+    ],
+    warps: [{ x: 6, y: 11, to: 'TerminusTunnel', tx: 9, ty: 4, dir: 'down' }],
+  });
 })(window.CD);

@@ -3,6 +3,67 @@
   'use strict';
   const KEY = 'conducted.copper.save';
   const SLOT_COUNT = 3;
+  const LEGACY_MAP_REMAP = {
+    VictoryRoad: 'SummitSwitchbacks',
+    MysteryTower: 'SignalSpire',
+    PowerPlant: 'TurbinePowerhouse',
+    SpaceStation: 'OrbitalRailport',
+    WeatherInstitute: 'MaglevInstitute',
+    TrainMuseum: 'SteamspringMuseum',
+  };
+  const FALLBACK_POS = { map: 'PistonTown', x: 9, y: 12, dir: 'down' };
+
+  function safeWalkableTile(m) {
+    const W = CD.world;
+    if (!W || !m) return { x: FALLBACK_POS.x, y: FALLBACK_POS.y };
+    const sz = W.size(m);
+    for (const wp of (m.warps || [])) {
+      const c = W.cellAt(m, wp.x, wp.y);
+      if (c && c.map === m && !c.cell.solid) return { x: wp.x, y: wp.y };
+    }
+    const cx = Math.floor(sz.w / 2), cy = Math.floor(sz.h / 2);
+    const mid = W.cellAt(m, cx, cy);
+    if (mid && mid.map === m && !mid.cell.solid) return { x: cx, y: cy };
+    for (let y = 0; y < sz.h; y++) {
+      for (let x = 0; x < sz.w; x++) {
+        const c = W.cellAt(m, x, y);
+        if (c && c.map === m && !c.cell.solid) return { x, y };
+      }
+    }
+    return { x: 0, y: 0 };
+  }
+
+  function normalizeMapPosition(s) {
+    const W = CD.world;
+    const remapped = typeof s.map === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_MAP_REMAP, s.map);
+    if (remapped) s.map = LEGACY_MAP_REMAP[s.map];
+    if (W && W.maps) {
+      if (!s.map || !W.maps[s.map]) {
+        s.map = FALLBACK_POS.map;
+        s.x = FALLBACK_POS.x;
+        s.y = FALLBACK_POS.y;
+        s.dir = FALLBACK_POS.dir;
+      } else if (remapped || !Number.isInteger(s.x) || !Number.isInteger(s.y)) {
+        const m = W.get(s.map);
+        const sz = W.size(m);
+        const inBounds = Number.isInteger(s.x) && Number.isInteger(s.y) && s.x >= 0 && s.y >= 0 && s.x < sz.w && s.y < sz.h;
+        const cell = inBounds ? W.cellAt(m, s.x, s.y) : null;
+        if (!cell || cell.map !== m || cell.cell.solid) {
+          const safe = safeWalkableTile(m);
+          s.x = safe.x;
+          s.y = safe.y;
+        }
+      }
+      if (s.lastHeal && typeof s.lastHeal === 'object') {
+        if (typeof s.lastHeal.map === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_MAP_REMAP, s.lastHeal.map)) {
+          s.lastHeal.map = LEGACY_MAP_REMAP[s.lastHeal.map];
+        }
+        if (!s.lastHeal.map || !W.maps[s.lastHeal.map]) {
+          s.lastHeal = CD.freshState().lastHeal;
+        }
+      }
+    }
+  }
 
   function slotKey(slot) {
     if (!Number.isInteger(slot) || slot < 1 || slot > SLOT_COUNT) throw new Error('invalid save slot');
@@ -31,6 +92,32 @@
     }
     if (!('musicVolume' in oldOptions) && !('sfxVolume' in oldOptions)) s.options.sound = true;
     if (!Array.isArray(s.techniques)) s.techniques = [];
+    if (!s.flags || typeof s.flags !== 'object' || Array.isArray(s.flags)) s.flags = {};
+    if (!Array.isArray(s.badges)) s.badges = [];
+    if (!Array.isArray(s.hallOfConductors)) {
+      console.error('save: hallOfConductors corrupted, resetting');
+      s.hallOfConductors = [];
+    } else {
+      let hadCorruptEntry = false;
+      s.hallOfConductors = s.hallOfConductors
+        .filter(entry => {
+          const valid = Boolean(entry && typeof entry === 'object' && !Array.isArray(entry));
+          if (!valid) hadCorruptEntry = true;
+          return valid;
+        })
+        .map(entry => {
+          const validParty = Array.isArray(entry.party);
+          const validFrames = Number.isFinite(entry.frames);
+          const validClearCount = Number.isInteger(entry.clearCount) && entry.clearCount > 0;
+          if (!validParty || !validFrames || !validClearCount) hadCorruptEntry = true;
+          return {
+            party: validParty ? entry.party : [],
+            frames: validFrames ? entry.frames : 0,
+            clearCount: validClearCount ? entry.clearCount : 0,
+          };
+        });
+      if (hadCorruptEntry) console.error('save: hallOfConductors entry corrupted, normalizing');
+    }
     if (!s.bag || typeof s.bag !== 'object' || Array.isArray(s.bag)) s.bag = {};
     if (s.flags && s.flags.gotStarter && !s.bag.pass) s.bag.pass = 1;
     if (!s.items || typeof s.items !== 'object' || Array.isArray(s.items)) s.items = {};
@@ -38,6 +125,7 @@
     if (!Array.isArray(data.state.pcBoxes)) s.pcBoxes = [s.box.slice()];
     else s.pcBoxes = s.pcBoxes.map(box => Array.isArray(box) ? box : []);
     s.version = CD.STATE_VERSION;
+    normalizeMapPosition(s);
     for (const t of s.party.concat(s.box)) { delete t.stats; CD.train.refresh(t); }
     for (const box of s.pcBoxes) for (const t of box) { delete t.stats; CD.train.refresh(t); }
     return s;

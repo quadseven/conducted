@@ -69,28 +69,28 @@ Each town has a **Station Master** who specializes in a specific train type and 
 *"Touching the Sky"*
 - Futuristic floating city on magnetic rails
 - Fifth Gym (Maglev type)
-- Space Station where rare trains appear
-- Weather Research Institute
+- Orbital Railport where rare trains appear
+- Skyline Observatory
 
 #### 7. **Ghost Rail Graveyard**
 *"Where Old Trains Rest"*
 - Spooky abandoned railyard at night
 - Sixth Gym (Ghost/Freight type)
 - Rusted trains, phantom conductors
-- Mystery Tower with legendary train rumors
+- Signal Spire with legendary train rumors
 
 #### 8. **Nuclear Station**
 *"The Power Core"*
 - High-tech research facility
 - Seventh Gym (Nuclear type)
-- Power Plant that must be protected
+- Turbine Powerhouse that must be protected
 - Radioactive caves underneath
 
 #### 9. **Monorail Mountaintop**
 *"The Final Challenge"*
 - Snowy mountain peak
 - Eighth Gym (Monorail type)
-- Victory Road - tough trainers before Elite Four
+- Summit Switchbacks - tough trainers before the Grand Terminus
 - Champion's Station at summit
 
 ### Routes & Themed Zones
@@ -102,7 +102,7 @@ Each town has a **Station Master** who specializes in a specific train type and 
 **Iron Mountain Range**: Rocky terrain, steel-type trains
 **Sunset Desert**: Sandy dunes, fire/diesel trains
 **Frozen Tundra**: Icy rails leading to Monorail Mountaintop
-**Victory Road**: Multi-level cave system, toughest wild trains
+**Summit Switchbacks**: Multi-level cave system, toughest wild trains
 
 ### Key Characters
 

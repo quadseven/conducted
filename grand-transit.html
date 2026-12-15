@@ -28,6 +28,14 @@
                 <p class="tagline">Every line leads to a legend.</p>
             </div>
             <div class="header-controls">
+                <button id="motion-toggle" class="mute-toggle-btn motion-toggle-btn" type="button" data-motion-toggle aria-pressed="false" title="Toggle reduced motion">
+                    <svg class="mute-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <line x1="9" y1="9" x2="9" y2="15"></line>
+                        <line x1="15" y1="9" x2="15" y2="15"></line>
+                    </svg>
+                    <span id="motion-toggle-label" data-motion-label>Reduce motion</span>
+                </button>
                 <button id="header-mute-btn" class="mute-toggle-btn" type="button" aria-pressed="false" title="Toggle game audio (U)">
                     <svg class="mute-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -73,17 +81,17 @@
                         <div class="control-group">
                             <span class="control-caption">Movement</span>
                             <div id="dpad-container">
-                                <button class="dpad-btn" id="btn-up" data-key="up" aria-label="Move up"><span>▲</span></button>
-                                <button class="dpad-btn" id="btn-left" data-key="left" aria-label="Move left"><span>◀</span></button>
-                                <button class="dpad-btn" id="btn-center" tabindex="-1" aria-hidden="true"></button>
-                                <button class="dpad-btn" id="btn-right" data-key="right" aria-label="Move right"><span>▶</span></button>
-                                <button class="dpad-btn" id="btn-down" data-key="down" aria-label="Move down"><span>▼</span></button>
+                                <button type="button" class="dpad-btn" id="btn-up" data-key="up" aria-label="Move up"><span>▲</span></button>
+                                <button type="button" class="dpad-btn" id="btn-left" data-key="left" aria-label="Move left"><span>◀</span></button>
+                                <button type="button" class="dpad-btn" id="btn-center" tabindex="-1" aria-hidden="true"></button>
+                                <button type="button" class="dpad-btn" id="btn-right" data-key="right" aria-label="Move right"><span>▶</span></button>
+                                <button type="button" class="dpad-btn" id="btn-down" data-key="down" aria-label="Move down"><span>▼</span></button>
                             </div>
                         </div>
                         <div id="action-buttons">
-                            <button class="action-btn action-menu" id="btn-menu" data-key="start" aria-label="Start menu"><b>START</b><small>Menu</small></button>
-                            <button class="action-btn action-b" id="btn-b" data-key="b" aria-label="Cancel or open menu"><b>B</b><small>Menu</small></button>
-                            <button class="action-btn action-a" id="btn-a" data-key="a" aria-label="Confirm or interact"><b>A</b><small>Action</small></button>
+                            <button type="button" class="action-btn action-menu" id="btn-menu" data-key="start" aria-label="Start menu"><b>START</b><small>Menu</small></button>
+                            <button type="button" class="action-btn action-b" id="btn-b" data-key="b" aria-label="Cancel or open menu"><b>B</b><small>Menu</small></button>
+                            <button type="button" class="action-btn action-a" id="btn-a" data-key="a" aria-label="Confirm or interact"><b>A</b><small>Action</small></button>
                         </div>
                     </nav>
                 </div>
@@ -145,8 +153,8 @@
             <p>Copy this encrypted ticket to continue your journey on another device.</p>
             <textarea id="token-textarea" readonly aria-label="Exported save token"></textarea>
             <div class="modal-actions">
-                <button id="btn-copy-token" class="modal-btn primary">Copy token</button>
-                <button id="btn-close-modal" class="modal-btn">Close</button>
+                <button type="button" id="btn-copy-token" class="modal-btn primary">Copy token</button>
+                <button type="button" id="btn-close-modal" class="modal-btn">Close</button>
             </div>
         </div>
     </div>
@@ -159,8 +167,8 @@
             <p>Paste a Grand Transit save token below.</p>
             <textarea id="import-textarea" placeholder="Paste save token..." aria-label="Save token to import"></textarea>
             <div class="modal-actions">
-                <button id="btn-import-confirm" class="modal-btn primary">Import journey</button>
-                <button id="btn-close-import-modal" class="modal-btn">Cancel</button>
+                <button type="button" id="btn-import-confirm" class="modal-btn primary">Import journey</button>
+                <button type="button" id="btn-close-import-modal" class="modal-btn">Cancel</button>
             </div>
         </div>
     </div>
@@ -169,6 +177,9 @@
     <div id="a11y-live-assertive" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
     <script src="js/a11y-announcer.js?v=10"></script>
+    <script src="js/input-guard.js?v=10"></script>
+    <script src="js/shared/a11y-controls.js"></script>
+    <script src="js/shared/motion-safety.js"></script>
     <script src="js/constants.js?v=10"></script>
     <script src="js/utils.js?v=10"></script>
     <script src="js/sprite-atlas.js?v=10"></script>

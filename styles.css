@@ -66,8 +66,10 @@ body {
 .header-controls {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
     justify-self: end;
-    gap: 12px;
+    gap: 10px;
 }
 
 .mute-toggle-btn {
@@ -437,6 +439,7 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
     .eyebrow { font-size: 6px; letter-spacing: 2px; }
     .tagline { font-size: 7px; }
     .service-board { display: none; }
+    .header-controls { gap: 8px; }
     .mute-toggle-btn { min-height: 36px; padding: 7px 10px; font-size: 10px; gap: 6px; }
     #game-container, .cabinet, .console-layout, .screen-column, .dispatch-panel { min-width: 0; max-width: 100%; }
     .cabinet { padding: 10px 8px 15px; border-radius: 11px 11px 22px 22px; overflow: hidden; }
@@ -492,7 +495,8 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
 
 @media (max-width: 480px) {
     body { padding: max(6px, env(safe-area-inset-top)) 5px max(8px, env(safe-area-inset-bottom)); }
-    #game-header { grid-template-columns: 50px 1fr auto; min-height: 70px; gap: 8px; }
+    #game-header { grid-template-columns: 50px 1fr; min-height: 70px; gap: 8px; }
+    .header-controls { grid-column: 1 / -1; justify-self: stretch; justify-content: flex-end; gap: 6px; }
     .route-mark { width: 47px; font-size: 14px; border-width: 3px; }
     .title-lockup h1 { margin: 5px 0 4px; font-size: 20px; }
     .mute-toggle-btn { min-height: 34px; padding: 6px 8px; font-size: 9px; gap: 5px; }
@@ -511,5 +515,23 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
 }
 
 @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+    html:not([data-reduced-motion="false"]),
+    html:not([data-reduced-motion="false"]) *,
+    html:not([data-reduced-motion="false"]) *::before,
+    html:not([data-reduced-motion="false"]) *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+html[data-reduced-motion="true"],
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
 }

@@ -18,6 +18,7 @@
       bag: {},            // itemId -> count
       money: 3000,
       badges: [],         // badge ids in order earned
+      hallOfConductors: [], // championship clear records: [{ party, frames, clearCount }]
       dex: { seen: {}, caught: {} },
       trainers: {},       // trainer id -> true once beaten
       items: {},          // picked-up field items by map:x:y

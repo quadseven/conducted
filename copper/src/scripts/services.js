@@ -4,8 +4,19 @@
   const W = CD.world, U = CD.ui;
   const map = id => W.maps[id];
 
+  const harborCareCheckIn = {
+    start: { speaker: 'DEPOT', text: 'Oh! Professor Cypress sent you for a train maintenance check-in? Let me inspect your coupler log and boiler pressure.', next: 'logged' },
+    logged: { speaker: 'DEPOT', text: 'Everything checks out! I have stamped your Harbor Depot maintenance log. Report back to Professor Cypress at Cypress Lab!', set: 'professor_care_checked_in', end: true },
+  };
+
   map('HarborDepot').npcs = [
-    { id: 'hdNurse', sprite: 'nurse', x: 5, y: 1, dir: 'down', move: 'still', talk: function* (n) { yield* CD.town.nurse(n, { map: 'HarborDepot', x: 5, y: 4 }); } },
+    { id: 'hdNurse', sprite: 'nurse', x: 5, y: 1, dir: 'down', move: 'still', talk: function* (n) {
+      yield* CD.town.nurse(n, { map: 'HarborDepot', x: 5, y: 4 });
+      const flags = CD.state.flags || (CD.state.flags = {});
+      if (flags.professor_care_quest && !flags.professor_care_checked_in && !flags.professor_care_complete) {
+        yield* CD.story.runDialogue(harborCareCheckIn, 'start');
+      }
+    } },
     { id: 'hdGent', sprite: 'oldman', x: 8, y: 5, dir: 'left', move: 'look', text: 'Trains that run out of steam aren\'t gone for good. The depot here can get any engine running again.' },
     { id: 'hdLass', sprite: 'lass', look: { hair: '#2a2a30', shirt: '#6aa8d8' }, x: 2, y: 3, move: 'wander', range: 1, text: 'You can store extra trains in the depot terminal and swap them out whenever you visit.' },
   ];
@@ -92,7 +103,7 @@
     },
     MaglevMart: {
       clerk: 'mhClerk', shopper: 'mhShopper', sprite: 'lass', dir: 'left',
-      text: 'They say the Weather Institute can call the lightning down onto the beam. I asked them not to. They laughed.',
+      text: 'They say the Skyline Observatory can call the lightning down onto the beam. I asked them not to. They laughed.',
       stock: ['trainball', 'greatball', 'heavycouple', 'potion', 'superpotion', 'boilertonic', 'fullheal', 'antidote', 'burnheal', 'parlyzheal', 'awakening', 'repel', 'superhorn', 'thunderstone'],
       shelves: 'Shelves of magnetic pads, rail dust and coils that hum when the shop is quiet.',
     },

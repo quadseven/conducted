@@ -6,6 +6,307 @@
   const W = CD.world, U = CD.ui;
   const map = id => W.maps[id];
 
+  // Interactive railway side errands for the 6 town story hubs.
+  // Each errand uses CD.story.runDialogue, stores completion in CD.state.flags,
+  // and awards a one-time existing item from CD.items.
+  function makeHubErrandTalk(errand) {
+    return function* () {
+      const st = CD.state || (CD.state = CD.freshState());
+      if (!st.flags || typeof st.flags !== 'object') st.flags = {};
+      if (!st.bag || typeof st.bag !== 'object') st.bag = {};
+      if (st.flags[errand.flag]) {
+        yield* CD.story.runDialogue(errand.doneDialogue, 'start');
+        return;
+      }
+      if (errand.ready && !errand.ready(st)) {
+        yield* CD.story.runDialogue(errand.notReadyDialogue, 'start');
+        return;
+      }
+      yield* CD.story.runDialogue(errand.dialogue, 'start');
+    };
+  }
+
+  const HUB_ERRANDS = {
+    SteamspringMuseum: {
+      flag: 'hubErrandSteamspringComplete',
+      dialogue: {
+        start: {
+          speaker: 'CURATOR',
+          text: 'The Train Museum holds two hundred years of steam. Our coast fossil prints need a fresh catalog entry. Care to help with the fossil survey?',
+          choices: [
+            { label: 'Help catalog', next: 'inspect' },
+            { label: 'Not now', next: 'decline' },
+          ],
+        },
+        inspect: {
+          speaker: 'CURATOR',
+          text: 'These prints show wide iron flanges from before rails were laid. Which display in this hall traces the old coast route in red ink?',
+          choices: [
+            { label: 'Old coast globe', next: 'complete' },
+            { label: 'Need another look', next: 'retry' },
+          ],
+        },
+        complete: {
+          speaker: 'CURATOR',
+          text: 'Sharp eye, {PLAYER}! Matching the prints to the red-ink coast globe completes our survey ledger. Take this coolant from our boiler room.',
+          set: 'hubErrandSteamspringComplete',
+          give: { item: 'burnheal', count: 2, text: '{PLAYER} received 2 COOLANT!' },
+          end: true,
+        },
+        decline: {
+          speaker: 'CURATOR',
+          text: 'No hurry at all. The Big Boiler case and the fossil prints will wait whenever you have a spare moment.',
+          end: true,
+        },
+        retry: {
+          speaker: 'CURATOR',
+          text: 'Take a stroll past the exhibits and check back when you are ready to sign the survey ledger.',
+          end: true,
+        },
+      },
+      doneDialogue: {
+        start: {
+          speaker: 'CURATOR',
+          text: 'Thanks again for finishing our fossil survey, {PLAYER}. The coast-line ledger is finally complete.',
+          end: true,
+        },
+      },
+    },
+    DieselModShop: {
+      flag: 'hubErrandDieselComplete',
+      ready: st => Array.isArray(st.party) && st.party.length > 0,
+      notReadyDialogue: {
+        start: {
+          speaker: 'CHIEF TUNER',
+          text: 'Bring a train in your consist and I will put it on the foundry dyno for a proper tune-up.',
+          end: true,
+        },
+      },
+      dialogue: {
+        start: {
+          speaker: 'CHIEF TUNER',
+          text: 'Bring me a tired engine and I will give you a hungry one. Want to run a quick foundry tune-up check on your lead train?',
+          choices: [
+            { label: 'Run tune-up', next: 'bench' },
+            { label: 'Maybe later', next: 'decline' },
+          ],
+        },
+        bench: {
+          speaker: 'CHIEF TUNER',
+          text: 'Axle is true and pressure is climbing. Which valve timing profile should we lock in on the dyno?',
+          choices: [
+            { label: 'Steady torque', next: 'complete' },
+            { label: 'Skip calibration', next: 'retry' },
+          ],
+        },
+        complete: {
+          speaker: 'CHIEF TUNER',
+          text: 'Now listen to that purr! Steady torque keeps every bearing honest on long grades. Take these boiler tonics for the road.',
+          set: 'hubErrandDieselComplete',
+          give: { item: 'boilertonic', count: 2, text: '{PLAYER} received 2 BOILER TONIC!' },
+          end: true,
+        },
+        decline: {
+          speaker: 'CHIEF TUNER',
+          text: 'Suit yourself. The lathe runs all shift if you change your mind.',
+          end: true,
+        },
+        retry: {
+          speaker: 'CHIEF TUNER',
+          text: 'Fair enough -- no sense rushing a dyno run. Come back when you want those valves dialed in.',
+          end: true,
+        },
+      },
+      doneDialogue: {
+        start: {
+          speaker: 'CHIEF TUNER',
+          text: 'Your consist is still humming clean from that foundry tune-up, {PLAYER}. Keep the grease warm.',
+          end: true,
+        },
+      },
+    },
+    MaglevInstitute: {
+      flag: 'hubErrandMaglevComplete',
+      dialogue: {
+        start: {
+          speaker: 'METEOROLOGIST',
+          text: 'Pressure is falling and the wind is turning north. Will you help calibrate our magnetic-ink storm plates before the front hits?',
+          choices: [
+            { label: 'Calibrate plates', next: 'calibrate' },
+            { label: 'Not right now', next: 'decline' },
+          ],
+        },
+        calibrate: {
+          speaker: 'METEOROLOGIST',
+          text: 'The barograph needle is dipping fast. How should we balance the catenary array for a northern gale?',
+          choices: [
+            { label: 'Ground north plate', next: 'complete' },
+            { label: 'Hold off', next: 'retry' },
+          ],
+        },
+        complete: {
+          speaker: 'METEOROLOGIST',
+          text: 'Readings are locked and steady! Grounding the north plate saved the whole skyway forecast. Please take this spare coil from our lab.',
+          set: 'hubErrandMaglevComplete',
+          give: { item: 'thunderstone', count: 1, text: '{PLAYER} received a SPARK COIL!' },
+          end: true,
+        },
+        decline: {
+          speaker: 'METEOROLOGIST',
+          text: 'Understood. Mind the crosswinds on the skyway if the barometer keeps dropping.',
+          end: true,
+        },
+        retry: {
+          speaker: 'METEOROLOGIST',
+          text: 'Good call to double-check the charts. Speak with me again when you are ready to calibrate.',
+          end: true,
+        },
+      },
+      doneDialogue: {
+        start: {
+          speaker: 'METEOROLOGIST',
+          text: 'The magnetic storm plates are holding steady thanks to your calibration, {PLAYER}. Clear rails ahead.',
+          end: true,
+        },
+      },
+    },
+    GhostSanctuary: {
+      flag: 'hubErrandGhostComplete',
+      dialogue: {
+        start: {
+          speaker: 'SANCTUARY KEEPER',
+          text: 'The old singers still keep the evening watch for retired engines. Would you stay a moment to help tend the vigil lantern?',
+          choices: [
+            { label: 'Tend lantern', next: 'vigil' },
+            { label: 'Another time', next: 'decline' },
+          ],
+        },
+        vigil: {
+          speaker: 'SANCTUARY KEEPER',
+          text: 'The mist is thick over the sidings tonight. How shall we mark the dusk vigil for the trains resting here?',
+          choices: [
+            { label: 'Trim wick and bell', next: 'complete' },
+            { label: 'Step back', next: 'retry' },
+          ],
+        },
+        complete: {
+          speaker: 'SANCTUARY KEEPER',
+          text: 'A clear flame and a gentle bell -- the old freight cars answer with a quiet hush. Take these maintenance kits with our gratitude.',
+          set: 'hubErrandGhostComplete',
+          give: { item: 'fullheal', count: 2, text: '{PLAYER} received 2 FULL SERVICE!' },
+          end: true,
+        },
+        decline: {
+          speaker: 'SANCTUARY KEEPER',
+          text: 'Walk gently through the sidings, conductor. The sanctuary doors stay open whenever you return.',
+          end: true,
+        },
+        retry: {
+          speaker: 'SANCTUARY KEEPER',
+          text: 'Take your time. The vigil lantern burns quietly whenever you feel ready.',
+          end: true,
+        },
+      },
+      doneDialogue: {
+        start: {
+          speaker: 'SANCTUARY KEEPER',
+          text: 'The evening lantern burns clear after our vigil, {PLAYER}. Every retired engine in the sidings rests easy tonight.',
+          end: true,
+        },
+      },
+    },
+    NuclearLab: {
+      flag: 'hubErrandNuclearComplete',
+      dialogue: {
+        start: {
+          speaker: 'LEAD PHYSICIST',
+          text: 'Keeping the core stable is the hardest job in Locomotia. Care to help verify today\'s reactor harmonic readout?',
+          choices: [
+            { label: 'Check harmonics', next: 'readout' },
+            { label: 'Not now', next: 'decline' },
+          ],
+        },
+        readout: {
+          speaker: 'LEAD PHYSICIST',
+          text: 'Every containment gauge is green and the chamber hums steadily. Which harmonic entry confirms a balanced core?',
+          choices: [
+            { label: 'Log A-flat hum', next: 'complete' },
+            { label: 'Pause check', next: 'retry' },
+          ],
+        },
+        complete: {
+          speaker: 'LEAD PHYSICIST',
+          text: 'Spot on! Steady A-flat means zero drift across the containment sphere. Take this reserve elixir from our lab locker.',
+          set: 'hubErrandNuclearComplete',
+          give: { item: 'steamelixir', count: 1, text: '{PLAYER} received a STEAM ELIXIR!' },
+          end: true,
+        },
+        decline: {
+          speaker: 'LEAD PHYSICIST',
+          text: 'No problem. Keep your distance from the containment glass while the monitors cycle.',
+          end: true,
+        },
+        retry: {
+          speaker: 'LEAD PHYSICIST',
+          text: 'Caution is always welcome in a reactor lab. Talk to me again when you are ready to log the reading.',
+          end: true,
+        },
+      },
+      doneDialogue: {
+        start: {
+          speaker: 'LEAD PHYSICIST',
+          text: 'The harmonic log is signed and the reactor core remains steady at A-flat. Thank you for the assist, {PLAYER}.',
+          end: true,
+        },
+      },
+    },
+    SummitStation: {
+      flag: 'hubErrandSummitComplete',
+      dialogue: {
+        start: {
+          speaker: 'SUMMIT KEEPER',
+          text: 'Master Zen trains above the clouds, and the single monorail beam carries every dispatch. Will you verify our summit courier log?',
+          choices: [
+            { label: 'Sign dispatch', next: 'dispatch' },
+            { label: 'Maybe later', next: 'decline' },
+          ],
+        },
+        dispatch: {
+          speaker: 'SUMMIT KEEPER',
+          text: 'The stone counterweight hums in the snow. Confirm the final courier check before we seal the summit timetable.',
+          choices: [
+            { label: 'Verify balance', next: 'complete' },
+            { label: 'Step away', next: 'retry' },
+          ],
+        },
+        complete: {
+          speaker: 'SUMMIT KEEPER',
+          text: 'The beam is true and the summit courier log is sealed. Carry this reserve pack on your climb toward the Grand Terminus.',
+          set: 'hubErrandSummitComplete',
+          give: { item: 'maxjumpstart', count: 1, text: '{PLAYER} received a MAX JUMP START!' },
+          end: true,
+        },
+        decline: {
+          speaker: 'SUMMIT KEEPER',
+          text: 'Rest your boots and listen to the beam in the snow. The dispatch ledger will be here.',
+          end: true,
+        },
+        retry: {
+          speaker: 'SUMMIT KEEPER',
+          text: 'Patience keeps every monorail centered. Return whenever you wish to seal the courier log.',
+          end: true,
+        },
+      },
+      doneDialogue: {
+        start: {
+          speaker: 'SUMMIT KEEPER',
+          text: 'Our summit courier log is sealed and balanced, {PLAYER}. May your rails stay steady above the clouds.',
+          end: true,
+        },
+      },
+    },
+  };
+
   // The people in each story hub. The first stands behind the counter, the
   // second waits in the room.
   const HUBS = {
@@ -17,37 +318,37 @@
     ],
     SteamspringMuseum: [
       { id: 'ssCurator', sprite: 'oldman', x: 4, y: 4, dir: 'down', move: 'still',
-        text: 'The Train Museum. Two hundred years of steam, all under glass. Mind the case on your left, the Big Boiler cracked in the Great Derailment.' },
+        talk: makeHubErrandTalk(HUB_ERRANDS.SteamspringMuseum) },
       { id: 'ssStudent', sprite: 'aide', x: 8, y: 6, dir: 'left', move: 'look',
         text: 'Fossil prints. An engine walked this coast before rails were ever laid. The museum keeps them in the back room.' },
     ],
     DieselModShop: [
       { id: 'ddTuner', sprite: 'worker', x: 4, y: 4, dir: 'down', move: 'still',
-        text: 'Bring me a tired engine and I will give you a hungry one. That is the whole trade, and nobody else will tell you that.' },
+        talk: makeHubErrandTalk(HUB_ERRANDS.DieselModShop) },
       { id: 'ddBrawler', sprite: 'grunt', x: 8, y: 6, dir: 'left', move: 'look',
         text: 'Word is there is a fighting ring under the foundry. The foreman says there is not. The foreman also says the trains are clean.' },
     ],
     MaglevInstitute: [
       { id: 'mhScientist', sprite: 'aide', x: 4, y: 4, dir: 'down', move: 'still',
-        text: 'Pressure falling, wind turning north. There will be a storm over the Heights before the light goes.' },
+        talk: makeHubErrandTalk(HUB_ERRANDS.MaglevInstitute) },
       { id: 'mhAssistant', sprite: 'aide', look: { hair: '#8a6ab0' }, x: 8, y: 6, dir: 'left', move: 'look',
         text: 'The maps here are drawn in magnetic ink. Touch the wrong plate and the whole sky lights up.' },
     ],
     GhostSanctuary: [
       { id: 'ggKeeper', sprite: 'granny', x: 4, y: 4, dir: 'down', move: 'still',
-        text: 'The old singers still run the evening service. Come back at dusk and bring a lamp. We have candles, but they are not what you want.' },
+        talk: makeHubErrandTalk(HUB_ERRANDS.GhostSanctuary) },
       { id: 'ggFinder', sprite: 'youngster', x: 8, y: 6, dir: 'left', move: 'look',
         text: 'I found a lantern in the sidings with a name on it. The name was scratched off. I did not scratch it off.' },
     ],
     NuclearLab: [
       { id: 'nsScientist', sprite: 'aide', x: 4, y: 4, dir: 'down', move: 'still',
-        text: 'The core is stable. That is the whole job, and it is the hardest job in Locomotia.' },
+        talk: makeHubErrandTalk(HUB_ERRANDS.NuclearLab) },
       { id: 'nsApprentice', sprite: 'youngster', x: 8, y: 6, dir: 'left', move: 'look',
         text: 'Doctor Atom says the reactor sings in A flat. I say it screams. We are not allowed to argue in front of it.' },
     ],
     SummitStation: [
       { id: 'mtMonk', sprite: 'oldman', x: 4, y: 4, dir: 'down', move: 'still',
-        text: 'Master Zen trains above the clouds. Listen long enough and you can hear the beam hum in the snow.' },
+        talk: makeHubErrandTalk(HUB_ERRANDS.SummitStation) },
       { id: 'mtPilgrim', sprite: 'youngster', x: 8, y: 6, dir: 'left', move: 'look',
         text: 'I came to see the Champion. They say the Champion does not come down. They say a lot of things.' },
     ],
@@ -105,6 +406,48 @@
   map('GhostSanctuary').npcs.push(
     { id: 'bossGrease', sprite: 'grunt', look: { hatCol: '#1a1422', shirt: '#2a2028', shirt2: '#e08030', pants: '#1a1422' }, x: 6, y: 2, dir: 'down', move: 'still', talk: steamPunkAct2 },
     { id: 'cinderAct2', sprite: 'grunt', x: 7, y: 2, dir: 'down', move: 'still', talk: steamPunkAct2 },
+  );
+
+  // Act 3 finale in NuclearLab: optional, non-blocking showdown with Boss
+  // Grease after Act 2 and the first six badges.
+  const ACT3_BADGES = ['harbor', 'voltage', 'boiler', 'piston', 'levitation', 'specter'];
+  function* steamPunkAct3(n) {
+    const st = CD.state;
+    const flags = st.flags || (st.flags = {});
+    const badges = Array.isArray(st.badges) ? st.badges : [];
+    if (flags.steamPunkAct3Complete) {
+      yield* U.say('Our reactor siphon is dismantled for good. Team Steam Punk is hanging up its wrenches, conductor.', { speaker: 'BOSS GREASE' });
+      return;
+    }
+    if (!flags.steamPunkAct2Complete || !ACT3_BADGES.every(b => badges.includes(b))) {
+      yield* U.say('Authorized reactor inspection only. Settle our unfinished business at Ghost Rail Sanctuary and earn six badges first.', { speaker: 'BOSS GREASE' });
+      return;
+    }
+    yield* U.say('Boss, the conductor followed us all the way to the Nuclear Lab!', { speaker: 'ASH' });
+    yield* U.say('Right on time! One surge from this reactor core and Team Steam Punk will rule every main line in Locomotia!', { speaker: 'BOSS GREASE' });
+    n.trainer = {
+      id: 'steamPunkAct3', cls: 'TEAM STEAM PUNK', name: 'BOSS GREASE', prize: 320, ai: 'ace',
+      party: [[15, 44], [27, 45], [51, 46], [30, 48]],
+      intro: 'Full reactor output! Let us see if your engines can derail our grand finale!',
+      defeat: 'No! The siphon breaker tripped -- our whole scheme is derailed!',
+    };
+    let result;
+    try {
+      result = yield* CD.encounters.fightTrainer(n, { noBlackout: true });
+    } finally {
+      n.trainer = null;
+    }
+    if (result === 'win') {
+      flags.steamPunkAct3Complete = true;
+      yield* U.say('Fine... we are done hijacking lines. Take this prototype coupler we stashed and keep the rails running clean.', { speaker: 'BOSS GREASE' });
+      yield* CD.story.give('turbocouple', 1, '{PLAYER} received a TURBO COUPLE!');
+    } else {
+      yield* U.say('Hah! Reactor pressure stays ours! Patch up at Nuclear Depot if you dare try again.', { speaker: 'BOSS GREASE' });
+    }
+  }
+  map('NuclearLab').npcs.push(
+    { id: 'bossGreaseAct3', sprite: 'grunt', look: { hatCol: '#1a1422', shirt: '#2a2028', shirt2: '#e08030', pants: '#1a1422' }, x: 6, y: 2, dir: 'down', move: 'still', talk: steamPunkAct3 },
+    { id: 'ashAct3', sprite: 'grunt', x: 7, y: 2, dir: 'down', move: 'still', talk: steamPunkAct3 },
   );
 
   // What each prop in a story hub has to say for itself.
@@ -241,4 +584,77 @@
     const greeter = TOWNS[town];
     map(town).npcs = (map(town).npcs || []).concat([Object.assign({ move: 'look' }, greeter)]);
   }
+
+  // Residents of the furnished Steamspring Village homes.
+  map('SteamspringHomeA').npcs = [
+    {
+      id: 'ssHomeAResident', sprite: 'oldman', x: 3, y: 2, dir: 'down', move: 'look',
+      text: 'The kettle never goes cold in West House. If your trains need rest outside the depot, walk west out of town to the Hot Springs.',
+    },
+  ];
+  map('SteamspringHomeB').npcs = [
+    {
+      id: 'ssHomeBResident', sprite: 'lass', look: { hair: '#6a3a2a', shirt: '#5a8a7a' }, x: 4, y: 3, dir: 'down', move: 'look',
+      text: 'My grandfather forged brass pressure gauges for the Steamspring line. That brass wheel on the wall still turns smooth as silk.',
+    },
+  ];
+
+  // 8-badge Conductor Inspector gate at the north exit of MonorailMountaintop.
+  function badgeList(st) { return (st && Array.isArray(st.badges)) ? st.badges : []; }
+  function hasAllEightBadges(st) {
+    const owned = badgeList(st);
+    const required = CD.gyms && Array.isArray(CD.gyms.LIST) ? CD.gyms.LIST : [];
+    return required.length > 0 && required.every(g => owned.includes(g.badge));
+  }
+  function badgeProgressCount(st) {
+    const owned = badgeList(st);
+    const required = CD.gyms && Array.isArray(CD.gyms.LIST) ? CD.gyms.LIST : [];
+    return required.filter(g => owned.includes(g.badge)).length;
+  }
+  function* blockTerminusGate() {
+    const count = badgeProgressCount(CD.state);
+    const total = (CD.gyms && Array.isArray(CD.gyms.LIST)) ? CD.gyms.LIST.length : 8;
+    const inspector = CD.overworld.npc('mtInspector');
+    if (inspector) CD.overworld.faceToward(inspector, CD.ow.player);
+    yield* U.say(
+      `Hold it! Terminus Tunnel leads north to the Grand Terminus Championship. Only conductors with all ${total} Rail Badges may pass. You hold ${count} of ${total} badges. Earn every Stationmaster's badge first!`,
+      { speaker: 'CONDUCTOR INSPECTOR' }
+    );
+    yield* CD.overworld.walk(CD.ow.player, ['down']);
+  }
+  map('MonorailMountaintop').npcs = (map('MonorailMountaintop').npcs || []).concat([
+    {
+      id: 'mtInspector', sprite: 'conductor', x: 8, y: 1, dir: 'right', move: 'still',
+      talk: function* () {
+        const st = CD.state || {};
+        const flags = (st.flags && typeof st.flags === 'object') ? st.flags : {};
+        if (!hasAllEightBadges(st)) {
+          const count = badgeProgressCount(st);
+          const total = (CD.gyms && Array.isArray(CD.gyms.LIST)) ? CD.gyms.LIST.length : 8;
+          yield* U.say(
+            `This north line enters Terminus Tunnel and leads to the Grand Terminus Championship. You have ${count} of ${total} Rail Badges. Collect all ${total} badges and I will clear your signal!`,
+            { speaker: 'CONDUCTOR INSPECTOR' }
+          );
+          return;
+        }
+        if (flags.champion) {
+          yield* U.say(
+            'Welcome back, Champion {PLAYER}! The north signal into Terminus Tunnel is always green for you.',
+            { speaker: 'CONDUCTOR INSPECTOR' }
+          );
+          return;
+        }
+        yield* U.say(
+          'All eight Rail Badges verified! The signal into Terminus Tunnel is green. Good luck at the Grand Terminus Championship!',
+          { speaker: 'CONDUCTOR INSPECTOR' }
+        );
+      },
+    },
+  ]);
+  map('MonorailMountaintop').triggers = (map('MonorailMountaintop').triggers || []).concat([
+    { x: 9, y: 1, cond: s => !hasAllEightBadges(s), script: blockTerminusGate },
+    { x: 10, y: 1, cond: s => !hasAllEightBadges(s), script: blockTerminusGate },
+    { x: 9, y: 0, cond: s => !hasAllEightBadges(s), script: blockTerminusGate },
+    { x: 10, y: 0, cond: s => !hasAllEightBadges(s), script: blockTerminusGate },
+  ]);
 })(window.CD);

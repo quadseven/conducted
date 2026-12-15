@@ -97,16 +97,248 @@
     if (big) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + CD.frame * 0.05; s.px(cx + Math.cos(a) * 26, cy + Math.sin(a) * 26, '#fff8d0'); }
   }
   function* badgeShow(id) {
-    const sc = { update() {}, draw(s) {
-      U.frame(s, 76, 12, 88, 86, { paper: '#2a2440' });
-      draw(s, id, 120, 50, true);
-      CD.font.drawCenter(s, BADGES[id].name, 120, 84, CD.pal.brassL);
-    } };
+    const motion = new U.WindowMotion({ mode: 'fadeSlide' });
+    const sc = {
+      motion,
+      enter() { motion.start(this.bornAt); },
+      tick() { if (motion.closing && motion.stepClose()) this.done = true; },
+      update() { if (motion.closing && motion.stepClose()) this.done = true; },
+      draw(s) {
+        motion.draw(s, 76, 12, 88, 86, (t, ox, oy) => {
+          U.frame(t, ox, oy, 88, 86, { paper: '#2a2440' });
+          draw(t, id, ox + 44, oy + 38, true);
+          const age = CD.frame - (this.bornAt || 0) - motion.openFrames;
+          if (!motion.closing && age >= 0 && age < 20) {
+            const band = -22 + (age / 19) * 44;
+            for (let dy = -20; dy <= 20; dy++) {
+              for (let dx = -20; dx <= 20; dx++) {
+                if (dx * dx + dy * dy > 400) continue;
+                const d = Math.abs((dx + dy * 0.6) - band);
+                if (d < 4) t.blend(ox + 44 + dx, oy + 38 + dy, '#fff8d8', (1 - d / 4) * 0.65);
+              }
+            }
+          }
+          CD.font.drawCenter(t, BADGES[id].name, ox + 44, oy + 72, CD.pal.brassL);
+        }, this.bornAt);
+      },
+    };
     E.push(sc);
-    yield* E.wait(Math.round(CD.audio.jingleSeconds('badge') * 60) + 30);
+    const hold = Math.max(motion.openFrames + 20, Math.round(CD.audio.jingleSeconds('badge') * 60) + 30);
+    yield* E.wait(hold);
+    motion.close();
+    while (!sc.done) yield;
     E.remove(sc);
   }
   CD.badges = { BADGES, MARKS, draw, badgeShow, award };
+
+  // ---------- Grand Terminus Lobby, 5-Battle Championship Gauntlet & Hall of Conductors ----------
+  const TERMINUS_MART_STOCK = [
+    'ultraball', 'heavycouple', 'turbocouple',
+    'boilertonic', 'steamelixir', 'fulloverhaul',
+    'fullheal', 'revive', 'maxjumpstart', 'maxhorn', 'escape',
+  ];
+
+  const GAUNTLET = [
+    {
+      id: 'eliteDiesel', cls: 'ELITE CONDUCTOR', name: 'DIESEL', title: 'MARSHAL DIESEL',
+      sprite: 'torque', look: { hatCol: '#5a4a3a', shirt: '#4a3a2a', shirt2: '#e8a030' },
+      prize: 520, items: ['steamelixir'], ai: 'ace',
+      party: [[15, 54], [27, 55], [36, 56], [54, 57], [9, 58]],
+      pre: [
+        'Welcome to Platform One of the Grand Terminus! I am Marshal Diesel, first of the Elite Conductors.',
+        'My heavy diesel consist has crushed every timetable in Locomotia. Show me if your engines can take the torque!',
+      ],
+      defeat: 'Full throttle to the very end! You out-pulled my whole heavy consist.',
+      after: 'Well fought, Challenger. Ahead waits Conductor Luna and her maglev express.',
+    },
+    {
+      id: 'eliteLuna', cls: 'ELITE CONDUCTOR', name: 'LUNA', title: 'CONDUCTOR LUNA',
+      sprite: 'aria', look: { hair: '#c8b8f0', hatCol: '#3a2a6a', hatBand: '#e8d8ff', shirt: '#3a2a6a', shirt2: '#e8d8ff' },
+      prize: 560, items: ['steamelixir'], ai: 'ace',
+      party: [[33, 56], [61, 57], [62, 58], [69, 59], [64, 60]],
+      pre: [
+        'You made it past Marshal Diesel. I am Conductor Luna, keeper of the High-Speed Maglev Line.',
+        'When your wheels never touch the steel, hesitation is fatal. Let us see if you can read the field!',
+      ],
+      defeat: 'Astonishing poise. My magnetic field could not throw you off course.',
+      after: 'Your focus is razor sharp. Proceed to Platform Three, where Engineer Blaze stokes the furnace.',
+    },
+    {
+      id: 'eliteBlaze', cls: 'ELITE CONDUCTOR', name: 'BLAZE', title: 'ENGINEER BLAZE',
+      sprite: 'ember', look: { hair: '#e0602a', hatCol: '#8a2a1a', hatBand: '#f8c040', shirt: '#a83a1a', shirt2: '#f8c040' },
+      prize: 600, items: ['fulloverhaul'], ai: 'ace',
+      party: [[102, 58], [24, 59], [21, 60], [66, 61], [3, 62]],
+      pre: [
+        'Feel that pressure rising? I am Engineer Blaze of the Elite Conductors!',
+        'My steam boilers burn hotter than any engine on the line. Stand the heat or clear the track!',
+      ],
+      defeat: 'Hah! You blew my safety valves wide open! What a fiery battle!',
+      after: 'You have the heart of a true boiler-room legend. Only Admiral Surge stands between you and the Champion.',
+    },
+    {
+      id: 'eliteSurge', cls: 'ELITE CONDUCTOR', name: 'SURGE', title: 'ADMIRAL SURGE',
+      sprite: 'marina', look: { hatCol: '#1a3a6a', hatBand: '#f8e040', shirt: '#1a3a6a', shirt2: '#f8e040' },
+      prize: 640, items: ['fulloverhaul'], ai: 'ace',
+      party: [[72, 60], [60, 61], [30, 62], [67, 63], [6, 64]],
+      pre: [
+        'All hands to battle stations! I am Admiral Surge, final gatekeeper of the Elite Conductors.',
+        'My high-voltage fleet rides the storm grid at full amperage. Brace for impact!',
+      ],
+      defeat: 'Overloaded! Every breaker on my deck just tripped!',
+      after: 'You conquered all four Elite Conductors. Step onto the Summit Platform; Champion Rosa awaits you.',
+    },
+    {
+      id: 'championRosa', cls: 'CHAMPION', name: 'ROSA', title: 'CHAMPION ROSA',
+      sprite: 'conductor', look: { hair: '#a82a4a', style: 'long', hatCol: '#8b2240', hatBand: '#f8d860', shirt: '#8b2240', shirt2: '#f8d860', buttons: '#f8d860' },
+      prize: 1000, items: ['fulloverhaul', 'fulloverhaul'], ai: 'ace',
+      party: [[3, 62], [6, 63], [9, 64], [148, 65], [150, 66], [151, 68]],
+      pre: [
+        'Welcome to the Grand Terminus Summit, {PLAYER}. I am Rosa, Champion of Locomotia.',
+        'You crossed every line, earned all eight Rail Badges, and defeated all four Elite Conductors to stand here.',
+        'Now show me the bond you forged with your trains. All aboard for the Championship!',
+      ],
+      defeat: 'Magnificent! Your trains ran as one unstoppable express. The title of Champion is yours!',
+      after: 'Come with me, {PLAYER}. It is time to enter the Hall of Conductors.',
+    },
+  ];
+
+  let activeRun = null;
+
+  function safeFlags(st) {
+    if (!st.flags || typeof st.flags !== 'object' || Array.isArray(st.flags)) st.flags = {};
+    return st.flags;
+  }
+  function safeHall(st) {
+    if (!Array.isArray(st.hallOfConductors)) st.hallOfConductors = [];
+    return st.hallOfConductors;
+  }
+  function safeParty(st) {
+    return Array.isArray(st && st.party) ? st.party : [];
+  }
+  function healAllTrains(st) {
+    for (const t of safeParty(st)) CD.train.heal(t);
+  }
+  function hasAllBadges(st) {
+    const owned = (st && Array.isArray(st.badges)) ? st.badges : [];
+    return CD.gyms.LIST.every(g => owned.includes(g.badge));
+  }
+
+  function* inductHallOfConductors() {
+    const st = CD.state || (CD.state = CD.freshState());
+    const flags = safeFlags(st);
+    const hall = safeHall(st);
+    const party = safeParty(st);
+    const clearCount = hall.length + 1;
+    const entry = {
+      party: party.map(t => ({ id: t.id, name: CD.train.name(t), level: t.level })),
+      frames: Number.isFinite(st.frames) ? st.frames : 0,
+      clearCount,
+    };
+    hall.push(entry);
+    flags.champion = true;
+    CD.audio.jingle('badge');
+    yield* say('Welcome to the HALL OF CONDUCTORS!', 'CHAMPION ROSA');
+    const roster = entry.party.length
+      ? entry.party.map(t => `${t.name} Lv${t.level}`).join(', ')
+      : 'your partner trains';
+    yield* say(`{PLAYER} and ${roster} have been recorded in the Hall of Conductors (Clear #${clearCount})!`, 'HALL OF CONDUCTORS');
+    healAllTrains(st);
+    st.lastHeal = { map: 'GrandTerminusLobby', x: 6, y: 3 };
+    O.enterMap('GrandTerminusLobby', 6, 3, 'up', { quiet: true });
+    yield* say('Your trains have been restored to full steam. Challenge the Grand Terminus Gauntlet again anytime!', 'CHAMPIONSHIP STEWARD');
+    return entry;
+  }
+
+  function* runGauntlet() {
+    const st = CD.state || (CD.state = CD.freshState());
+    const party = safeParty(st);
+    if (!party.some(t => t && t.hp > 0)) {
+      yield* say('Your trains need rest first! Visit the Depot Healer on the west counter before boarding.', 'CHAMPIONSHIP STEWARD');
+      return 'blocked';
+    }
+    const flags = safeFlags(st);
+    const prompt = flags.champion
+      ? 'Welcome back, Champion {PLAYER}! Ready for another 5-battle Grand Terminus Championship Gauntlet run?'
+      : 'Welcome to the Grand Terminus! Five battles await: the four Elite Conductors and Champion Rosa. Ready to enter the Championship Gauntlet?';
+    const choice = yield* U.ask(prompt);
+    if (choice !== 0) {
+      yield* say('Take your time to heal and stock supplies. The Championship platform is always ready.', 'CHAMPIONSHIP STEWARD');
+      return 'cancel';
+    }
+
+    activeRun = { active: true, index: 0, challenger: GAUNTLET[0].id };
+    for (let i = 0; i < GAUNTLET.length; i++) {
+      const c = GAUNTLET[i];
+      activeRun = { active: true, index: i, challenger: c.id };
+      for (const line of c.pre) yield* say(line, c.title);
+      const npc = {
+        id: c.id, sprite: c.sprite, look: c.look,
+        trainer: {
+          id: c.id, cls: c.cls, name: c.name, prize: c.prize,
+          party: c.party, items: c.items, ai: c.ai,
+          music: 'leader', victory: 'victoryTrainer', terrain: 'gym', defeat: c.defeat,
+        },
+      };
+      const res = yield* CD.encounters.fightTrainer(npc, { noBlackout: true });
+      if (res !== 'win') {
+        activeRun = null;
+        healAllTrains(st);
+        st.lastHeal = { map: 'GrandTerminusLobby', x: 6, y: 3 };
+        O.enterMap('GrandTerminusLobby', 6, 3, 'up', { quiet: true });
+        yield* say(
+          `Your consist ran out of steam against ${c.title}. Your trains have been healed in the Grand Terminus Lobby. Regroup and challenge the Gauntlet again!`,
+          'CHAMPIONSHIP STEWARD'
+        );
+        return 'lose';
+      }
+      if (c.after) yield* say(c.after, c.title);
+    }
+
+    activeRun = null;
+    yield* inductHallOfConductors();
+    return 'win';
+  }
+
+  const lobby = W.maps.GrandTerminusLobby;
+  if (lobby) {
+    lobby.npcs = [
+      {
+        id: 'gtNurse', sprite: 'nurse', x: 2, y: 1, dir: 'down', move: 'still',
+        talk: function* (n) { yield* CD.town.nurse(n, { map: 'GrandTerminusLobby', x: 2, y: 3 }); },
+      },
+      {
+        id: 'gtClerk', sprite: 'clerk', x: 10, y: 1, dir: 'down', move: 'still',
+        talk: function* () {
+          const stock = TERMINUS_MART_STOCK.filter(id => CD.items && CD.items.get(id));
+          if (stock.length) yield* CD.town.mart(stock);
+          else yield* U.say('The shelves are bare today.');
+        },
+      },
+      {
+        id: 'gtSteward', sprite: 'conductor',
+        look: { hatCol: '#8b5230', hatBand: '#f0d060', shirt: '#8b5230', shirt2: '#f0d060', buttons: '#f0d060' },
+        x: 6, y: 1, dir: 'down', move: 'still',
+        talk: function* () { yield* runGauntlet(); },
+      },
+    ];
+    lobby.interact = (x, y, cell) => {
+      if (!cell) return null;
+      if (cell.ch === 'Q') return CD.town.storage();
+      if (cell.ch === 'H') return U.say('The Grand Terminus restoration bay gleams with polished brass.');
+      if (cell.ch === 'E') return U.say('Championship-grade couplings, tonics, and jump-start packs line the counter.');
+      if (cell.ch === 'e') return U.say('A silver scale model of the Grand Terminus Express, honoring every inducted Champion.');
+      return null;
+    };
+  }
+
+  CD.terminus = {
+    GAUNTLET,
+    TERMINUS_MART_STOCK,
+    hasAllBadges,
+    runGauntlet,
+    inductHallOfConductors,
+    getActiveRun: () => activeRun,
+  };
 
   CD.encounters.wireTrainers();
 })(window.CD);

@@ -8,6 +8,9 @@
   const P = CD.pal;
   const lerp = (a, b, t) => a + (b - a) * t;
   const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+  function prefersReducedMotion() {
+    return !!(CD.ui && typeof CD.ui.prefersReducedMotion === 'function' && CD.ui.prefersReducedMotion());
+  }
 
   function ring(s, cx, cy, r, col, a, thick) {
     thick = thick || 1.2;
@@ -115,11 +118,18 @@
     } },
     ember: { len: 26, draw(s, f, c) { for (let i = 0; i < 7; i++) { const t = ease((f - i * 2) / 14); if (t <= 0 || t >= 1.01) continue; const x = lerp(c.a.x, c.b.x, t) + Math.sin(f * 0.6 + i) * 3, y = lerp(c.a.y, c.b.y, t) + (i - 3) * 2; s.ellipse(x, y, 2.4, 2.4, '#f8a040'); s.px(Math.round(x), Math.round(y), '#fff0a0'); } } },
     steam: { len: 34, draw(s, f, c) { for (let i = 0; i < 9; i++) { const t = (f - i * 2) / 18; if (t <= 0 || t > 1.4) continue; const tt = Math.min(1, t); const x = lerp(c.a.x, c.b.x, tt) + Math.sin(i * 2 + f * 0.3) * 4, y = lerp(c.a.y, c.b.y, tt) - 4 + Math.cos(i) * 5; puff(s, x, y, 3 + tt * 4, '#f4f0ea', Math.max(0, 0.9 - (t - 1) * 2)); } } },
-    burst: { len: 32, flash: 4, draw(s, f, c) { const t = f / 32; for (let k = 0; k < 3; k++) ring(s, c.b.x, c.b.y, 4 + (f - k * 4) * 2.2, k ? c.col : '#fff8d0', Math.max(0, 1 - t - k * 0.2), 2); if (f < 14) s.ellipseA(c.b.x, c.b.y, 4 + f * 1.4, 3 + f, '#fff8e0', 0.8 - f / 18); } },
+    burst: { len: 32, draw(s, f, c) { const t = f / 32; for (let k = 0; k < 3; k++) ring(s, c.b.x, c.b.y, 4 + (f - k * 4) * 2.2, k ? c.col : '#fff8d0', Math.max(0, 1 - t - k * 0.2), 2); if (f < 14) s.ellipseA(c.b.x, c.b.y, 4 + f * 1.4, 3 + f, '#fff8e0', 0.8 - f / 18); } },
     smoke: { len: 36, draw(s, f, c) { for (let i = 0; i < 12; i++) { const t = (f - i) / 24; if (t <= 0) continue; puff(s, c.b.x + (hash2(i, 2, 7) - 0.5) * 50 * Math.min(1, t * 1.5), c.b.y + (hash2(2, i, 7) - 0.5) * 24 - t * 8, 4 + t * 5, '#6a6470', Math.max(0, 0.85 - t * 0.6)); } } },
-    spark: { len: 24, lunge: 'tackle', draw(s, f, c) { if (f > 6) for (let i = 0; i < 3; i++) bolt(s, c.b.x - 14 + i * 12, c.b.y - 18, c.b.x - 8 + i * 10, c.b.y + 12, c.col, f + i * 7); } },
-    zap: { len: 22, draw(s, f, c) { const t = ease(f / 12); bolt(s, c.a.x, c.a.y - 10, lerp(c.a.x, c.b.x, t), lerp(c.a.y - 10, c.b.y, t), c.col, (f >> 1)); if (f > 12) ring(s, c.b.x, c.b.y, (f - 12) * 2.5, c.col, 1 - (f - 12) / 10); } },
-    bolt: { len: 30, flash: 3, draw(s, f, c) { if (f % 6 < 4) { bolt(s, c.b.x + 6, -4, c.b.x - 2, c.b.y, '#f8e060', f >> 2); bolt(s, c.b.x - 10, -4, c.b.x + 4, c.b.y + 4, '#f8e060', (f >> 2) + 9); } if (f > 8) ring(s, c.b.x, c.b.y, (f - 8) * 1.6, '#f8f0a0', 1 - (f - 8) / 22, 2); } },
+    spark: { len: 24, lunge: 'tackle', draw(s, f, c) { if (f > 6) for (let i = 0; i < 3; i++) bolt(s, c.b.x - 14 + i * 12, c.b.y - 18, c.b.x - 8 + i * 10, c.b.y + 12, c.col, prefersReducedMotion() ? i * 7 : f + i * 7); } },
+    zap: { len: 22, draw(s, f, c) { const t = ease(f / 12); bolt(s, c.a.x, c.a.y - 10, lerp(c.a.x, c.b.x, t), lerp(c.a.y - 10, c.b.y, t), c.col, prefersReducedMotion() ? 0 : (f >> 1)); if (f > 12) ring(s, c.b.x, c.b.y, (f - 12) * 2.5, c.col, 1 - (f - 12) / 10); } },
+    bolt: { len: 30, draw(s, f, c) {
+      const seed = prefersReducedMotion() ? 0 : (f >> 3);
+      if (f < 22) {
+        bolt(s, c.b.x + 6, -4, c.b.x - 2, c.b.y, '#f8e060', seed);
+        bolt(s, c.b.x - 10, -4, c.b.x + 4, c.b.y + 4, '#f8e060', seed + 9);
+      }
+      if (f > 8) ring(s, c.b.x, c.b.y, (f - 8) * 1.6, '#f8f0a0', 1 - (f - 8) / 22, 2);
+    } },
     beam: { len: 28, shake: 2, flash: 3, draw(s, f, c) {
       const t = ease(f / 10); const x1 = lerp(c.a.x, c.b.x, t), y1 = lerp(c.a.y, c.b.y, t);
       for (let w = -2; w <= 2; w++) s.line(c.a.x, c.a.y + w, x1, y1 + w, Math.abs(w) < 1 ? '#ffffff' : c.col);
@@ -156,7 +166,12 @@
       }
     } },
     glow: { len: 32, draw(s, f, c) { for (let i = 0; i < 8; i++) { const t = (f - i * 2) / 16; if (t <= 0 || t > 1.3) continue; const tt = Math.min(1, t); puff(s, lerp(c.a.x, c.b.x, tt) + Math.sin(i * 3) * 6, lerp(c.a.y, c.b.y, tt) + Math.cos(i * 2) * 6, 3, '#b8f060', Math.max(0, 0.9 - (t - 1) * 3)); } } },
-    flash: { len: 20, flash: 6, draw(s, f, c) { ring(s, c.b.x, c.b.y, f * 3, '#ffffff', 1 - f / 20, 2); } },
+    flash: { len: 20, draw(s, f, c) {
+      const reduced = prefersReducedMotion();
+      const r = reduced ? 16 : Math.min(28, 4 + f * 1.4);
+      const a = reduced ? 0.55 * (1 - f / 20) : 0.85 * (1 - f / 20);
+      ring(s, c.b.x, c.b.y, r, '#ffffff', a, 2);
+    } },
     drain: { len: 36, draw(s, f, c) { for (let i = 0; i < 8; i++) { const t = ease((f - i * 2) / 20); if (t <= 0 || t >= 1) continue; const x = lerp(c.b.x, c.a.x, t) + Math.sin(t * 6 + i) * 8, y = lerp(c.b.y, c.a.y, t) + Math.cos(t * 5 + i) * 6; sparkle(s, Math.round(x), Math.round(y), 2, '#b8f060'); } } },
     heal: { len: 34, draw(s, f, c) { for (let i = 0; i < 8; i++) { const y = c.a.y + 18 - ((f * 1.5 + i * 7) % 34), x = c.a.x - 18 + i * 5; sparkle(s, x, Math.round(y), 2, '#a8f0c0'); } } },
     brace: { len: 26, draw(s, f, c) { ring(s, c.a.x, c.a.y, 24 - Math.abs(13 - f), '#c8d8f0', 0.8, 2); } },
@@ -170,8 +185,13 @@
     brn: { len: 24, draw(s, f, c) { for (let i = 0; i < 6; i++) { const y = c.a.y + 10 - ((f * 1.5 + i * 7) % 24); s.ellipseA(c.a.x - 14 + i * 6, y, 2, 3, '#f06030', 0.9); } } },
     psn: { len: 24, draw(s, f, c) { for (let i = 0; i < 6; i++) { const y = c.a.y + 8 - ((f + i * 5) % 20); puff(s, c.a.x - 12 + i * 5, y, 2, '#a060d0', 0.8); } } },
     par: { len: 24, draw(s, f, c) {
-      const seed = f >> 1;
-      ring(s, c.a.x, c.a.y, 12 + (f % 4) * 2, '#f8e060', 0.45 * (1 - (f % 6) / 6), 1.1);
+      const reduced = prefersReducedMotion();
+      const seed = reduced ? 0 : (f >> 1);
+      if (reduced) {
+        ring(s, c.a.x, c.a.y, 14, '#f8e060', 0.4, 1.1);
+      } else {
+        ring(s, c.a.x, c.a.y, 12 + (f % 4) * 2, '#f8e060', 0.45 * (1 - (f % 6) / 6), 1.1);
+      }
       for (let i = 0; i < 3; i++) {
         const a0 = hash2(seed, i, 11) * Math.PI * 2;
         const a1 = a0 + 1.1 + hash2(i, seed, 12) * 0.9;
@@ -179,8 +199,8 @@
         bolt(s, c.a.x + Math.cos(a0) * rad, c.a.y + Math.sin(a0) * rad * 0.75, c.a.x + Math.cos(a1) * rad, c.a.y + Math.sin(a1) * rad * 0.75, i % 2 ? '#fff8a0' : '#f8e060', seed * 3 + i);
       }
       for (let i = 0; i < 6; i++) {
-        const a = i * Math.PI / 3 + f * 0.25;
-        const d = 10 + ((f * 2 + i * 5) % 14);
+        const a = i * Math.PI / 3 + (reduced ? 0 : f * 0.25);
+        const d = reduced ? 15 : 10 + ((f * 2 + i * 5) % 14);
         sparkle(s, Math.round(c.a.x + Math.cos(a) * d), Math.round(c.a.y + Math.sin(a) * d * 0.7), (f + i) % 3 === 0 ? 3 : 2, i % 2 ? '#ffffff' : '#f8e060');
       }
     } },

@@ -7,6 +7,7 @@ class MobileControls {
         this.inputHandler = inputHandler;
         this.isMobile = this.detectMobile();
         this.activeButtons = new Set();
+        this.unbinders = [];
 
         if (this.isMobile) {
             this.setupTouchControls();
@@ -15,18 +16,21 @@ class MobileControls {
     }
 
     detectMobile() {
-        return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
-               (window.innerWidth <= 768);
+        const ua = typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : '';
+        const width = typeof window !== 'undefined' && typeof window.innerWidth === 'number' ? window.innerWidth : Infinity;
+        return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) || width <= 768;
     }
 
     showMobileControls() {
-        const mobileControls = document.getElementById('mobile-controls');
+        const mobileControls = typeof document !== 'undefined' ? document.getElementById('mobile-controls') : null;
         if (mobileControls) {
             mobileControls.style.display = 'flex';
         }
     }
 
     setupTouchControls() {
+        if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+
         // D-Pad buttons
         ['up', 'down', 'left', 'right'].forEach(direction => {
             const button = document.getElementById(`btn-${direction}`);
@@ -39,77 +43,83 @@ class MobileControls {
         ['a', 'b', 'start', 'menu'].forEach(action => {
             const button = document.getElementById(`btn-${action}`);
             if (button) {
-                const key = button.getAttribute('data-key') || action;
+                const key = (typeof button.getAttribute === 'function' && button.getAttribute('data-key')) || action;
                 this.addTouchListeners(button, key);
             }
-        });
-
-        // Prevent default touch behavior on buttons
-        document.querySelectorAll('.dpad-btn, .action-btn').forEach(btn => {
-            btn.addEventListener('touchstart', (e) => e.preventDefault());
-            btn.addEventListener('touchend', (e) => e.preventDefault());
-            btn.addEventListener('touchmove', (e) => e.preventDefault());
         });
     }
 
     addTouchListeners(button, key) {
-        // Touch start
-        button.addEventListener('touchstart', (e) => {
-            e.preventDefault();
+        const a11y = typeof window !== 'undefined' ? window.ConductedA11y : null;
+        if (a11y && typeof a11y.bindAccessibleControl === 'function') {
+            const unbind = a11y.bindAccessibleControl(button, {
+                onPress: (e) => {
+                    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                    this.handleButtonPress(button, key);
+                },
+                onRelease: () => {
+                    this.handleButtonRelease(button, key);
+                }
+            });
+            this.unbinders.push(unbind);
+            return unbind;
+        }
+
+        // Safe fallback if ConductedA11y is absent
+        const onPress = (e) => {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
             this.handleButtonPress(button, key);
-        }, { passive: false });
-
-        // Touch end
-        button.addEventListener('touchend', (e) => {
-            e.preventDefault();
+        };
+        const onRelease = (e) => {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
             this.handleButtonRelease(button, key);
-        }, { passive: false });
-
-        // Touch cancel (when finger moves off button)
-        button.addEventListener('touchcancel', (e) => {
-            e.preventDefault();
-            this.handleButtonRelease(button, key);
-        }, { passive: false });
-
-        // Mouse support for testing on desktop
-        button.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            this.handleButtonPress(button, key);
-        });
-
-        button.addEventListener('mouseup', (e) => {
-            e.preventDefault();
-            this.handleButtonRelease(button, key);
-        });
-
-        button.addEventListener('mouseleave', (e) => {
-            this.handleButtonRelease(button, key);
-        });
+        };
+        button.addEventListener('pointerdown', onPress, { passive: false });
+        button.addEventListener('pointerup', onRelease);
+        button.addEventListener('pointercancel', onRelease);
+        button.addEventListener('blur', onRelease);
+        const unbind = () => {
+            if (typeof button.removeEventListener !== 'function') return;
+            button.removeEventListener('pointerdown', onPress, { passive: false });
+            button.removeEventListener('pointerup', onRelease);
+            button.removeEventListener('pointercancel', onRelease);
+            button.removeEventListener('blur', onRelease);
+        };
+        this.unbinders.push(unbind);
+        return unbind;
     }
 
     handleButtonPress(button, key) {
-        button.classList.add('active');
+        if (button && button.classList) button.classList.add('active');
         this.activeButtons.add(key);
 
         // Simulate key press in input handler
-        this.inputHandler.simulateKeyPress(key);
+        if (this.inputHandler) this.inputHandler.simulateKeyPress(key);
 
         // Haptic feedback on supported devices
-        if (navigator.vibrate) {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
             navigator.vibrate(10);
         }
     }
 
     handleButtonRelease(button, key) {
-        button.classList.remove('active');
+        if (button && button.classList) button.classList.remove('active');
         this.activeButtons.delete(key);
 
         // Simulate key release in input handler
-        this.inputHandler.simulateKeyRelease(key);
+        if (this.inputHandler) this.inputHandler.simulateKeyRelease(key);
     }
 
     isButtonActive(key) {
         return this.activeButtons.has(key);
+    }
+
+    destroy() {
+        while (this.unbinders.length) {
+            const fn = this.unbinders.pop();
+            if (typeof fn === 'function') fn();
+        }
+        this.activeButtons.clear();
     }
 }
 

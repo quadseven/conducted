@@ -36,7 +36,7 @@
     npc.dir = 'left';
     CD.audio.music(null);
     CD.audio.jingle('heal', CD.world.get(CD.state.map).music);
-    for (let i = 0; i < CD.state.party.length; i++) { CD.audio.sfx('select'); yield* E.wait(14); }
+    for (let i = 0; i < CD.state.party.length; i++) { CD.audio.sfx('steam'); yield* E.wait(14); }
     yield* E.wait(Math.round(CD.audio.jingleSeconds('heal') * 60));
     for (const t of CD.state.party) T.heal(t);
     CD.state.lastHeal = here;
@@ -48,30 +48,53 @@
 
   // Storage terminal: deposit and withdraw
   class BoxList {
-    constructor(title) { this.title = title; this.i = 0; this.top = 0; }
+    constructor(title, opts) {
+      this.opts = opts || {};
+      this.title = title;
+      this.i = 0;
+      this.top = 0;
+      this.motion = new U.WindowMotion({ mode: 'fadeSlide', animate: this.opts.animate !== false });
+      this.cursor = new U.CursorTrack(0);
+    }
+    get opaque() { return this.motion.settled(this.bornAt); }
+    enter() { this.motion.start(this.bornAt); }
+    tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
+      if (this.motion.closing) {
+        if (this.motion.stepClose()) this.done = true;
+        return;
+      }
       if (!a) return;
+      this.cursor.update();
       const n = CD.state.box.length + 1;
+      const prev = this.i;
       if (I.repeat.up) { this.i = (this.i + n - 1) % n; CD.audio.sfx('cursor'); }
       if (I.repeat.down) { this.i = (this.i + 1) % n; CD.audio.sfx('cursor'); }
-      if (this.i < this.top) this.top = this.i; if (this.i > this.top + 7) this.top = this.i - 7;
-      if (I.pressed.a) { CD.audio.sfx('select'); this.result = this.i < CD.state.box.length ? this.i : -1; this.done = true; }
-      else if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = -1; this.done = true; }
+      if (this.i !== prev) {
+        if (this.i < this.top) this.top = this.i;
+        if (this.i > this.top + 7) this.top = this.i - 7;
+        if (Math.abs(this.i - prev) > 1) this.cursor.snap(this.i - this.top);
+        else this.cursor.aim(this.i - this.top);
+      }
+      if (I.pressed.a) { CD.audio.sfx('select'); this.result = this.i < CD.state.box.length ? this.i : -1; this.motion.close(); }
+      else if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = -1; this.motion.close(); }
     }
     draw(s) {
-      s.clear('#c8d0d8');
-      U.frame(s, 4, 4, 232, 124);
-      F.draw(s, this.title + '  (' + CD.state.box.length + ' stored)', 12, 10, P.copperD);
-      const rows = CD.state.box.map(t => T.name(t) + '  L' + t.level).concat(['CANCEL']);
-      for (let r = 0; r < 8 && this.top + r < rows.length; r++) {
-        const y = 24 + r * 12, k = this.top + r;
-        F.draw(s, rows[k], 24, y, P.ink);
-        if (k === this.i) U.cursor(s, 14, y);
-      }
-      const t = CD.state.box[this.i];
-      if (t) s.blit(CD.trainArt.sprite(t.id, 'front'), 168, 40);
-      U.frame(s, 4, 128, 232, 28);
-      F.draw(s, t ? 'Take out ' + T.name(t) + '?' : 'Close the storage list.', 12, 138, P.ink);
+      this.motion.draw(s, 0, 0, CD.gfx.W, CD.gfx.H, dst => {
+        dst.clear('#c8d0d8');
+        U.frame(dst, 4, 4, 232, 124);
+        F.draw(dst, this.title + '  (' + CD.state.box.length + ' stored)', 12, 10, P.copperD);
+        const rows = CD.state.box.map(t => T.name(t) + '  L' + t.level).concat(['CANCEL']);
+        for (let r = 0; r < 8 && this.top + r < rows.length; r++) {
+          const y = 24 + r * 12, k = this.top + r;
+          F.draw(dst, rows[k], 24, y, P.ink);
+        }
+        U.cursor(dst, 14, 24 + Math.round(this.cursor.x * 12));
+        const t = CD.state.box[this.i];
+        if (t) dst.blit(CD.trainArt.sprite(t.id, 'front'), 168, 40);
+        U.frame(dst, 4, 128, 232, 28);
+        F.draw(dst, t ? 'Take out ' + T.name(t) + '?' : 'Close the storage list.', 12, 138, P.ink);
+      }, this.bornAt);
     }
   }
   function* storage() {
@@ -102,48 +125,112 @@
 
   // ---------- mart ----------
   class ShopList {
-    constructor(ids, mode) { this.ids = ids; this.mode = mode; this.i = 0; }
+    constructor(ids, mode, opts) {
+      this.opts = opts || {};
+      this.ids = ids;
+      this.mode = mode;
+      this.i = 0;
+      this._opened = false;
+      this.motion = new U.WindowMotion({ mode: 'fadeSlide', animate: this.opts.animate !== false });
+      this.cursor = new U.CursorTrack(0);
+    }
+    topRow() { return Math.max(0, Math.min(this.i - 3, this.ids.length + 1 - 6)); }
+    enter() {
+      if (this._opened) {
+        // Re-pushed beneath Qty: stay settled without replaying the open transition.
+        this.motion.animate = false;
+        this.motion.closing = false;
+        this.motion.done = false;
+        this.motion.start(this.bornAt);
+      } else {
+        this._opened = true;
+        this.motion.start(this.bornAt);
+      }
+    }
+    tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     price(id) { const p = CD.items.get(id).price; return this.mode === 'sell' ? Math.floor(p / 2) : p; }
     update(a) {
+      if (this.motion.closing) {
+        if (this.motion.stepClose()) this.done = true;
+        return;
+      }
       if (!a) return;
+      this.cursor.update();
       const n = this.ids.length + 1;
+      const prev = this.i;
       if (I.repeat.up) { this.i = (this.i + n - 1) % n; CD.audio.sfx('cursor'); }
       if (I.repeat.down) { this.i = (this.i + 1) % n; CD.audio.sfx('cursor'); }
-      if (I.pressed.a) { CD.audio.sfx('select'); this.result = this.i < this.ids.length ? this.ids[this.i] : null; this.done = true; }
-      else if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = null; this.done = true; }
+      if (this.i !== prev) {
+        const visRow = this.i - this.topRow();
+        if (Math.abs(this.i - prev) > 1) this.cursor.snap(visRow);
+        else this.cursor.aim(visRow);
+      }
+      if (I.pressed.a) {
+        CD.audio.sfx('select');
+        if (this.i < this.ids.length) {
+          this.result = this.ids[this.i];
+          this.done = true;
+        } else {
+          this.result = null;
+          this.motion.close();
+        }
+      } else if (I.pressed.b) {
+        CD.audio.sfx('cancel');
+        this.result = null;
+        this.motion.close();
+      }
     }
     draw(s) {
-      U.frame(s, 4, 4, 100, 20);
-      F.draw(s, '\x07' + CD.state.money, 12, 10, P.ink);
-      U.frame(s, 60, 26, 176, 84);
-      const rows = this.ids.concat(['__']);
-      const top = Math.max(0, Math.min(this.i - 3, rows.length - 6));
-      for (let r = 0; r < 6 && top + r < rows.length; r++) {
-        const k = top + r, id = rows[k], y = 34 + r * 12;
-        if (id === '__') F.draw(s, 'CANCEL', 78, y, P.ink);
-        else { F.draw(s, CD.items.name(id), 78, y, P.ink); F.drawRight(s, this.mode === 'sell' ? '\x08' + CD.state.bag[id] + '  \x07' + this.price(id) : '\x07' + this.price(id), 228, y, P.ink); }
-        if (k === this.i) U.cursor(s, 70, y);
-      }
-      U.frame(s, 4, 112, 232, 46);
-      const id = this.ids[this.i];
-      F.wrap(id ? CD.items.get(id).desc : 'Leave the counter.', 214).forEach((ln, j) => F.draw(s, ln, 12, 122 + j * 14, P.ink));
+      this.motion.draw(s, 0, 0, CD.gfx.W, CD.gfx.H, t => {
+        U.frame(t, 4, 4, 100, 20);
+        F.draw(t, '\x07' + CD.state.money, 12, 10, P.ink);
+        U.frame(t, 60, 26, 176, 84);
+        const rows = this.ids.concat(['__']);
+        const top = this.topRow();
+        for (let r = 0; r < 6 && top + r < rows.length; r++) {
+          const k = top + r, id = rows[k], y = 34 + r * 12;
+          if (id === '__') F.draw(t, 'CANCEL', 78, y, P.ink);
+          else { F.draw(t, CD.items.name(id), 78, y, P.ink); F.drawRight(t, this.mode === 'sell' ? '\x08' + CD.state.bag[id] + '  \x07' + this.price(id) : '\x07' + this.price(id), 228, y, P.ink); }
+        }
+        U.cursor(t, 70, 34 + Math.round(this.cursor.x * 12));
+        U.frame(t, 4, 112, 232, 46);
+        const id = this.ids[this.i];
+        F.wrap(id ? CD.items.get(id).desc : 'Leave the counter.', 214).forEach((ln, j) => F.draw(t, ln, 12, 122 + j * 14, P.ink));
+      }, this.bornAt);
     }
   }
   class Qty {
-    constructor(max, unit) { this.n = 1; this.max = Math.max(1, max); this.unit = unit; }
+    constructor(max, unit, opts) {
+      this.opts = opts || {};
+      this.n = 1;
+      this.max = Math.max(1, max);
+      this.unit = unit;
+      this.motion = new U.WindowMotion({ mode: 'fadeSlide', animate: this.opts.animate !== false });
+      this.cursor = new U.CursorTrack(0);
+    }
+    enter() { this.motion.start(this.bornAt); }
+    tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
+      if (this.motion.closing) {
+        if (this.motion.stepClose()) this.done = true;
+        return;
+      }
       if (!a) return;
-      if (I.repeat.up) { this.n = this.n >= this.max ? 1 : this.n + 1; CD.audio.sfx('cursor'); }
-      if (I.repeat.down) { this.n = this.n <= 1 ? this.max : this.n - 1; CD.audio.sfx('cursor'); }
-      if (I.repeat.right) { this.n = Math.min(this.max, this.n + 10); CD.audio.sfx('cursor'); }
-      if (I.repeat.left) { this.n = Math.max(1, this.n - 10); CD.audio.sfx('cursor'); }
-      if (I.pressed.a) { CD.audio.sfx('select'); this.result = this.n; this.done = true; }
-      if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = 0; this.done = true; }
+      this.cursor.update();
+      if (I.repeat.up) { this.n = this.n >= this.max ? 1 : this.n + 1; this.cursor.snap(-1); this.cursor.aim(0); CD.audio.sfx('cursor'); }
+      if (I.repeat.down) { this.n = this.n <= 1 ? this.max : this.n - 1; this.cursor.snap(1); this.cursor.aim(0); CD.audio.sfx('cursor'); }
+      if (I.repeat.right) { this.n = Math.min(this.max, this.n + 10); this.cursor.snap(-1); this.cursor.aim(0); CD.audio.sfx('cursor'); }
+      if (I.repeat.left) { this.n = Math.max(1, this.n - 10); this.cursor.snap(1); this.cursor.aim(0); CD.audio.sfx('cursor'); }
+      if (I.pressed.a) { CD.audio.sfx('select'); this.result = this.n; this.motion.close(); }
+      if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = 0; this.motion.close(); }
     }
     draw(s) {
-      U.frame(s, 136, 84, 100, 26, { paper: P.cream });
-      F.draw(s, '\x08' + String(this.n).padStart(2, '0'), 144, 93, P.ink);
-      F.drawRight(s, '\x07' + this.unit * this.n, 228, 93, P.ink);
+      this.motion.draw(s, 136, 84, 100, 26, (t, ox, oy) => {
+        U.frame(t, ox, oy, 100, 26, { paper: P.cream });
+        const dy = Math.round(this.cursor.x * 2);
+        F.draw(t, '\x08' + String(this.n).padStart(2, '0'), ox + 8, oy + 9 + dy, P.ink);
+        F.drawRight(t, '\x07' + this.unit * this.n, ox + 92, oy + 9, P.ink);
+      }, this.bornAt);
     }
   }
   function* mart(stock) {
@@ -183,5 +270,5 @@
     }
   }
 
-  CD.town = { spend, buy, sell, nurse, storage, mart, ShopList, BoxList };
+  CD.town = { spend, buy, sell, nurse, storage, mart, ShopList, BoxList, Qty };
 })(window.CD);
