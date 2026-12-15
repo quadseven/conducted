@@ -457,12 +457,53 @@ async function testRootWorkerRejectsInvalidPathsAndIsolatesState() {
 // Running synchronous tests/*.test.js suites via runAll preserves order/output and classifies non-sync suites safely.
 async function testRunAllPersistentRootOrderAndOutput() {
     assert.equal(isSyncRootSuite('tests/core-integrity.test.js'), true, 'synchronous root suite uses persistent root slot');
+    for (const mockTimerSuite of [
+        'tests/a11y-announcer.test.js',
+        'tests/input-guard.test.js',
+        'tests/runaway-a11y-controls.test.js',
+        'tests/runaway-motion-safety.test.js',
+        'tests/traindex-page.test.js',
+    ]) {
+        assert.equal(isSyncRootSuite(mockTimerSuite), true, mockTimerSuite + ' uses only local mock setTimeout stubs and pools on persistent root slot');
+    }
     assert.equal(isSyncRootSuite('tests/dispatch-logic.test.js'), false, 'node:test suite stays on one-shot run()');
     assert.equal(isSyncRootSuite('tests/test-runner-integrity.test.js'), false, 'worker_threads suite stays on one-shot run()');
-    assert.equal(isSyncRootSuite('tests/traindex-page.test.js'), false, 'timer suite stays on one-shot run()');
     assert.equal(isSyncRootSuite('tests/whiteout-defeat.test.js'), false, 'Promise suite stays on one-shot run()');
     assert.equal(isSyncRootSuite('copper/tests/smoke.test.js'), false, 'copper suite is not classified as root suite');
     assert.equal(isSyncRootSuite('tests/../package.json'), false, 'traversal path is rejected by isSyncRootSuite');
+
+    await withTempRootSuites(
+        {
+            mockProp: 'const env = { setTimeout: () => 0 };\n',
+            mockMethod: 'const env = { setTimeout() { return 0; } };\n',
+            mockMember: 'const clock = { setTimeout: () => 0 }; const env = { setTimeout: clock.setTimeout };\n',
+            directCall: 'setTimeout(() => {}, 0);\n',
+            globalCall: 'global.setTimeout(() => {}, 0);\n',
+            globalThisCall: 'globalThis.setTimeout(() => {}, 0);\n',
+            windowCall: 'window.setTimeout(() => {}, 0);\n',
+            selfCall: 'self.setTimeout(() => {}, 0);\n',
+            timersCall: 'timers.setTimeout(() => {}, 0);\n',
+            shorthand: 'const env = { setTimeout };\n',
+            bareRef: 'const fn = setTimeout;\n',
+            dotCall: 'setTimeout.call(null, () => {}, 0);\n',
+            mixedMockAndReal: 'const env = { setTimeout: () => 0 }; setTimeout(() => {}, 0);\n',
+        },
+        async fixtures => {
+            assert.equal(isSyncRootSuite(fixtures.mockProp), true, 'object property key setTimeout stub is pooled');
+            assert.equal(isSyncRootSuite(fixtures.mockMethod), true, 'object method setTimeout stub is pooled');
+            assert.equal(isSyncRootSuite(fixtures.mockMember), true, 'non-global member read clock.setTimeout is pooled');
+            assert.equal(isSyncRootSuite(fixtures.directCall), false, 'direct setTimeout(...) call stays one-shot');
+            assert.equal(isSyncRootSuite(fixtures.globalCall), false, 'global.setTimeout(...) stays one-shot');
+            assert.equal(isSyncRootSuite(fixtures.globalThisCall), false, 'globalThis.setTimeout(...) stays one-shot');
+            assert.equal(isSyncRootSuite(fixtures.windowCall), false, 'window.setTimeout(...) stays one-shot');
+            assert.equal(isSyncRootSuite(fixtures.selfCall), false, 'self.setTimeout(...) stays one-shot');
+            assert.equal(isSyncRootSuite(fixtures.timersCall), false, 'timers.setTimeout(...) stays one-shot');
+            assert.equal(isSyncRootSuite(fixtures.shorthand), false, 'shorthand { setTimeout } stays one-shot');
+            assert.equal(isSyncRootSuite(fixtures.bareRef), false, 'bare setTimeout reference stays one-shot');
+            assert.equal(isSyncRootSuite(fixtures.dotCall), false, 'setTimeout.call(...) stays one-shot');
+            assert.equal(isSyncRootSuite(fixtures.mixedMockAndReal), false, 'mixed mock stub + real setTimeout stays one-shot');
+        }
+    );
 
     await withTempRootSuites(
         {
