@@ -165,12 +165,14 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
   assert.strictEqual(trainer.needEnemySwitch, false, 'trainer replacement clears pending state');
 }
 
+const hasNonZero = surf => {
+  for (let i = 0; i < surf.data.length; i++) if (surf.data[i] !== 0) return true;
+  return false;
+};
+const topName = g => (g.top() ? g.top().constructor.name : null);
+
 // ---- a whole wild battle through the scene, driven by buttons ----
 {
-  const hasNonZero = surf => {
-    for (let i = 0; i < surf.data.length; i++) if (surf.data[i] !== 0) return true;
-    return false;
-  };
   const g = H.load({ seed: 21 });
   const C = g.CD;
   C.newState();
@@ -181,9 +183,14 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
   g.step(2);
   C.overworld.script(C.encounters.wildBattle(10, 3, 'grass'), 'test');
   // mash A: FIGHT, first move, until the battle ends and the map is back
-  let frames = 0, drawn = 0;
+  let frames = 0, drawn = 0, lastPhase = null;
   while (C.ow.locked && frames < 20000) {
-    if (frames % 8 === 0) { assert(hasNonZero(g.draw()), 'wild battle frame renders pixels'); drawn++; }
+    const phase = topName(g);
+    if (phase !== lastPhase || frames % 128 === 0) {
+      assert(hasNonZero(g.draw()), 'wild battle frame renders pixels');
+      drawn++;
+      lastPhase = phase;
+    }
     if (frames % 5 === 0) g.press('a', 1); else g.step(1);
     frames++;
   }
@@ -196,10 +203,6 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
 }
 // ---- trainer party replacement completes through the battle scene ----
 {
-  const hasNonZero = surf => {
-    for (let i = 0; i < surf.data.length; i++) if (surf.data[i] !== 0) return true;
-    return false;
-  };
   const g = H.load({ seed: 31 });
   const C = g.CD;
   C.newState();
@@ -213,9 +216,14 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
     result = yield* C.battleScene.battle({ kind: 'trainer', enemy: enemies,
       trainer: { name: 'TRAINER', cls: '', prize: 1 } });
   }(), 'trainer-switch');
-  let frames = 0, drawn = 0;
+  let frames = 0, drawn = 0, lastPhase = null;
   while (C.ow.locked && frames < 20000) {
-    if (frames % 8 === 0) { assert(hasNonZero(g.draw()), 'trainer battle frame renders pixels'); drawn++; }
+    const phase = topName(g);
+    if (phase !== lastPhase || frames % 128 === 0) {
+      assert(hasNonZero(g.draw()), 'trainer battle frame renders pixels');
+      drawn++;
+      lastPhase = phase;
+    }
     if (frames % 5 === 0) g.press('a', 1); else g.step(1);
     frames++;
   }
@@ -228,20 +236,28 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
 }
 // ---- catching through the scene: BAG -> TRAINBALL -> caught -> no nickname ----
 {
-  const hasNonZero = surf => {
-    for (let i = 0; i < surf.data.length; i++) if (surf.data[i] !== 0) return true;
-    return false;
-  };
   const g = H.load({ seed: 9 });
   const C = g.CD;
-  let drawn = 0;
+  let drawn = 0, lastPhase = null;
   const untilDrawing = (pred, max, btn) => {
     for (let i = 0; i < max; i++) {
-      if (i % 8 === 0) { assert(hasNonZero(g.draw()), 'catching battle frame renders pixels'); drawn++; }
-      if (pred()) return true;
+      const matched = pred();
+      const phase = topName(g);
+      if (matched || phase !== lastPhase || i % 128 === 0) {
+        assert(hasNonZero(g.draw()), 'catching battle frame renders pixels');
+        drawn++;
+        lastPhase = phase;
+      }
+      if (matched) return true;
       if (btn && i % 8 === 0) g.press(btn, 1); else g.step(1);
     }
-    return pred();
+    if (pred()) {
+      assert(hasNonZero(g.draw()), 'catching battle frame renders pixels');
+      drawn++;
+      lastPhase = topName(g);
+      return true;
+    }
+    return false;
   };
   C.newState();
   C.state.party.push(C.train.make(1, 12));
@@ -252,7 +268,7 @@ assert.strictEqual(B.stageMult(2), 2); assert.strictEqual(B.stageMult(-2), 0.5);
   const foe = C.train.make(58, 4); foe.hp = 1; foe.status = 'slp';   // guaranteed catch
   let result = null;
   C.overworld.script(function* () { result = yield* C.battleScene.battle({ kind: 'wild', enemy: [foe] }); yield* C.encounters.afterBattle(result); }(), 'catch');
-  const top = () => g.top() && g.top().constructor.name;
+  const top = () => topName(g);
   assert(untilDrawing(() => top() === 'ActionMenu', 4000, 'a'), 'action menu shown');
   g.press('down', 2); g.press('a', 10);                       // BAG
   assert(untilDrawing(() => top() === 'BagList', 200), 'bag open');

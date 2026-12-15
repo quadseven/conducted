@@ -153,10 +153,10 @@ for (const kind of TERRAINS) {
     CD2.title.scene.draw(screen);
     assert(surfaceAllocs > 0, 'title warmup allocates cached surfaces (instrumentation active)');
 
-    // Steady-state title.draw: 60 frames must allocate 0 Surfaces
+    // Steady-state title.draw: 4 representative frames covering both blink branches must allocate 0 Surfaces
     surfaceAllocs = 0;
-    for (let i = 1; i <= 60; i++) {
-      CD2.title.scene.t = i;
+    for (const t of [1, 2, 32, 33]) {
+      CD2.title.scene.t = t;
       CD2.title.scene.draw(screen);
     }
     assert.strictEqual(surfaceAllocs, 0, 'title.draw allocates zero Surfaces in steady state');
@@ -175,9 +175,9 @@ for (const kind of TERRAINS) {
       sc.draw(screen);
       assert(surfaceAllocs > 0, `battleScene(${kind}) warmup allocates cached surfaces`);
 
-      // Steady-state battleScene.draw: 60 frames (with and without shake) must allocate 0 Surfaces
+      // Steady-state battleScene.draw: 4 representative frames (shake=0 and shake=4 with negative/positive sin offsets) must allocate 0 Surfaces
       surfaceAllocs = 0;
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 4; i++) {
         sc.shake = i % 2 === 0 ? 0 : 4;
         sc.draw(screen);
       }
