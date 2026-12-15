@@ -151,7 +151,7 @@
       const prevReduced = computeReduced();
       osReduced = nextOs;
       mirrorToDocument();
-      if (mode === 'auto' || prevReduced !== computeReduced()) {
+      if (prevReduced !== computeReduced()) {
         notify();
       }
     }

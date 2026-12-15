@@ -161,10 +161,17 @@ function makeMockButton(id) {
   assert.equal(ctrl.prefersReducedMotion(), false);
   assert.equal(events.length, countBefore);
 
-  // Override to 'reduce' stays true even when OS is false
+  // Override to 'reduce' stays true even when OS flips, without spurious notifications
   ctrl.setMode('reduce');
   assert.equal(ctrl.prefersReducedMotion(), true);
   assert.equal(doc.documentElement.dataset.reducedMotion, 'true');
+
+  const countBeforeReduceOsChange = events.length;
+  mql.emitChange(true);
+  mql.emitChange(false);
+  assert.equal(ctrl.prefersReducedMotion(), true);
+  assert.equal(doc.documentElement.dataset.reducedMotion, 'true');
+  assert.equal(events.length, countBeforeReduceOsChange);
 
   unsub();
   unsub(); // idempotent
