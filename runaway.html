@@ -56,6 +56,8 @@
         }
         button:active, button.down { transform: translateY(2px); box-shadow: 0 1px 0 #0b1a16; }
         button small { display: block; font-size: 10px; opacity: .75; }
+        .panel button { padding: 6px 2px; }
+        .panel button small { opacity: 1; font-size: 9px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
         .power { color: var(--cream); background: linear-gradient(180deg, var(--power-top), var(--power-bottom)); }
         .brake { background: linear-gradient(180deg, #9a4336, #6b2a22); }
         .panel button.red { background: linear-gradient(180deg, #b8412f, #7d211d); }
@@ -249,12 +251,12 @@
                     <button type="button" data-act="reverse">REVERSE <small>when stopped</small></button>
                 </div>
                 <div class="panel">
-                    <button type="button" data-act="points-1" aria-label="Points 1" aria-pressed="false">1</button>
-                    <button type="button" data-act="points-2" aria-label="Points 2" aria-pressed="false">2</button>
-                    <button type="button" data-act="points-3" aria-label="Points 3" aria-pressed="false">3</button>
-                    <button type="button" data-act="gate-A" aria-label="Gate A" aria-pressed="false">A</button>
-                    <button type="button" data-act="gate-B" aria-label="Gate B" aria-pressed="false">B</button>
-                    <button type="button" data-act="gate-C" aria-label="Gate C" aria-pressed="false">C</button>
+                    <button type="button" data-act="points-1" aria-label="Points 1" aria-pressed="false">1 <small data-state>STR</small></button>
+                    <button type="button" data-act="points-2" aria-label="Points 2" aria-pressed="false">2 <small data-state>STR</small></button>
+                    <button type="button" data-act="points-3" aria-label="Points 3" aria-pressed="false">3 <small data-state>STR</small></button>
+                    <button type="button" data-act="gate-A" aria-label="Gate A" aria-pressed="false">A <small data-state>OPEN</small></button>
+                    <button type="button" data-act="gate-B" aria-label="Gate B" aria-pressed="false">B <small data-state>OPEN</small></button>
+                    <button type="button" data-act="gate-C" aria-label="Gate C" aria-pressed="false">C <small data-state>OPEN</small></button>
                 </div>
             </section>
         </div>

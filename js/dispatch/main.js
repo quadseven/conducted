@@ -456,7 +456,15 @@
         }
     }
 
-    function setMessage(str) { hud.msg.textContent = str; }
+    function syncMuteButton() {
+        if (!hud.mute) return;
+        hud.mute.textContent = sound.muted ? 'Sound off' : 'Sound on';
+        if (typeof hud.mute.setAttribute === 'function') {
+            hud.mute.setAttribute('aria-pressed', sound.muted ? 'true' : 'false');
+        }
+    }
+
+    function setMessage(str) { if (hud.msg) hud.msg.textContent = str; }
 
     function fitCanvas() {
         canvas.width = renderer.W;
@@ -524,25 +532,28 @@
         if (mode === 'title') {
             releaseAllHolds();
             setTitlePaused(!titlePaused);
+            setMessage(titlePaused ? 'Demo paused.' : 'Demo resumed.');
         } else if (mode === 'play') {
             releaseAllHolds();
             mode = 'pause';
             banner = { title: 'PAUSED', sub: 'PRESS P OR TAP TO RESUME' };
             sound.stop();
             syncPauseButton();
+            setMessage('Game paused.');
         } else if (mode === 'pause') {
             releaseAllHolds();
             mode = 'play';
             banner = null;
             sound.play(world.seed, 57);
             syncPauseButton();
+            setMessage('Game resumed.');
         }
     }
     function toggleMute() {
         sound.setMuted(!sound.muted);
         store.set('rj-muted', sound.muted ? '1' : '0');
-        hud.mute.textContent = sound.muted ? 'Sound off' : 'Sound on';
-        hud.mute.setAttribute('aria-pressed', sound.muted ? 'true' : 'false');
+        syncMuteButton();
+        setMessage(sound.muted ? 'Sound muted.' : 'Sound on.');
     }
     function primary() {
         sound.unlock();
@@ -802,7 +813,13 @@
         for (const ev of L.takeEvents(world)) {
             const res = juice.onEvent(ev, { world, sound, mode });
             switch (ev.type) {
-                case 'points': break;
+                case 'points': {
+                    const swTile = world.layout.switches.find(s => s.x === ev.x && s.y === ev.y);
+                    const num = swTile && swTile.sw ? swTile.sw.id.slice(1) : '';
+                    const label = num ? 'Points ' + num : 'Points';
+                    setMessage(label + (ev.diverge ? ' set to diverging.' : ' set to straight.'));
+                    break;
+                }
                 case 'locked': setMessage('Those points are locked: a train is standing on them.'); break;
                 case 'gate': sound.fx(ev.red ? 'gateRed' : 'gateGreen'); setMessage('Gate ' + ev.id + (ev.red ? ' closed: passenger trains will wait.' : ' open: passenger trains may cross.')); break;
                 case 'station': sound.fx('station'); break;
@@ -944,28 +961,40 @@
         const key = [mode, titlePaused ? '1' : '0', round, world.score, best, world.onTime, pv.toFixed(1), rv.toFixed(1), warn ? [...warn].join('') : '', gateKey, switchKey].join('|');
         if (key === lastHud) return;
         lastHud = key;
-        hud.round.textContent = mode === 'title' ? '-' : String(round);
-        hud.score.textContent = String(world.score);
-        hud.best.textContent = String(Math.max(best, world.score));
-        hud.onTime.textContent = world.onTime + ' / ' + (world.onTime + world.late);
-        hud.engine.textContent = (pv * 12).toFixed(0) + ' km/h';
-        hud.runaway.textContent = r ? (r.coupled ? 'coupled' : r.stopped ? 'stopped' : (rv * 12).toFixed(0) + ' km/h') : '-';
-        hud.engineBar.style.width = Math.min(100, pv / 5.5 * 100) + '%';
-        hud.runawayBar.style.width = Math.min(100, rv / 5.5 * 100) + '%';
+        if (hud.round) hud.round.textContent = mode === 'title' ? '-' : String(round);
+        if (hud.score) hud.score.textContent = String(world.score);
+        if (hud.best) hud.best.textContent = String(Math.max(best, world.score));
+        if (hud.onTime) hud.onTime.textContent = world.onTime + ' / ' + (world.onTime + world.late);
+        if (hud.engine) hud.engine.textContent = (pv * 12).toFixed(0) + ' km/h';
+        if (hud.runaway) hud.runaway.textContent = r ? (r.coupled ? 'coupled' : r.stopped ? 'stopped' : (rv * 12).toFixed(0) + ' km/h') : '-';
+        if (hud.engineBar && hud.engineBar.style) hud.engineBar.style.width = Math.min(100, pv / 5.5 * 100) + '%';
+        if (hud.runawayBar && hud.runawayBar.style) hud.runawayBar.style.width = Math.min(100, rv / 5.5 * 100) + '%';
+        const query = typeof document.querySelector === 'function' ? sel => document.querySelector(sel) : () => null;
         for (const id of ['A', 'B', 'C']) {
-            const b = document.querySelector('[data-act="gate-' + id + '"]');
+            const b = query('[data-act="gate-' + id + '"]');
             const g = world.layout.gates.find(q => q.id === id);
             if (b && g) {
-                b.classList.toggle('red', g.red);
-                b.classList.toggle('warn', !!(warn && warn.has(id)));
-                b.setAttribute('aria-pressed', g.red ? 'true' : 'false');
+                const isWarn = !!(warn && warn.has(id));
+                if (b.classList) {
+                    b.classList.toggle('red', g.red);
+                    b.classList.toggle('warn', isWarn);
+                }
+                if (typeof b.setAttribute === 'function') {
+                    b.setAttribute('aria-pressed', g.red ? 'true' : 'false');
+                }
+                const stateEl = typeof b.querySelector === 'function' ? b.querySelector('[data-state]') : null;
+                if (stateEl) stateEl.textContent = g.red ? 'SHUT' : (isWarn ? 'WARN' : 'OPEN');
             }
         }
         for (const t of world.layout.switches) {
-            const b = document.querySelector('[data-act="points-' + t.sw.id.slice(1) + '"]');
+            const b = query('[data-act="points-' + t.sw.id.slice(1) + '"]');
             if (b) {
-                b.classList.toggle('diverge', t.sw.diverge);
-                b.setAttribute('aria-pressed', t.sw.diverge ? 'true' : 'false');
+                if (b.classList) b.classList.toggle('diverge', t.sw.diverge);
+                if (typeof b.setAttribute === 'function') {
+                    b.setAttribute('aria-pressed', t.sw.diverge ? 'true' : 'false');
+                }
+                const stateEl = typeof b.querySelector === 'function' ? b.querySelector('[data-state]') : null;
+                if (stateEl) stateEl.textContent = t.sw.diverge ? 'DIV' : 'STR';
             }
         }
     }
@@ -985,8 +1014,7 @@
     }
 
     attract();
-    hud.mute.textContent = sound.muted ? 'Sound off' : 'Sound on';
-    hud.mute.setAttribute('aria-pressed', sound.muted ? 'true' : 'false');
+    syncMuteButton();
     requestAnimationFrame(loop);
     api.mounted = {
         juice,
