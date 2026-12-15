@@ -120,6 +120,22 @@ function resolveStaticFile(rootDir, rawUrl) {
 
 function startStaticServer(rootDir) {
   const cleanRoot = path.resolve(rootDir);
+  const fileCache = new Map();
+  let closed = false;
+
+  function sendCached(req, res, entry) {
+    res.writeHead(200, {
+      'Content-Type': entry.contentType,
+      'Content-Length': entry.body.length,
+      'Cache-Control': 'public, max-age=60',
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    res.end(entry.body);
+  }
+
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -135,31 +151,35 @@ function startStaticServer(rootDir) {
         return;
       }
 
+      const cached = fileCache.get(filePath);
+      if (cached) {
+        sendCached(req, res, cached);
+        return;
+      }
+
       fs.stat(filePath, (statErr, stat) => {
         if (statErr || !stat.isFile()) {
           res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('Not Found');
           return;
         }
-        const ext = path.extname(filePath).toLowerCase();
-        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-        res.writeHead(200, {
-          'Content-Type': contentType,
-          'Content-Length': stat.size,
-          'Cache-Control': 'no-store',
-        });
-        if (req.method === 'HEAD') {
-          res.end();
-          return;
-        }
-        const stream = fs.createReadStream(filePath);
-        stream.on('error', () => {
-          if (!res.headersSent) {
+        fs.readFile(filePath, (readErr, body) => {
+          if (readErr) {
+            console.error('static_server_read_error', { filePath, err: String((readErr && readErr.code) || 'UNKNOWN') });
             res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end();
+            return;
           }
-          res.end();
+          const ext = path.extname(filePath).toLowerCase();
+          const entry = {
+            contentType: MIME_TYPES[ext] || 'application/octet-stream',
+            body,
+          };
+          if (!closed) {
+            fileCache.set(filePath, entry);
+          }
+          sendCached(req, res, entry);
         });
-        stream.pipe(res);
       });
     });
 
@@ -167,10 +187,10 @@ function startStaticServer(rootDir) {
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
       const baseUrl = 'http://127.0.0.1:' + addr.port;
-      let closed = false;
       function close() {
         if (closed) return Promise.resolve();
         closed = true;
+        fileCache.clear();
         return new Promise(done => {
           if (typeof server.closeAllConnections === 'function') {
             server.closeAllConnections();
