@@ -104,6 +104,13 @@ const WorldArt = (() => {
     { roof: '#594c72', roofLight: '#8778a2', brick: '#9a6b55', brass: '#edc859' }
   ];
 
+  const DISTRICT_PALETTES = DISTRICTS.map(overrides =>
+    overrides ? Object.freeze(Object.assign({}, BASE, overrides)) : null
+  );
+
+  const MAP_META_CACHE = new Map();
+  const MAP_META_CACHE_MAX = 256;
+
   function hash(x, y, salt = 0) {
     let n = Math.imul(x + 41, 374761393) ^ Math.imul(y + 73, 668265263) ^ Math.imul(salt + 7, 1274126177);
     n = Math.imul(n ^ (n >>> 13), 1274126177);
@@ -159,20 +166,43 @@ const WorldArt = (() => {
     return null;
   }
 
-  function districtNumber(map) {
+  function mapMeta(map) {
     const id = mapId(map);
+    let meta = MAP_META_CACHE.get(id);
+    if (meta !== undefined) return meta;
     const match = id.match(/(?:City|Route|Gym)(\d+)/i);
-    if (match) return Math.max(1, Math.min(8, Number(match[1])));
-    if (/Coal/i.test(id)) return 1;
-    if (/Piston|Lab|House|Depot|Mart/i.test(id)) return 2;
-    if (/Terminus/i.test(id)) return 8;
-    return 4;
+    const district = match
+      ? Math.max(1, Math.min(8, Number(match[1])))
+      : /Coal/i.test(id) ? 1
+      : /Piston|Lab|House|Depot|Mart/i.test(id) ? 2
+      : /Terminus/i.test(id) ? 8
+      : 4;
+    const isIndoor = /Gym|House|Depot|Mart|Lab|Terminus|Museum/i.test(id);
+    const isCity = /City\d|PistonTown|CoalHarbor/i.test(id);
+    const isRoute = /Route\d/i.test(id);
+    const isPistonTown = /PistonTown/i.test(id);
+    const isCoalHarbor = /CoalHarbor$/i.test(id);
+    const isCoalHarborGym = /CoalHarborGym/i.test(id);
+    const isCoalHarborAny = /CoalHarbor/i.test(id);
+    const isRoute1 = /^Route1$/i.test(id);
+    const isGymOrTerminus = /Gym|Terminus/i.test(id);
+    const cls = `${district}${isIndoor ? 'i' : ''}${isCity ? 'c' : ''}${isRoute ? 'r' : ''}${isGymOrTerminus ? 'g' : ''}`;
+    meta = Object.freeze({
+      district, isIndoor, isCity, isRoute, isPistonTown,
+      isCoalHarbor, isCoalHarborGym, isCoalHarborAny, isRoute1, isGymOrTerminus, cls
+    });
+    if (MAP_META_CACHE.size >= MAP_META_CACHE_MAX) {
+      MAP_META_CACHE.delete(MAP_META_CACHE.keys().next().value);
+    }
+    MAP_META_CACHE.set(id, meta);
+    return meta;
   }
 
-  function palette(map) { return Object.assign({}, BASE, DISTRICTS[districtNumber(map)]); }
-  function indoor(map) { return /Gym|House|Depot|Mart|Lab|Terminus|Museum/i.test(mapId(map)); }
-  function city(map) { return /City\d|PistonTown|CoalHarbor/i.test(mapId(map)); }
-  function route(map) { return /Route\d/i.test(mapId(map)); }
+  function districtNumber(map) { return mapMeta(map).district; }
+  function palette(map) { return DISTRICT_PALETTES[mapMeta(map).district]; }
+  function indoor(map) { return mapMeta(map).isIndoor; }
+  function city(map) { return mapMeta(map).isCity; }
+  function route(map) { return mapMeta(map).isRoute; }
   function tileAt(map, x, y) {
     const resolved = resolveMap(map);
     if (!resolved || typeof resolved !== 'object' || !resolved.tiles || x < 0 || y < 0 || x >= resolved.width || y >= resolved.height) return -1;
@@ -180,9 +210,9 @@ const WorldArt = (() => {
   }
   function same(map, x, y, ids) { return ids.includes(tileAt(map, x, y)); }
   function pathAt(map, x, y) {
-    const id = mapId(map), tile = tileAt(map, x, y);
-    if (/PistonTown/i.test(id)) return tile === 139 || tile === 140;
-    if (/^Route1$/i.test(id)) return tile === 1 || tile === 4;
+    const meta = mapMeta(map), tile = tileAt(map, x, y);
+    if (meta.isPistonTown) return tile === 139 || tile === 140;
+    if (meta.isRoute1) return tile === 1 || tile === 4;
     return tile === 3 || tile === 6 || tile === 12;
   }
 
@@ -334,10 +364,10 @@ const WorldArt = (() => {
   function isBuildingCell(map, tx, ty) {
     const resolved = resolveMap(map);
     if (!resolved || typeof resolved !== 'object' || !resolved.tiles) return false;
-    const id = mapId(resolved);
+    const meta = mapMeta(resolved);
     const tile = tileAt(resolved, tx, ty);
-    const buildingTile = tile === 0 || (/CoalHarbor/i.test(id) && tile === 5) || (/PistonTown/i.test(id) && tile === 163);
-    if (!city(resolved) || !buildingTile) return false;
+    const buildingTile = tile === 0 || (meta.isCoalHarborAny && tile === 5) || (meta.isPistonTown && tile === 163);
+    if (!meta.isCity || !buildingTile) return false;
     if (tx <= 1 || ty <= 1 || tx >= resolved.width - 2 || ty >= resolved.height - 2) return false;
     return true;
   }
@@ -397,7 +427,7 @@ const WorldArt = (() => {
     const p = painter(ctx, sx, sy, size), c = palette(map), seed = seedAt(tx, ty, 11);
     p.r(c.pathDark, 0, 0, 16, 16); p.r(c.path, 1, 1, 15, 15);
     p.r(c.pathLight, 1, 1, 14, 1); p.r(c.pathDark, 0, 15, 16, 1);
-    if (/Gym|Terminus/i.test(mapId(map))) {
+    if (mapMeta(map).isGymOrTerminus) {
       p.r(c.iron, 0, 0, 1, 16); p.r(c.brass, 1, 1, 1, 14);
       if (((tx + ty) & 3) === 0) p.r(c.brass, 7, 7, 2, 2);
     } else if (seed % 7 === 0) p.r(c.pathLight, 10, 4, 2, 1);
@@ -761,19 +791,17 @@ const WorldArt = (() => {
   };
 
   function tilePainter(tile, map) {
-    const id = mapId(map);
-    if (/PistonTown/i.test(id) && PISTON_TOWN_PAINTERS[tile]) return PISTON_TOWN_PAINTERS[tile];
-    if (/CoalHarbor$/i.test(id) && tile === 5) return buildingCell;
-    if (/CoalHarborGym/i.test(id) && tile === 5) return interiorWall;
-    if (indoor(map) && (tile === 1 || tile === 3)) return drawInteriorFloor;
+    const meta = mapMeta(map);
+    if (meta.isPistonTown && PISTON_TOWN_PAINTERS[tile]) return PISTON_TOWN_PAINTERS[tile];
+    if (meta.isCoalHarbor && tile === 5) return buildingCell;
+    if (meta.isCoalHarborGym && tile === 5) return interiorWall;
+    if (meta.isIndoor && (tile === 1 || tile === 3)) return drawInteriorFloor;
     return TILE_PAINTERS[tile] || drawGrass;
   }
 
   // Everything about the map a painter reads besides the cell's neighbours.
   function mapClass(map) {
-    const id = mapId(map);
-    return [districtNumber(map), indoor(map) ? 'i' : '', city(map) ? 'c' : '', route(map) ? 'r' : '',
-      /Gym|Terminus/i.test(id) ? 'g' : ''].join('');
+    return mapMeta(map).cls;
   }
 
   function neighbourMask(map, tx, ty, test) {

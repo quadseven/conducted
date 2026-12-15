@@ -387,4 +387,109 @@ test('UI panels draw a pixel frame in the art-direction palette', () => {
     assert.equal(screen.ops.filter(op => op[0] === 'strokeRect').length, 0, 'no anti-aliased stroke outline');
 });
 
+test('WorldArt.palette returns frozen cached palettes for all 8 districts and default fallback', () => {
+    const baseExpected = {
+        ink: '#172e2b', deepInk: '#0c1d1c', grass: '#76ad54', grassLight: '#9acb65',
+        grassDark: '#467b43', turf: '#5b984b', leaf: '#2f6b48', leafLight: '#57934d',
+        leafDark: '#1d4c3d', trunk: '#6f4329', path: '#d5c08c', pathLight: '#ead7a4',
+        pathDark: '#a68c60', stone: '#8f9586', stoneLight: '#c2c6ae', stoneDark: '#5e675f',
+        water: '#2e83a0', waterLight: '#72c6c3', waterDark: '#1c596f', wood: '#7d4b2a',
+        woodLight: '#b47b42', iron: '#4a5961', steel: '#b9c4bd', brass: '#d4a63a',
+        roof: '#2e6661', roofLight: '#4d8b7b', brick: '#9b6348', plaster: '#ead8ac',
+        window: '#59aeb8', flowerA: '#f4c857', flowerB: '#e96d74', shadow: 'rgba(16,30,28,.28)'
+    };
+    const districtOverrides = {
+        1: { roof: '#334f58', roofLight: '#5f7b7d', brick: '#735747', grass: '#6f9c52' },
+        2: { roof: '#356e66', roofLight: '#58a08a', brick: '#a56242', brass: '#d49a3b' },
+        3: { roof: '#4b5158', roofLight: '#747b7a', brick: '#8b4f3d', path: '#b9a37d' },
+        4: { roof: '#376956', roofLight: '#5d9e72', grass: '#73aa58', flowerA: '#f2d35e' },
+        5: { roof: '#4c6585', roofLight: '#7795b5', grass: '#86b66a', path: '#d8cbab' },
+        6: { roof: '#48664a', roofLight: '#78945d', grass: '#798f4d', brass: '#b9d65a' },
+        7: { roof: '#3d6476', roofLight: '#69a3aa', path: '#b9c4be', steel: '#d2e0dd' },
+        8: { roof: '#594c72', roofLight: '#8778a2', brick: '#9a6b55', brass: '#edc859' }
+    };
+
+    for (let d = 1; d <= 8; d++) {
+        const expected = Object.assign({}, baseExpected, districtOverrides[d]);
+        const cityPal = WorldArt.palette(`City${d}`);
+        assert.ok(Object.isFrozen(cityPal), `district ${d} palette is frozen`);
+        assert.deepEqual(Object.assign({}, cityPal), expected, `district ${d} palette has exact color keys`);
+        assert.strictEqual(WorldArt.palette(`Route${d}`), cityPal, `Route${d} shares district ${d} palette reference`);
+        assert.strictEqual(WorldArt.palette(`Gym${d}`), cityPal, `Gym${d} shares district ${d} palette reference`);
+        assert.strictEqual(WorldArt.palette({ id: `City${d}` }), cityPal, `object map shares district ${d} palette reference`);
+    }
+
+    assert.strictEqual(WorldArt.palette('CoalHarbor'), WorldArt.palette('City1'), 'CoalHarbor maps to district 1');
+    assert.strictEqual(WorldArt.palette('CoalHarborGym'), WorldArt.palette('City1'), 'CoalHarborGym maps to district 1');
+    assert.strictEqual(WorldArt.palette('PistonTown'), WorldArt.palette('City2'), 'PistonTown maps to district 2');
+    assert.strictEqual(WorldArt.palette('Terminus'), WorldArt.palette('City8'), 'Terminus maps to district 8');
+    assert.strictEqual(WorldArt.palette('City0'), WorldArt.palette('City1'), 'district clamps low to 1');
+    assert.strictEqual(WorldArt.palette('City99'), WorldArt.palette('City8'), 'district clamps high to 8');
+
+    const fallback = WorldArt.palette('City4');
+    for (const input of ['UnknownMap', '', null, undefined, {}, { name: '' }, 42]) {
+        const pal = WorldArt.palette(input);
+        assert.ok(Object.isFrozen(pal), `fallback palette is frozen for ${String(input)}`);
+        assert.strictEqual(pal, fallback, `fallback maps to district 4 for ${String(input)}`);
+    }
+});
+
+test('WorldArt.tileKey and paintWorldTile stay consistent across representative maps and cache eviction', () => {
+    const makeGridMap = (id, fillTile = 1) => ({
+        id,
+        width: 8,
+        height: 8,
+        tiles: Array.from({ length: 8 }, () => Array(8).fill(fillTile))
+    });
+
+    const cases = [
+        { label: 'PistonTown', map: WORLD_MAPS.PistonTown || makeGridMap('PistonTown', 139), tiles: [139, 140, 163, 226, 227, 132] },
+        { label: 'CoalHarbor', map: WORLD_MAPS.CoalHarbor || makeGridMap('CoalHarbor', 5), tiles: [0, 1, 3, 5] },
+        { label: 'CoalHarborGym', map: WORLD_MAPS.CoalHarborGym || makeGridMap('CoalHarborGym', 5), tiles: [0, 1, 3, 5, 12] },
+        { label: 'Route1', map: WORLD_MAPS.Route1, tiles: [1, 2, 3, 4, 6, 7] },
+        { label: 'Terminus', map: makeGridMap('Terminus', 1), tiles: [0, 1, 3, 12] },
+        { label: 'UnknownString', map: 'UnknownMapName', tiles: [0, 1, 3, 5] },
+        { label: 'NullMap', map: null, tiles: [0, 1, 3, 5] },
+        { label: 'EmptyObject', map: {}, tiles: [0, 1, 3, 5] },
+        { label: 'NameOnlyObject', map: { name: 'CoalHarbor' }, tiles: [0, 1, 5] }
+    ];
+    for (let d = 1; d <= 8; d++) {
+        cases.push({ label: `City${d}`, map: WORLD_MAPS[`City${d}`] || makeGridMap(`City${d}`, 0), tiles: [0, 1, 3, 6, 12] });
+    }
+
+    const canvas = fakeCanvas(300, 150, { flat: true });
+    const snapshot = [];
+    for (const c of cases) {
+        for (const tile of c.tiles) {
+            const options = { map: c.map, clock: 0.25 };
+            const key = WorldArt.tileKey(tile, 3, 3, TILE, options);
+            canvas.ctx.reset();
+            WorldArt.paintWorldTile(canvas.ctx, tile, 0, 0, TILE, 3, 3, options);
+            snapshot.push({ label: c.label, map: c.map, tile, key, ops: canvas.ops.slice() });
+        }
+    }
+
+    // Verify specific map classifications reflected in keys
+    assert.ok(WorldArt.tileKey(139, 3, 3, TILE, { map: 'PistonTown' }).includes(':drawPath:2c:'), 'PistonTown tile 139 uses drawPath and class 2c');
+    assert.ok(WorldArt.tileKey(5, 3, 3, TILE, { map: 'CoalHarbor' }).includes(':buildingCell:1c:'), 'CoalHarbor tile 5 uses buildingCell and class 1c');
+    assert.ok(WorldArt.tileKey(5, 3, 3, TILE, { map: 'CoalHarborGym' }).includes(':interiorWall:1icg:'), 'CoalHarborGym tile 5 uses interiorWall and class 1icg');
+    assert.ok(WorldArt.tileKey(1, 3, 3, TILE, { map: 'Terminus' }).includes(':drawInteriorFloor:8ig:'), 'Terminus tile 1 uses drawInteriorFloor and class 8ig');
+    assert.ok(WorldArt.tileKey(1, 3, 3, TILE, { map: null }).includes(':drawGrass:4:'), 'null map uses default district 4');
+
+    // Fill and overflow the 256-entry mapMeta cache to exercise eviction
+    for (let i = 0; i < 300; i++) {
+        WorldArt.palette(`SyntheticMap_${i}`);
+    }
+
+    // Re-check all cases after cache eviction to confirm identical keys and paint ops
+    for (const item of snapshot) {
+        const options = { map: item.map, clock: 0.25 };
+        const keyAfter = WorldArt.tileKey(item.tile, 3, 3, TILE, options);
+        assert.equal(keyAfter, item.key, `${item.label} tile ${item.tile} key unchanged after cache eviction`);
+        canvas.ctx.reset();
+        WorldArt.paintWorldTile(canvas.ctx, item.tile, 0, 0, TILE, 3, 3, options);
+        assert.ok(sameOps(canvas.ops, item.ops), `${item.label} tile ${item.tile} paint ops unchanged after cache eviction`);
+    }
+});
+
 console.log('All sprite atlas tests passed');
