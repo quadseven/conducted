@@ -1,13 +1,358 @@
-// Runaway Junction: browser shell. Fixed 60 Hz simulation, keyboard and
-// touch input, the HUD, and the bridge from game events to sound and
-// particles. The rules live in logic.js, the pixels in art.js.
-(function () {
+// Runaway Junction: browser shell and tactile juice controller. Fixed 60 Hz
+// simulation, keyboard and touch input, the HUD, and the bridge from game
+// events to sound, hitstop, screen-shake, sparks, and switch feedback.
+// The rules live in logic.js, the pixels in art.js.
+(function (root, factory) {
+    if (typeof module === 'object' && module.exports) {
+        module.exports = factory(
+            require('./logic.js'),
+            require('./art.js'),
+            require('./sound.js')
+        );
+    } else {
+        root.DispatchMain = factory(root.DispatchLogic, root.DispatchArt, root.DispatchSound);
+    }
+})(typeof self !== 'undefined' ? self : this, function (L, A, S) {
     'use strict';
-    const L = window.DispatchLogic, A = window.DispatchArt, S = window.DispatchSound;
+
     const T = A.T;
     const STEP = 1 / 60;
 
+    const JUICE_CONFIG = {
+        HITSTOP: {
+            crash: 0.08,
+            couple: 0.035,
+            emergencyBrake: 0.025,
+            arriveOnTime: 0.02
+        },
+        SHAKE: {
+            crash: { duration: 0.5, amp: 8 },
+            couple: { duration: 0.16, amp: 3 },
+            emergencyBrake: { duration: 0.14, amp: 2.5 },
+            arriveOnTime: { duration: 0.1, amp: 2 },
+            caught: { duration: 0.16, amp: 2.5 }
+        },
+        FLASH: {
+            crash: { duration: 0.18, alpha: 0.45 },
+            couple: { duration: 0.1, alpha: 0.22 },
+            arriveOnTime: { duration: 0.1, alpha: 0.18 },
+            caught: { duration: 0.14, alpha: 0.22 }
+        },
+        SPARK: {
+            maxSparks: 96,
+            brakeMinSpeed: 1.0,
+            emergencyBrakeMinSpeed: 1.8,
+            junctionMinSpeed: 1.5,
+            collisionCount: 24,
+            arriveCount: 8,
+            lifeMin: 0.16,
+            lifeMax: 0.42
+        },
+        SWITCH_PULSE_DURATION: 0.24,
+        BRAKE_COOLDOWN: 0.35
+    };
+
+    function warn(msg, err) {
+        if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+            console.warn('[DispatchMain] ' + msg, err);
+        }
+    }
+
+    function detectReducedMotion(win) {
+        const target = win !== undefined ? win : (typeof window !== 'undefined' ? window : null);
+        if (!target || typeof target.matchMedia !== 'function') return false;
+        try {
+            const mql = target.matchMedia('(prefers-reduced-motion: reduce)');
+            return Boolean(mql && mql.matches);
+        } catch (err) {
+            warn('prefers-reduced-motion check failed:', err);
+            return false;
+        }
+    }
+
+    function createJuice(opts) {
+        const cfg = opts || {};
+        const rand = typeof cfg.rng === 'function' ? cfg.rng : Math.random;
+        const juice = {
+            reducedMotion: Boolean(cfg.reducedMotion),
+            hitstop: 0,
+            shakeTime: 0,
+            shakeDuration: 0,
+            shakeAmp: 0,
+            flash: null,
+            switchPulses: [],
+            sparks: [],
+            streak: 0,
+            brakeCooldown: 0,
+            wasBraking: false,
+            trainHeadTiles: new Map()
+        };
+
+        juice.reset = function (resetOpts) {
+            const keepStreak = Boolean(resetOpts && resetOpts.keepStreak);
+            juice.hitstop = 0;
+            juice.shakeTime = 0;
+            juice.shakeDuration = 0;
+            juice.shakeAmp = 0;
+            juice.flash = null;
+            juice.switchPulses = [];
+            juice.sparks = [];
+            juice.brakeCooldown = 0;
+            juice.wasBraking = false;
+            juice.trainHeadTiles.clear();
+            if (!keepStreak) juice.streak = 0;
+        };
+
+        juice.setReducedMotion = function (enabled) {
+            juice.reducedMotion = Boolean(enabled);
+            if (juice.reducedMotion) {
+                juice.shakeTime = 0;
+                juice.shakeDuration = 0;
+                juice.shakeAmp = 0;
+                juice.flash = null;
+                juice.switchPulses = [];
+                juice.sparks = [];
+            }
+        };
+
+        juice.triggerHitstop = function (duration) {
+            if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) {
+                juice.hitstop = Math.max(juice.hitstop, duration);
+            }
+        };
+
+        juice.triggerShake = function (duration, amp) {
+            if (juice.reducedMotion) return;
+            if (!(duration > 0) || !(amp > 0)) return;
+            if (amp > juice.shakeAmp || juice.shakeTime <= 0) {
+                juice.shakeAmp = amp;
+            }
+            juice.shakeDuration = Math.max(juice.shakeDuration, duration);
+            juice.shakeTime = Math.max(juice.shakeTime, duration);
+        };
+
+        juice.triggerFlash = function (color, duration, peakAlpha) {
+            if (juice.reducedMotion) return;
+            if (!(duration > 0) || !(peakAlpha > 0)) return;
+            juice.flash = { color, age: 0, duration, peakAlpha };
+        };
+
+        juice.triggerSwitchPulse = function (x, y, diverge, locked) {
+            if (juice.reducedMotion) return;
+            for (let i = juice.switchPulses.length - 1; i >= 0; i--) {
+                if (juice.switchPulses[i].x === x && juice.switchPulses[i].y === y) {
+                    juice.switchPulses.splice(i, 1);
+                }
+            }
+            juice.switchPulses.push({
+                x,
+                y,
+                age: 0,
+                duration: JUICE_CONFIG.SWITCH_PULSE_DURATION,
+                diverge: Boolean(diverge),
+                locked: Boolean(locked)
+            });
+        };
+
+        juice.emitSparks = function (x, y, count, speedScale, dirAngle) {
+            if (juice.reducedMotion || !(count > 0)) return 0;
+            const room = Math.max(0, JUICE_CONFIG.SPARK.maxSparks - juice.sparks.length);
+            const n = Math.min(Math.floor(count), room);
+            if (n <= 0) return 0;
+            const scale = Math.max(0.25, Math.min(2.0, typeof speedScale === 'number' && Number.isFinite(speedScale) ? speedScale : 1));
+            const lifeSpan = JUICE_CONFIG.SPARK.lifeMax - JUICE_CONFIG.SPARK.lifeMin;
+            for (let i = 0; i < n; i++) {
+                const ang = typeof dirAngle === 'number' && Number.isFinite(dirAngle)
+                    ? dirAngle + (rand() - 0.5) * 1.4
+                    : rand() * Math.PI * 2;
+                const spd = (18 + rand() * 44) * scale;
+                juice.sparks.push({
+                    x: x + (rand() - 0.5) * 4,
+                    y: y + (rand() - 0.5) * 4,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd - 12 * scale,
+                    age: 0,
+                    life: JUICE_CONFIG.SPARK.lifeMin + rand() * lifeSpan
+                });
+            }
+            return n;
+        };
+
+        juice.onEvent = function (ev, ctx) {
+            if (!ev) return { streak: juice.streak };
+            const sound = ctx && ctx.sound;
+            const world = ctx && ctx.world;
+            switch (ev.type) {
+                case 'points':
+                    if (sound) sound.fx('points');
+                    juice.triggerSwitchPulse(ev.x, ev.y, ev.diverge, false);
+                    break;
+                case 'locked':
+                    if (sound) sound.fx('locked');
+                    juice.triggerSwitchPulse(ev.x, ev.y, false, true);
+                    break;
+                case 'arrive':
+                    if (ev.onTime) {
+                        juice.streak += 1;
+                        if (sound) sound.fx('arrive', { onTime: true, streak: juice.streak });
+                        juice.triggerHitstop(JUICE_CONFIG.HITSTOP.arriveOnTime);
+                        juice.triggerShake(JUICE_CONFIG.SHAKE.arriveOnTime.duration, JUICE_CONFIG.SHAKE.arriveOnTime.amp);
+                        juice.triggerFlash(A.P.gold, JUICE_CONFIG.FLASH.arriveOnTime.duration, JUICE_CONFIG.FLASH.arriveOnTime.alpha);
+                        if (world && world.layout && world.layout.portals) {
+                            const portal = world.layout.portals.find(q => q.line === ev.line && q.role === 'out');
+                            if (portal) {
+                                juice.emitSparks((portal.x + 0.5) * T, (portal.y + 0.5) * T, JUICE_CONFIG.SPARK.arriveCount, 0.85);
+                            }
+                        }
+                    } else {
+                        juice.streak = 0;
+                        if (sound) sound.fx('arrive', { onTime: false, streak: 0 });
+                    }
+                    break;
+                case 'couple':
+                    if (sound) sound.fx('couple');
+                    juice.triggerHitstop(JUICE_CONFIG.HITSTOP.couple);
+                    juice.triggerShake(JUICE_CONFIG.SHAKE.couple.duration, JUICE_CONFIG.SHAKE.couple.amp);
+                    juice.triggerFlash(A.P.gold, JUICE_CONFIG.FLASH.couple.duration, JUICE_CONFIG.FLASH.couple.alpha);
+                    break;
+                case 'caught':
+                case 'secured':
+                    juice.triggerShake(JUICE_CONFIG.SHAKE.caught.duration, JUICE_CONFIG.SHAKE.caught.amp);
+                    juice.triggerFlash(A.P.gold, JUICE_CONFIG.FLASH.caught.duration, JUICE_CONFIG.FLASH.caught.alpha);
+                    break;
+                case 'crash':
+                    juice.streak = 0;
+                    juice.triggerHitstop(JUICE_CONFIG.HITSTOP.crash);
+                    juice.triggerShake(JUICE_CONFIG.SHAKE.crash.duration, JUICE_CONFIG.SHAKE.crash.amp);
+                    juice.triggerFlash(A.P.red, JUICE_CONFIG.FLASH.crash.duration, JUICE_CONFIG.FLASH.crash.alpha);
+                    juice.emitSparks((ev.x || 0) * T, (ev.y || 0) * T, JUICE_CONFIG.SPARK.collisionCount, 1.5);
+                    break;
+                default:
+                    break;
+            }
+            return { streak: juice.streak };
+        };
+
+        juice.onStepTrains = function (world) {
+            if (!world) return;
+            const p = world.player;
+            const isBraking = Boolean(p && p.throttle < 0 && p.speed >= JUICE_CONFIG.SPARK.brakeMinSpeed);
+            if (isBraking) {
+                if (!juice.wasBraking && juice.brakeCooldown <= 0 && p.speed >= JUICE_CONFIG.SPARK.emergencyBrakeMinSpeed) {
+                    juice.triggerHitstop(JUICE_CONFIG.HITSTOP.emergencyBrake);
+                    juice.triggerShake(JUICE_CONFIG.SHAKE.emergencyBrake.duration, JUICE_CONFIG.SHAKE.emergencyBrake.amp);
+                    juice.brakeCooldown = JUICE_CONFIG.BRAKE_COOLDOWN;
+                }
+                const ratio = Math.min(1, p.speed / L.TUNING.playerMax);
+                if (rand() < 0.35 + ratio * 0.65) {
+                    const pose = L.carPoses(p)[0];
+                    const count = Math.max(1, Math.round(ratio * 3));
+                    juice.emitSparks(pose.x * T, pose.y * T, count, 0.45 + ratio * 0.9, pose.angle + Math.PI);
+                }
+            }
+            juice.wasBraking = isBraking;
+
+            const r = world.runaway;
+            if (r && !r.coupled && r.speed > 2.8 && rand() < (r.speed - 2.5) * 0.12) {
+                const pt = L.pointBack(r, r.cars - 0.2);
+                juice.emitSparks(pt.x * T, pt.y * T, 1, r.speed / L.TUNING.playerMax);
+            }
+
+            const liveIds = new Set();
+            for (const tr of world.trains || []) {
+                liveIds.add(tr.id);
+                const h = tr.path[tr.path.length - 1];
+                const k = L.key(h.x, h.y);
+                const prev = juice.trainHeadTiles.get(tr.id);
+                if (prev !== undefined && prev !== k) {
+                    const tile = world.layout.tiles.get(k);
+                    if (tile && tile.kind === 'switch' && tr.speed >= JUICE_CONFIG.SPARK.junctionMinSpeed) {
+                        const ratio = Math.min(1.5, tr.speed / L.TUNING.playerMax);
+                        const count = Math.max(2, Math.round(2 + ratio * 6));
+                        juice.emitSparks((h.x + 0.5) * T, (h.y + 0.5) * T, count, 0.7 + ratio * 0.7);
+                    }
+                }
+                juice.trainHeadTiles.set(tr.id, k);
+            }
+            for (const id of juice.trainHeadTiles.keys()) {
+                if (!liveIds.has(id)) juice.trainHeadTiles.delete(id);
+            }
+        };
+
+        juice.update = function (dt) {
+            if (!(dt > 0)) return;
+            if (juice.hitstop > 0) juice.hitstop = Math.max(0, juice.hitstop - dt);
+            if (juice.brakeCooldown > 0) juice.brakeCooldown = Math.max(0, juice.brakeCooldown - dt);
+            if (juice.shakeTime > 0) {
+                juice.shakeTime = Math.max(0, juice.shakeTime - dt);
+                if (juice.shakeTime === 0) {
+                    juice.shakeDuration = 0;
+                    juice.shakeAmp = 0;
+                }
+            }
+            if (juice.flash) {
+                juice.flash.age += dt;
+                if (juice.flash.age >= juice.flash.duration) juice.flash = null;
+            }
+            for (const pulse of juice.switchPulses) pulse.age += dt;
+            juice.switchPulses = juice.switchPulses.filter(pulse => pulse.age < pulse.duration);
+            for (const sp of juice.sparks) {
+                sp.age += dt;
+                sp.x += sp.vx * dt;
+                sp.y += sp.vy * dt;
+                sp.vy += 45 * dt;
+                sp.vx *= 0.96;
+            }
+            juice.sparks = juice.sparks.filter(sp => sp.age < sp.life);
+        };
+
+        juice.isHitstopActive = function () {
+            return juice.hitstop > 0;
+        };
+
+        juice.getShakeOffset = function () {
+            if (juice.reducedMotion || juice.shakeTime <= 0 || juice.shakeDuration <= 0 || juice.shakeAmp <= 0) {
+                return { x: 0, y: 0 };
+            }
+            const decay = Math.max(0, Math.min(1, juice.shakeTime / juice.shakeDuration));
+            const mag = juice.shakeAmp * decay;
+            return {
+                x: (rand() * 2 - 1) * mag,
+                y: (rand() * 2 - 1) * mag
+            };
+        };
+
+        juice.getRenderState = function () {
+            if (juice.reducedMotion) {
+                return { flash: null, switchPulses: [], sparks: [] };
+            }
+            const flash = juice.flash
+                ? {
+                    color: juice.flash.color,
+                    alpha: juice.flash.peakAlpha * Math.max(0, 1 - juice.flash.age / juice.flash.duration)
+                }
+                : null;
+            const switchPulses = juice.switchPulses.map(pulse => ({
+                x: pulse.x,
+                y: pulse.y,
+                t: pulse.duration > 0 ? pulse.age / pulse.duration : 1,
+                diverge: pulse.diverge,
+                locked: pulse.locked
+            }));
+            return { flash, switchPulses, sparks: juice.sparks };
+        };
+
+        return juice;
+    }
+
+    // ------------------------------------------------------------------
+    // Browser shell (runs only when the Runaway Junction DOM is present)
+
+    const api = { JUICE_CONFIG, detectReducedMotion, createJuice, mounted: null };
+    if (typeof document === 'undefined' || typeof window === 'undefined') return api;
     const canvas = document.getElementById('rj-canvas');
+    if (!canvas || typeof canvas.getContext !== 'function') return api;
+
     const ctx = canvas.getContext('2d');
     const $ = id => document.getElementById(id);
     const hud = {
@@ -17,19 +362,31 @@
     };
 
     const store = {
-        get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
-        set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode: keep going without it */ } }
+        get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (err) { warn('localStorage.getItem failed:', err); return d; } },
+        set(k, v) { try { localStorage.setItem(k, v); } catch (err) { warn('localStorage.setItem failed:', err); } }
     };
 
     const sound = new S.Sound();
     sound.setMuted(store.get('rj-muted', '0') === '1');
+
+    const juice = createJuice({ reducedMotion: detectReducedMotion(window) });
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        try {
+            const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+            if (mql && typeof mql.addEventListener === 'function') {
+                mql.addEventListener('change', e => juice.setReducedMotion(e.matches));
+            }
+        } catch (err) {
+            warn('prefers-reduced-motion listener failed:', err);
+        }
+    }
 
     let mode = 'title';
     let world = null, renderer = null, image = null;
     let round = 1, best = +store.get('rj-best', '0') || 0;
     let banner = null;            // { title, sub, color, until }
     let modeTimer = 0;
-    let chuffPhase = 0, shake = 0;
+    let chuffPhase = 0;
     const held = { power: false, brake: false };
     const popups = [];
 
@@ -43,6 +400,8 @@
 
     function attract() {
         mode = 'title';
+        juice.reset();
+        popups.length = 0;
         world = L.createWorld({ seed: 1 + Math.floor(Math.random() * 9999), player: false, runaway: false });
         renderer = new A.Renderer(world.layout, 5);
         fitCanvas();
@@ -53,11 +412,15 @@
     function startGame() {
         sound.unlock();
         round = 1;
-        newRound(0);
+        juice.reset();
+        newRound(0, false);
     }
 
-    function newRound(score) {
+    function newRound(score, keepStreak) {
         const seed = 1 + Math.floor(Math.random() * 99999);
+        juice.reset({ keepStreak: Boolean(keepStreak) });
+        popups.length = 0;
+        chuffPhase = 0;
         world = L.createWorld({ round, seed, score });
         renderer = new A.Renderer(world.layout, 5);
         fitCanvas();
@@ -132,19 +495,19 @@
         const r = canvas.getBoundingClientRect();
         const tx = (e.clientX - r.left) / r.width * world.layout.width;
         const ty = (e.clientY - r.top) / r.height * world.layout.height;
-        let best = null, bd = 1.7;
-        const consider = (d, act) => { if (d < bd) { bd = d; best = act; } };
+        let bestAct = null, bd = 1.7;
+        const consider = (d, act) => { if (d < bd) { bd = d; bestAct = act; } };
         for (const t of world.layout.switches) consider(Math.hypot(t.x + 0.5 - tx, t.y + 0.5 - ty), () => L.toggleSwitch(world, t.x, t.y));
         for (const g of world.layout.gates) {
             const spots = g.cells.map(([x, y]) => [x + 0.5, y + 0.5]).concat(g.signals.map(s => [s.x + 0.5, s.y + 0.5]));
             for (const [x, y] of spots) consider(Math.hypot(x - tx, y - ty), () => L.toggleGate(world, g.id));
         }
-        if (best) best();
+        if (bestAct) bestAct();
     });
 
     for (const btn of document.querySelectorAll('[data-hold]')) {
         const k = btn.getAttribute('data-hold');
-        const on = e => { e.preventDefault(); sound.unlock(); held[k] = true; btn.classList.add('down'); if (btn.setPointerCapture) try { btn.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ } };
+        const on = e => { e.preventDefault(); sound.unlock(); held[k] = true; btn.classList.add('down'); if (btn.setPointerCapture) try { btn.setPointerCapture(e.pointerId); } catch (err) { warn('setPointerCapture failed:', err); } };
         const off = () => { held[k] = false; btn.classList.remove('down'); };
         btn.addEventListener('pointerdown', on);
         btn.addEventListener('pointerup', off);
@@ -168,6 +531,7 @@
     function popup(x, y, str, color) { popups.push({ x: x * T, y: y * T, str, color, age: 0 }); }
 
     function burst(x, y) {
+        if (juice.reducedMotion) return;
         const px = x * T, py = y * T;
         for (let i = 0; i < 40; i++) {
             const a = Math.random() * Math.PI * 2, v = 10 + Math.random() * 50;
@@ -177,20 +541,22 @@
 
     function handleEvents() {
         for (const ev of L.takeEvents(world)) {
+            const res = juice.onEvent(ev, { world, sound, mode });
             switch (ev.type) {
-                case 'points': sound.fx('points'); break;
-                case 'locked': sound.fx('locked'); setMessage('Those points are locked: a train is standing on them.'); break;
+                case 'points': break;
+                case 'locked': setMessage('Those points are locked: a train is standing on them.'); break;
                 case 'gate': sound.fx(ev.red ? 'gateRed' : 'gateGreen'); setMessage('Gate ' + ev.id + (ev.red ? ' closed: passenger trains will wait.' : ' open: passenger trains may cross.')); break;
                 case 'station': sound.fx('station'); break;
                 case 'arrive': {
-                    sound.fx('arrive', ev.onTime);
                     const p = world.layout.portals.find(q => q.line === ev.line && q.role === 'out');
-                    if (p && mode === 'play') popup(p.x + (p.side === 1 ? -0.5 : 1), p.y + 0.5, ev.onTime ? '+100' : '+40 LATE', ev.onTime ? A.P.gold : A.P.amber);
+                    if (p && mode === 'play') {
+                        const label = ev.onTime ? (res.streak >= 2 ? '+100 X' + res.streak : '+100') : '+40 LATE';
+                        popup(p.x + (p.side === 1 ? -0.5 : 1), p.y + 0.5, label, ev.onTime ? A.P.gold : A.P.amber);
+                    }
                     break;
                 }
                 case 'couple':
-                    sound.fx('couple');
-                    renderer.particles.emit({ kind: 'ring', x: ev.x * T, y: ev.y * T, vx: 0, vy: 0, life: 0.6 });
+                    if (!juice.reducedMotion) renderer.particles.emit({ kind: 'ring', x: ev.x * T, y: ev.y * T, vx: 0, vy: 0, life: 0.6 });
                     setMessage('Coupled! Hold BRAKE to bring her to a stand.');
                     break;
                 case 'caught':
@@ -206,7 +572,6 @@
                     sound.fx('crash');
                     sound.stop();
                     burst(ev.x, ev.y);
-                    shake = 0.5;
                     mode = 'over';
                     modeTimer = 1.2;
                     if (world.score > best) { best = world.score; store.set('rj-best', String(best)); }
@@ -226,6 +591,11 @@
     let clock = 0;
     function tick() {
         clock += STEP;
+        if (juice.isHitstopActive()) {
+            juice.update(STEP);
+            renderer.particles.update(STEP);
+            return;
+        }
         if (mode === 'title') {
             L.step(world, STEP);
             L.takeEvents(world);
@@ -236,6 +606,7 @@
             p.throttle = mode === 'clear' ? -1 : held.power && !held.brake ? 1 : held.brake ? -1 : 0;
             L.step(world, STEP);
             handleEvents();
+            juice.onStepTrains(world);
             // engine smoke and chuffs follow the driving wheels
             chuffPhase += p.speed * STEP * 2.2;
             if (chuffPhase >= 1) {
@@ -245,11 +616,6 @@
                 const fx = pose.x * T + Math.cos(pose.angle) * 5, fy = pose.y * T + Math.sin(pose.angle) * 5;
                 renderer.particles.emit({ kind: 'smoke', x: fx, y: fy, vx: (Math.random() - 0.5) * 6, vy: -8, life: 0.9 + p.throttle * 0.4, size: 2 + (p.throttle > 0 ? 1 : 0) });
             }
-            const r = world.runaway;
-            if (r && !r.coupled && r.speed > 2.8 && Math.random() < (r.speed - 2.5) * 0.12) {
-                const pt = L.pointBack(r, r.cars - 0.2);
-                renderer.particles.emit({ kind: 'spark', x: pt.x * T + (Math.random() - 0.5) * 8, y: pt.y * T + (Math.random() - 0.5) * 8, vx: (Math.random() - 0.5) * 30, vy: -20 * Math.random(), life: 0.3 });
-            }
             for (const tr of world.trains) {
                 const h = tr.path[tr.path.length - 1];
                 const tile = world.layout.tiles.get(L.key(h.x, h.y));
@@ -258,20 +624,21 @@
                     renderer.particles.emit({ kind: 'sand', x: pt.x * T + (Math.random() - 0.5) * 8, y: pt.y * T, vx: (Math.random() - 0.5) * 20, vy: -15, life: 0.4 });
                 }
             }
+            const r = world.runaway;
             if (mode === 'play') sound.setIntensity(r && !r.coupled ? (r.speed - 1) / 3.5 : 0.15);
             if (mode === 'clear') {
                 modeTimer -= STEP;
-                if (modeTimer <= 0) { round++; newRound(world.score); }
+                if (modeTimer <= 0) { round++; newRound(world.score, true); }
             }
         } else if (mode === 'over') {
             modeTimer -= STEP;
             if (modeTimer <= 0 && !banner) banner = { title: 'WRECKED', sub: 'SCORE ' + world.score + '  -  TAP OR ENTER TO RETRY', color: A.P.red };
         }
+        juice.update(STEP);
         renderer.particles.update(STEP);
         for (const p of popups) { p.age += STEP; p.y -= 10 * STEP; }
         while (popups.length && popups[0].age > 1.4) popups.shift();
         if (banner && banner.until != null) { banner.until -= STEP; if (banner.until <= 0) banner = null; }
-        if (shake > 0) shake -= STEP;
     }
 
     // ------------------------------------------------------------------
@@ -281,18 +648,25 @@
         const p = world.player;
         const hint = mode === 'play' && p ? L.nextFacingSwitch(world, p) : null;
         const warn = mode === 'play' ? L.gatesAtRisk(world, world.runaway, 7) : null;
+        const fx = juice.getRenderState();
         const frame = renderer.draw({
             time: clock,
             trains: world.trains,
             hint,
             warnGates: warn,
             dim: mode === 'pause' || (mode === 'over' && banner),
-            banner: banner && banner.title, sub: banner && banner.sub, bannerColor: banner && banner.color
+            banner: banner && banner.title, sub: banner && banner.sub, bannerColor: banner && banner.color,
+            switchPulses: fx.switchPulses,
+            sparks: fx.sparks,
+            flash: fx.flash
         });
         for (const pp of popups) A.text(frame, pp.str, Math.round(pp.x - A.textWidth(pp.str, 1) / 2), Math.round(pp.y), pp.color, 1, A.P.outline);
         image.data.set(new Uint8ClampedArray(frame.data.buffer));
         ctx.putImageData(image, 0, 0);
-        canvas.style.transform = shake > 0 ? 'translate(' + ((Math.random() - 0.5) * 8).toFixed(1) + 'px,' + ((Math.random() - 0.5) * 8).toFixed(1) + 'px)' : '';
+        const sh = juice.getShakeOffset();
+        canvas.style.transform = (sh.x !== 0 || sh.y !== 0)
+            ? 'translate(' + sh.x.toFixed(1) + 'px,' + sh.y.toFixed(1) + 'px)'
+            : '';
         updateHud(warn);
     }
 
@@ -338,4 +712,6 @@
     attract();
     hud.mute.textContent = sound.muted ? 'Sound off' : 'Sound on';
     requestAnimationFrame(loop);
-})();
+    api.mounted = { juice };
+    return api;
+});
