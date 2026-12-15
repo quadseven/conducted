@@ -204,6 +204,38 @@
   }
 
   // ---------- menus drawn over the battle ----------
+  const ACTION_LABELS = ['FIGHT', 'TRAINS', 'BAG', 'RUN'];
+  const STAT_ROWS = [['MAX HP', 'hp'], ['ATTACK', 'atk'], ['DEFENSE', 'def'], ['SPEED', 'spd'], ['SPECIAL', 'spc']];
+  const STATUS_LABELS = { brn: 'overheating', psn: 'corroding', par: 'shorted out', slp: 'idling', conf: 'confused' };
+
+  function safeTrainName(t, fallback) {
+    if (!t) return fallback || '';
+    if (typeof t.nick === 'string' && t.nick.trim()) return t.nick.trim();
+    const sp = CD.species && typeof CD.species.get === 'function' ? CD.species.get(t.id) : null;
+    if (sp && typeof sp.name === 'string' && sp.name.trim()) return sp.name.trim();
+    return fallback || '';
+  }
+
+  function announceSettledHp(sc, si, to, max) {
+    const shown = sc && sc.shown ? sc.shown[si] : null;
+    const train = shown ? shown.t : null;
+    const rawMax = train && train.stats ? train.stats.hp : max;
+    if (!Number.isFinite(to) || !Number.isFinite(rawMax) || rawMax <= 0) return;
+    const settled = Math.max(0, Math.round(to));
+    const maxHp = Math.max(1, Math.round(rawMax));
+    const name = safeTrainName(train, si === 0 ? 'Your train' : 'Enemy train');
+    if (si === 0) {
+      if (settled > 0 && to <= max / 5) {
+        U.announceAssertive(`Low HP! ${name} HP ${settled} of ${maxHp}`);
+      } else {
+        U.announcePolite(`${name} HP ${settled} of ${maxHp}`);
+      }
+    } else {
+      const pct = settled <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((settled / maxHp) * 100)));
+      U.announcePolite(`${name} HP ${pct}%`);
+    }
+  }
+
   class ActionMenu {
     constructor(sc, name) {
       this.sc = sc;
@@ -212,7 +244,13 @@
       this.motion = new U.WindowMotion({ mode: 'slideRight' });
       this.cursor = new U.CursorTrack(this.i % 2, this.i >> 1);
     }
-    enter() { this.motion.start(this.bornAt); }
+    enter() { this.motion.start(this.bornAt); this.announceCurrent(true); }
+    announceCurrent(isEntry) {
+      const label = ACTION_LABELS[this.i];
+      if (!label) return;
+      const cleanName = typeof this.name === 'string' ? this.name.trim() : '';
+      U.announcePolite(isEntry && cleanName ? `What will ${cleanName} do? ${label}` : label);
+    }
     tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
       if (this.motion.closing) {
@@ -221,8 +259,8 @@
       }
       if (!a) return;
       this.cursor.update();
-      if (I.repeat.left || I.repeat.right) { this.i ^= 1; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); }
-      if (I.repeat.up || I.repeat.down) { this.i ^= 2; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); }
+      if (I.repeat.left || I.repeat.right) { this.i ^= 1; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); this.announceCurrent(false); }
+      if (I.repeat.up || I.repeat.down) { this.i ^= 2; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); this.announceCurrent(false); }
       if (I.pressed.a) {
         CD.audio.sfx('select');
         ActionMenu.last = this.i;
@@ -237,8 +275,7 @@
       F.draw(s, this.name + ' do?', 12, 137, P.ink);
       this.motion.draw(s, 124, 112, 112, 46, (t, ox, oy) => {
         U.frame(t, ox, oy, 112, 46, { paper: P.cream });
-        const labels = ['FIGHT', 'TRAINS', 'BAG', 'RUN'];
-        labels.forEach((l, i) => {
+        ACTION_LABELS.forEach((l, i) => {
           const x = ox + 16 + (i % 2) * 50, y = oy + 11 + (i >> 1) * 16;
           F.draw(t, l, x, y, P.ink);
         });
@@ -254,7 +291,19 @@
       this.motion = new U.WindowMotion({ mode: 'slideRight', animate: opts.animate !== false });
       this.cursor = new U.CursorTrack(this.i % 2, this.i >> 1);
     }
-    enter() { this.motion.start(this.bornAt); }
+    enter() { this.motion.start(this.bornAt); this.announceCurrent(); }
+    announceCurrent() {
+      const moves = this.t && Array.isArray(this.t.moves) ? this.t.moves : null;
+      const m = moves ? moves[this.i] : null;
+      if (!m || typeof m.name !== 'string' || !m.name.trim()) return;
+      const name = m.name.trim();
+      const mv = CD.moves && typeof CD.moves.get === 'function' ? CD.moves.get(name) : null;
+      const typePart = mv && mv.type ? `, ${mv.type} type` : '';
+      const curPP = Number.isFinite(m.pp) ? m.pp : null;
+      const maxPP = Number.isFinite(m.max) ? m.max : (mv && Number.isFinite(mv.pp) ? mv.pp : null);
+      const ppPart = curPP !== null ? (maxPP !== null ? `, ${curPP} of ${maxPP} PP` : `, ${curPP} PP`) : '';
+      U.announcePolite(`${name}${typePart}${ppPart}`);
+    }
     tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
       if (this.motion.closing) {
@@ -264,12 +313,12 @@
       if (!a) return;
       this.cursor.update();
       const n = this.t.moves.length;
-      const mv = d => { const j = this.i ^ d; if (j < n) { this.i = j; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); } };
+      const mv = d => { const j = this.i ^ d; if (j < n) { this.i = j; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); this.announceCurrent(); } };
       if (I.repeat.left || I.repeat.right) mv(1);
       if (I.repeat.up || I.repeat.down) mv(2);
       if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = -1; this.motion.close(); }
       else if (I.pressed.a) {
-        if (this.t.moves[this.i].pp <= 0 && this.t.moves.some(m => m.pp > 0)) { CD.audio.sfx('bump'); this.noPP = 40; return; }
+        if (this.t.moves[this.i].pp <= 0 && this.t.moves.some(m => m.pp > 0)) { CD.audio.sfx('bump'); this.noPP = 40; U.announcePolite('No PP left!'); return; }
         CD.audio.sfx('select'); MoveMenu.last = this.i; this.result = this.i; this.motion.close();
       }
       if (this.noPP) this.noPP--;
@@ -319,6 +368,7 @@
     }
     t.hp = to;
     if (si === 0 && to > 0 && to <= max / 5) CD.audio.sfx('lowhp');
+    announceSettledHp(sc, si, to, max);
   }
   function* playFx(sc, animName, si, type, damaging) {
     if (!battleAnimsOn()) return;
@@ -427,6 +477,10 @@
   const STATUS_SFX = { brn: 'statusBrn', psn: 'statusPsn', par: 'statusPar', slp: 'statusSlp', conf: 'statusConf' };
   function* playStatus(sc, side, st) {
     if (!st) return;
+    const shown = sc && sc.shown ? sc.shown[side] : null;
+    const name = safeTrainName(shown && shown.t, side === 0 ? 'Your train' : 'Enemy train');
+    const label = STATUS_LABELS[st] || String(st);
+    U.announcePolite(`${name} status: ${label}`);
     const sfxName = STATUS_SFX[st];
     if (sfxName) CD.audio.sfx(sfxName);
     if (!battleAnimsOn()) return;
@@ -507,7 +561,14 @@
       else if (ev.t === 'heal') yield* playFx(sc, 'heal', ev.side, null, false);
       else if (ev.t === 'shake') { sc.shake = U.prefersReducedMotion() ? 0 : 2; yield* E.wait(12); sc.shake = 0; }
       else if (ev.t === 'stat') { CD.audio.sfx(ev.n > 0 ? 'statup' : 'statdown'); yield* playFx(sc, ev.n > 0 ? 'charge' : 'sparks', ev.side, ev.n > 0 ? 'ELECTRIC' : 'NUCLEAR'); }
-      else if (ev.t === 'statusfx' || ev.t === 'status') { if (ev.st) yield* playStatus(sc, ev.side, ev.st); }
+      else if (ev.t === 'statusfx' || ev.t === 'status') {
+        if (ev.st) yield* playStatus(sc, ev.side, ev.st);
+        else if (ev.t === 'status') {
+          const shown = sc && sc.shown ? sc.shown[ev.side] : null;
+          const name = safeTrainName(shown && shown.t, ev.side === 0 ? 'Your train' : 'Enemy train');
+          U.announcePolite(`${name} status cleared`);
+        }
+      }
       else if (ev.t === 'faint') yield* playFaint(sc, ev.side);
       else if (ev.t === 'exp') yield* expFill(sc, b, ev);
       else if (ev.t === 'recall') { if (sc.spr[ev.side].vis) yield* recall(sc, ev.side); }
@@ -547,12 +608,24 @@
     const motion = new U.WindowMotion({ mode: 'fadeSlide' });
     const box = {
       motion,
-      enter() { motion.start(this.bornAt); },
+      enter() {
+        motion.start(this.bornAt);
+        const parts = [];
+        for (const [label, key] of STAT_ROWS) {
+          const next = after && Number.isFinite(after[key]) ? after[key] : null;
+          const prev = before && Number.isFinite(before[key]) ? before[key] : null;
+          if (next === null) continue;
+          const delta = prev !== null ? next - prev : null;
+          const deltaText = delta !== null ? ` (${delta >= 0 ? '+' : ''}${delta})` : '';
+          parts.push(`${label} ${next}${deltaText}`);
+        }
+        if (parts.length) U.announcePolite('Level up stats: ' + parts.join(', '));
+      },
       tick() { if (motion.closing && motion.stepClose()) this.done = true; },
       draw(s) {
         motion.draw(s, 132, 30, 104, 80, (t, ox, oy) => {
           U.frame(t, ox, oy, 104, 80, { paper: P.paper });
-          [['MAX HP', 'hp'], ['ATTACK', 'atk'], ['DEFENSE', 'def'], ['SPEED', 'spd'], ['SPECIAL', 'spc']].forEach(([l, k], i) => {
+          STAT_ROWS.forEach(([l, k], i) => {
             F.draw(t, l, ox + 8, oy + 8 + i * 13, P.ink);
             F.drawRight(t, String(after[k]), ox + 72, oy + 8 + i * 13, P.ink);
             F.drawRight(t, '+' + (after[k] - before[k]), ox + 96, oy + 8 + i * 13, P.copperD);

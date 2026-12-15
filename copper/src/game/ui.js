@@ -9,11 +9,53 @@
   const E = CD.engine;
   const I = CD.input;
 
-  function announcePolite(message) {
-    if (typeof window !== 'undefined' && window.ConductedA11yAnnouncer &&
-        typeof window.ConductedA11yAnnouncer.announcePolite === 'function') {
-      window.ConductedA11yAnnouncer.announcePolite(message);
+  function getAnnouncer() {
+    try {
+      if (typeof window !== 'undefined' && window && window.ConductedA11yAnnouncer) {
+        return window.ConductedA11yAnnouncer;
+      }
+    } catch (_) {
+      // Defensive: ignore throwing window getter.
     }
+    try {
+      if (typeof globalThis !== 'undefined' && globalThis && globalThis.ConductedA11yAnnouncer) {
+        return globalThis.ConductedA11yAnnouncer;
+      }
+    } catch (_) {
+      // Defensive: ignore throwing globalThis getter.
+    }
+    return null;
+  }
+
+  function announce(message, priority) {
+    if (!message) return false;
+    const text = String(message).trim();
+    if (!text) return false;
+    const announcer = getAnnouncer();
+    if (!announcer) return false;
+    const assertive = priority === 'assertive';
+    try {
+      const fn = assertive
+        ? (typeof announcer.announceAssertive === 'function' ? announcer.announceAssertive : announcer.announcePolite)
+        : announcer.announcePolite;
+      if (typeof fn === 'function') {
+        return fn.call(announcer, text) !== false;
+      }
+      if (typeof announcer.announce === 'function') {
+        return announcer.announce(text, assertive ? 'assertive' : 'polite') !== false;
+      }
+    } catch (_) {
+      // Defensive: missing or throwing announcer/DOM must never break gameplay.
+    }
+    return false;
+  }
+
+  function announcePolite(message) {
+    return announce(message, 'polite');
+  }
+
+  function announceAssertive(message) {
+    return announce(message, 'assertive');
   }
 
   // A ticket-stock window: cream paper, double ink rule, copper corner rivets
@@ -408,5 +450,5 @@
   // A scene that just draws something until done is set by a script
   function overlay(drawFn) { return { draw: drawFn, update() {} }; }
 
-  CD.ui = { frame, cursor, say, ask, choose, TextBox, Choice, WindowMotion, CursorTrack, prefersReducedMotion, fadeOut, fadeIn, flash, fill, overlay, BOX, DIALOG, MENU_ANIM };
+  CD.ui = { frame, cursor, say, ask, choose, TextBox, Choice, WindowMotion, CursorTrack, prefersReducedMotion, announce, announcePolite, announceAssertive, fadeOut, fadeIn, flash, fill, overlay, BOX, DIALOG, MENU_ANIM };
 })(window.CD);
