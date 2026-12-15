@@ -60,18 +60,24 @@
   function hpColor(frac) { return frac > 0.5 ? P.hpGreen : frac > 0.2 ? P.hpYellow : P.hpRed; }
   function hpBar(s, x, y, w, frac, tick) {
     const f = Math.max(0, Math.min(1, frac));
+    const low = f > 0 && f < 0.25;
+    const reduced = U.prefersReducedMotion();
     let pulse = 0;
-    if (f > 0 && f < 0.25) {
+    if (low && !reduced) {
       const period = f < 0.1 ? 30 : 60;
       const t = tick !== undefined ? tick : (CD.frame || 0);
       pulse = 0.5 - 0.5 * Math.cos(((t % period) / period) * Math.PI * 2);
     }
-    const border = pulse > 0 ? mix(P.ink, '#ff4040', pulse * (f < 0.1 ? 0.85 : 0.6)) : P.ink;
+    const border = low
+      ? (reduced ? (f < 0.1 ? '#ff3030' : '#d83838') : (pulse > 0 ? mix(P.ink, '#ff4040', pulse * (f < 0.1 ? 0.85 : 0.6)) : P.ink))
+      : P.ink;
     s.fill(x - 1, y - 1, w + 2, 5, border);
     s.fill(x, y, w, 3, '#4a4458');
     const fw = Math.ceil(w * f);
     if (fw > 0) {
-      const base = pulse > 0 ? mix(hpColor(f), '#ff4040', pulse * (f < 0.1 ? 0.65 : 0.45)) : hpColor(f);
+      const base = low
+        ? (reduced ? (f < 0.1 ? '#ff4040' : hpColor(f)) : (pulse > 0 ? mix(hpColor(f), '#ff4040', pulse * (f < 0.1 ? 0.65 : 0.45)) : hpColor(f)))
+        : hpColor(f);
       s.fill(x, y, fw, 3, base);
       s.hline(x, y, fw, shade(base, 0.35));
     }
@@ -332,8 +338,7 @@
         spr.x = Math.round(c.dir * k * q);
       }
       if (!reduced && anim.shake && f > 6) sc.shake = anim.shake;
-      if (!reduced && anim.flash && f === 8) CD.fx.flash = 0.5;
-      if (CD.fx.flash > 0) CD.fx.flash = Math.max(0, CD.fx.flash - 0.1);
+      CD.fx.flash = 0;
       yield;
     }
     spr.x = 0; sc.shake = 0; sc.fx = null; CD.fx.flash = 0;
@@ -346,7 +351,8 @@
     const anims = battleAnimsOn();
     let sfxName, hitStop, shake, recoil, flashPeak, recoilFrames, screenFlash;
     if (crit) {
-      sfxName = 'hitcrit'; hitStop = 5; shake = 4; recoil = 7; flashPeak = 1; recoilFrames = 9; screenFlash = 0.65;
+      // Single low-opacity pulse (<= 0.25) rather than a full-opacity strobe.
+      sfxName = 'hitcrit'; hitStop = 5; shake = 4; recoil = 7; flashPeak = 1; recoilFrames = 9; screenFlash = 0.25;
     } else if (eff > 1) {
       sfxName = 'hitsuper'; hitStop = 4; shake = 3; recoil = 6; flashPeak = 0.95; recoilFrames = 9; screenFlash = 0;
     } else if (eff < 1) {
@@ -359,7 +365,7 @@
       hitStop = 0; shake = 0; screenFlash = 0; recoilFrames = Math.min(recoilFrames, 5);
     }
     if (U.prefersReducedMotion()) {
-      shake = 0; screenFlash = 0;
+      shake = 0; screenFlash = 0; flashPeak = 0;
     }
     if (screenFlash > 0) { CD.fx.flashColor = '#ffffff'; CD.fx.flash = screenFlash; }
     if (hitStop > 0) {
@@ -568,7 +574,7 @@
     // transition from the overworld
     CD.audio.music(opts.music || (opts.kind === 'trainer' ? 'trainer' : 'wild'));
     CD.audio.sfx('encounter');
-    yield* U.flash(3, '#ffffff');
+    yield* U.flash(1, '#ffffff');
     const cover = { draw: s => sc.drawWipe(s), update() {} };
     sc.wipe = 0; E.push(cover);
     yield* E.tween(28, v => { sc.wipe = v; });

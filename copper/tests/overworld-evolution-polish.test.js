@@ -213,7 +213,7 @@ function boot(h, map, x, y, dir) {
   assert.strictEqual(bufCount, bMuted, 'muted suppresses noise SFX');
 })();
 
-// 4. Evolution flicker climax reaches elapsed > 200 at gap === 2 before flashing
+// 4. Evolution silhouette climax holds safe >= 20-frame swap gap (<= 1.5 Hz) with no full-screen flash
 (function testEvolutionFlickerClimax() {
   const h = H.load({ seed: 14 });
   const CD = h.CD;
@@ -227,36 +227,31 @@ function boot(h, map, x, y, dir) {
   // Advance past the initial "What? ... is evolving!" text box
   assert(h.until(() => CD.audio.current === 'evolve', 200, 'a'), 'entered evolution flicker phase');
 
-  // Count frames and sprite swaps during flicker until flash triggers
+  // Count frames and sprite swaps during silhouette transition until reveal spark triggers
   const startFrame = CD.frame;
   const sc = CD.engine.top();
   let lastSprite = sc.spriteId;
   const swapFrames = [];
+  let maxFlash = 0;
   assert(h.until(() => {
+    maxFlash = Math.max(maxFlash, CD.fx.flash);
     if (sc.spriteId !== lastSprite) {
       swapFrames.push(CD.frame);
       lastSprite = sc.spriteId;
     }
-    return CD.fx.flash > 0;
-  }, 400), 'evolution reached flash climax');
+    return sc.spark > 0;
+  }, 400), 'evolution reached reveal spark climax');
 
   const flickerTotal = CD.frame - startFrame;
-  // Spec: 20-frame silhouette tween + flicker loop holding at gap === 2 until elapsed > 200
+  // Spec: 20-frame silhouette tween + swap loop capped at >= 20 frames (<= 1.5 Hz) until elapsed > 200
   const flickerElapsed = flickerTotal - 20;
-  assert(flickerElapsed > 200, `expected flicker elapsed > 200 frames, got ${flickerElapsed}`);
+  assert(flickerElapsed > 200, `expected evolution transition elapsed > 200 frames, got ${flickerElapsed}`);
+  assert.strictEqual(maxFlash, 0, 'evolution must not emit a full-screen CD.fx.flash strobe');
   const gaps = swapFrames.slice(1).map((f, idx) => f - swapFrames[idx]);
-  const firstRapidIdx = gaps.indexOf(2);
-  assert(firstRapidIdx >= 0, 'flicker reached 2-frame climax gap');
+  assert(gaps.length >= 9, `expected multiple safe silhouette swaps, got ${gaps.length}`);
   assert(
-    gaps.slice(firstRapidIdx).every(g => g === 2),
-    `expected climax to hold at gap === 2 until flash, got trailing gaps ${JSON.stringify(gaps.slice(firstRapidIdx))}`
-  );
-  // Final loop iteration runs one 2-frame gap crossing elapsed > 200, then immediately sets CD.fx.flash = 1
-  const framesAfterLastSwap = CD.frame - swapFrames[swapFrames.length - 1];
-  assert.strictEqual(
-    framesAfterLastSwap,
-    2,
-    `expected flash immediately after final 2-frame climax swap, got ${framesAfterLastSwap} frames`
+    gaps.every(g => g >= 20),
+    `expected all evolution silhouette swap gaps >= 20 frames (<= 1.5 Hz), got ${JSON.stringify(gaps)}`
   );
 
   // Finish evolution
