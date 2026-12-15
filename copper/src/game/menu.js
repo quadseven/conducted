@@ -365,6 +365,33 @@
     yield* E.run(sc);
   }
 
+  function getMotionSafety() {
+    return (typeof window !== 'undefined' && window.ConductedMotionSafety) ? window.ConductedMotionSafety : null;
+  }
+
+  function reducedMotionLabel(st) {
+    const ms = getMotionSafety();
+    if (ms && typeof ms.getMode === 'function') {
+      const m = ms.getMode();
+      if (m === 'reduce') return 'ON';
+      if (m === 'full') return 'OFF';
+      return 'AUTO';
+    }
+    return (st && st.options && st.options.reducedMotion) ? 'ON' : 'OFF';
+  }
+
+  function cycleReducedMotion(st) {
+    const ms = getMotionSafety();
+    if (ms && typeof ms.getMode === 'function' && typeof ms.setMode === 'function') {
+      const modes = ['auto', 'reduce', 'full'];
+      const idx = modes.indexOf(ms.getMode());
+      const next = modes[(idx + 1) % modes.length];
+      ms.setMode(next, { announce: true });
+      return;
+    }
+    if (st && st.options) st.options.reducedMotion = !st.options.reducedMotion;
+  }
+
   function* options() {
     const st = CD.state;
     const speeds = ['slow', 'mid', 'fast'];
@@ -376,15 +403,17 @@
         'MUSIC: ' + st.options.musicVolume,
         'SFX: ' + st.options.sfxVolume,
         'BATTLE ANIMS: ' + (st.options.battleAnims ? 'ON' : 'OFF'),
+        'REDUCED MOTION: ' + reducedMotionLabel(st),
         'DONE',
       ];
-      const r = yield* U.choose(items, { x: 60, y: 30, w: 150, cancel: 4, start, animate: first });
+      const r = yield* U.choose(items, { x: 60, y: 30, w: 150, cancel: 5, start, animate: first });
       first = false;
       start = r;
       if (r === 0) st.options.textSpeed = speeds[(speeds.indexOf(st.options.textSpeed) + 1) % 3];
       else if (r === 1) { st.options.musicVolume = (st.options.musicVolume + 1) % 11; CD.audio.setMusicVolume(st.options.musicVolume); }
       else if (r === 2) { st.options.sfxVolume = (st.options.sfxVolume + 1) % 11; CD.audio.setSfxVolume(st.options.sfxVolume); }
       else if (r === 3) st.options.battleAnims = !st.options.battleAnims;
+      else if (r === 4) cycleReducedMotion(st);
       else return;
     }
   }
