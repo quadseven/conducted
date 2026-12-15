@@ -233,12 +233,12 @@
                     <button type="button" data-act="reverse">REVERSE <small>when stopped</small></button>
                 </div>
                 <div class="panel">
-                    <button type="button" data-act="points-1" aria-label="Points 1">1</button>
-                    <button type="button" data-act="points-2" aria-label="Points 2">2</button>
-                    <button type="button" data-act="points-3" aria-label="Points 3">3</button>
-                    <button type="button" data-act="gate-A" aria-label="Gate A">A</button>
-                    <button type="button" data-act="gate-B" aria-label="Gate B">B</button>
-                    <button type="button" data-act="gate-C" aria-label="Gate C">C</button>
+                    <button type="button" data-act="points-1" aria-label="Points 1" aria-pressed="false">1</button>
+                    <button type="button" data-act="points-2" aria-label="Points 2" aria-pressed="false">2</button>
+                    <button type="button" data-act="points-3" aria-label="Points 3" aria-pressed="false">3</button>
+                    <button type="button" data-act="gate-A" aria-label="Gate A" aria-pressed="false">A</button>
+                    <button type="button" data-act="gate-B" aria-label="Gate B" aria-pressed="false">B</button>
+                    <button type="button" data-act="gate-C" aria-label="Gate C" aria-pressed="false">C</button>
                 </div>
             </section>
         </div>
@@ -256,6 +256,7 @@
         <p class="touch-note" style="margin-top:6px">Touch: tap a gate or set of points on the map, or use the buttons.</p>
     </section>
 </main>
+<script src="js/shared/a11y-controls.js"></script>
 <script src="js/dispatch/logic.js?v=1"></script>
 <script src="js/dispatch/art.js?v=1"></script>
 <script src="js/dispatch/sound.js?v=1"></script>
