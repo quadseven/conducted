@@ -66,16 +66,21 @@
   function swallow() { clear(); for (const b of BTNS) prev[b] = true; }
 
   function shouldCaptureKey(e) {
+    const guard = typeof window !== 'undefined' && window.ConductedInputGuard;
+    if (guard && typeof guard.shouldCaptureKey === 'function') {
+      return guard.shouldCaptureKey(e);
+    }
+    if (e && (e.ctrlKey || e.metaKey || e.altKey)) return false;
     const a11y = typeof window !== 'undefined' && window.ConductedA11y;
     if (a11y && typeof a11y.shouldCaptureGameKey === 'function') {
       return a11y.shouldCaptureGameKey(e);
     }
     const target = e && e.target;
-    if (target && target.tagName && /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/i.test(target.tagName)) return false;
+    if (target && target.tagName && /^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY)$/i.test(target.tagName)) return false;
     if (target && target.isContentEditable) return false;
     if (target && typeof target.closest === 'function') {
       try {
-        if (target.closest('input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="dialog"]:not(.hidden), dialog[open]')) {
+        if (target.closest('input, textarea, select, button, a[href], summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="switch"], [role="dialog"]:not(.hidden), [aria-modal="true"]:not(.hidden), .modal:not(.hidden), dialog[open]')) {
           return false;
         }
       } catch (_) { /* ignore selector errors */ }
@@ -83,7 +88,15 @@
     return true;
   }
 
-  function bindKeyboard(target) {
+  function releaseKeys() {
+    for (const b of BTNS) {
+      sources.key[b] = false;
+      latched[b] = false;
+      if (!rawDown(b)) { held[b] = false; heldFor[b] = 0; repeat[b] = false; }
+    }
+  }
+
+  function bindKeyboard(target, doc) {
     target.addEventListener('keydown', e => {
       if (!shouldCaptureKey(e)) return;
       if (e.code === 'KeyM' && !e.repeat && CD.state && CD.audio) {   // M toggles sound
@@ -96,7 +109,19 @@
       if (CD.audio) CD.audio.unlock();
     });
     target.addEventListener('keyup', e => { const b = KEYMAP[e.code] || KEYMAP[e.key]; if (b) set('key', b, false); });
-    target.addEventListener('blur', () => { for (const b of BTNS) sources.key[b] = false; });
+    const d = doc || (target && target.document) || (typeof document !== 'undefined' ? document : null);
+    const guard = typeof window !== 'undefined' && window.ConductedInputGuard;
+    if (guard && typeof guard.bindReleaseOnFocusLoss === 'function') {
+      guard.bindReleaseOnFocusLoss(releaseKeys, { window: target, document: d });
+    } else {
+      target.addEventListener('blur', releaseKeys);
+      target.addEventListener('pagehide', releaseKeys);
+      if (d && typeof d.addEventListener === 'function') {
+        d.addEventListener('visibilitychange', () => {
+          if (d.hidden || d.visibilityState === 'hidden') releaseKeys();
+        });
+      }
+    }
   }
 
   let resetTouch = null;

@@ -202,9 +202,10 @@
     const toggle = document.getElementById('pad-toggle');
     if (toggle) {
       toggle.setAttribute('aria-pressed', String(isTouchMode()));
-      toggle.addEventListener('click', () => {
+      toggle.addEventListener('click', (e) => {
         setTouchMode(!isTouchMode());
-        if (toggle.blur) toggle.blur();
+        // Preserve keyboard focus when activated via Enter/Space (detail === 0).
+        if (toggle.blur && (!e || e.detail !== 0)) toggle.blur();
       });
     }
     window.addEventListener('pointerdown', e => {
@@ -213,8 +214,15 @@
       if (!isTouchMode()) setTouchMode(true);
     });
     window.addEventListener('keydown', e => {
-      if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-      if (e.target && e.target.closest && e.target.closest('#pad-toggle, #mute-toggle')) return;
+      const guard = typeof window !== 'undefined' && window.ConductedInputGuard;
+      if (guard && typeof guard.shouldCaptureKey === 'function') {
+        if (!guard.shouldCaptureKey(e)) return;
+      } else {
+        if (e && (e.ctrlKey || e.metaKey || e.altKey)) return;
+        if (e.target && /^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY)$/i.test(e.target.tagName || '')) return;
+        if (e.target && e.target.isContentEditable) return;
+        if (e.target && e.target.closest && e.target.closest('#pad-toggle, #mute-toggle, #motion-toggle, button, a[href], [role="dialog"]:not(.hidden), [aria-modal="true"]:not(.hidden), .modal:not(.hidden)')) return;
+      }
       if (isTouchMode()) setTouchMode(false);
     });
   }
@@ -247,11 +255,12 @@
     syncMuteButton(CD.audio.muted, false);
     const btn = document.getElementById('mute-toggle');
     if (btn) {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
         const nextMuted = !CD.audio.muted;
         if (CD.state && CD.state.options) CD.state.options.sound = !nextMuted;
         CD.audio.setMuted(nextMuted);
-        if (btn.blur) btn.blur();
+        // Preserve keyboard focus when activated via Enter/Space (detail === 0).
+        if (btn.blur && (!e || e.detail !== 0)) btn.blur();
       });
     }
   }

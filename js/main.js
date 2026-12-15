@@ -2,6 +2,48 @@
  * Main Entry Point
  */
 
+function shouldCaptureKey(event) {
+    if (!event) return true;
+    const guard = typeof window !== 'undefined' ? window.ConductedInputGuard : null;
+    if (guard && typeof guard.shouldCaptureKey === 'function') {
+        return guard.shouldCaptureKey(event);
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return false;
+    const a11y = typeof window !== 'undefined' ? window.ConductedA11y : null;
+    if (a11y && typeof a11y.shouldCaptureGameKey === 'function') {
+        return a11y.shouldCaptureGameKey(event);
+    }
+    const target = event.target;
+    const doc = (target && target.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+    const isInteractive = (el) => {
+        if (!el || typeof el !== 'object') return false;
+        const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+        if (/^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY)$/.test(tag)) return true;
+        if (el.isContentEditable === true) return true;
+        if (typeof el.getAttribute === 'function') {
+            const role = el.getAttribute('role');
+            if (role && /^(button|link|menuitem|tab|checkbox|switch)$/i.test(String(role))) return true;
+        }
+        if (typeof el.closest === 'function') {
+            try {
+                if (el.closest('input, textarea, select, button, a[href], summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="switch"], [role="dialog"]:not(.hidden), [aria-modal="true"]:not(.hidden), .modal:not(.hidden), dialog[open]')) {
+                    return true;
+                }
+            } catch (_) { /* ignore selector errors */ }
+        }
+        return false;
+    };
+    if (isInteractive(target)) return false;
+    if (doc) {
+        if (isInteractive(doc.activeElement)) return false;
+        if (typeof doc.querySelector === 'function' &&
+            doc.querySelector('[role="dialog"]:not(.hidden), [aria-modal="true"]:not(.hidden), .modal:not(.hidden), dialog[open]')) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // Wait for DOM to load
 document.addEventListener('DOMContentLoaded', () => {
     console.log('🚂 Train Battle RPG Starting...');
@@ -34,7 +76,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateLoadStatus('Creating game...', '#ffaa00');
         const game = new Game(canvas);
         window.addEventListener('keydown', event => {
-            if (window.ConductedA11y && !window.ConductedA11y.shouldCaptureGameKey(event)) return;
+            if (!shouldCaptureKey(event)) return;
             game.audio.unlock();
             if (event.key === 'Enter' || event.key.toLowerCase() === 'z') game.audio.playSound('select');
             if (event.key.toLowerCase() === 'x' || event.key === 'Backspace') game.audio.playSound('cancel');
@@ -202,15 +244,15 @@ function setupMuteControl(game) {
     syncButton(game.audio && game.audio.muted);
 
     if (muteBtn) {
-        muteBtn.addEventListener('click', () => {
+        muteBtn.addEventListener('click', (e) => {
             toggleAudioMute();
-            if (muteBtn.blur) muteBtn.blur();
+            // Preserve keyboard focus when activated via Enter/Space (detail === 0).
+            if (muteBtn.blur && (!e || e.detail !== 0)) muteBtn.blur();
         });
     }
 
     window.addEventListener('keydown', (event) => {
-        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (event.target && (/INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || event.target.isContentEditable)) return;
+        if (event.repeat || !shouldCaptureKey(event)) return;
         if (event.key === 'u' || event.key === 'U') {
             toggleAudioMute();
         }
