@@ -4,7 +4,7 @@
 // between frames, so any frame can be drawn at any time.
 (function (CD) {
   'use strict';
-  const { mix, shade, hash2 } = CD.gfx;
+  const { hex, blendPx, mix, shade, hash2 } = CD.gfx;
   const P = CD.pal;
   const lerp = (a, b, t) => a + (b - a) * t;
   const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
@@ -19,7 +19,24 @@
     const inner = r - thick, inner2 = inner > 0 ? inner * inner : 0;
     const y0 = Math.max(0, Math.floor(cy - outer / 1.15) - 1);
     const y1 = Math.min(s.h - 1, Math.ceil(cy + outer / 1.15) + 1);
-    const maxX = s.w - 1;
+    if (!(y0 <= y1)) return;
+    const w = s.w, maxX = w - 1, data = s.data;
+    const c = hex(col);
+    const cr = c & 255, cg = (c >>> 8) & 255, cb = (c >>> 16) & 255;
+    function span(row, dy2, xFrom, xTo) {
+      for (let x = xFrom; x <= xTo; x++) {
+        const dx = x - cx;
+        const d = Math.abs(Math.sqrt(dx * dx + dy2) - r);
+        if (d < thick) {
+          const pa = a * (1 - d / thick);
+          if (pa > 0) {
+            const i = row + x;
+            if (pa >= 1) data[i] = c;
+            else blendPx(data, i, cr, cg, cb, pa);
+          }
+        }
+      }
+    }
     for (let y = y0; y <= y1; y++) {
       const dy = (y - cy) * 1.15, dy2 = dy * dy;
       if (dy2 > outer2 + 1e-9) continue;
@@ -28,23 +45,15 @@
       const xMin = Math.max(0, Math.floor(cx - outerDx));
       const xMax = Math.min(maxX, Math.ceil(cx + outerDx));
       if (xMin > xMax) continue;
+      const row = y * w;
       if (inner2 > 0 && dy2 < inner2) {
         const innerDx = Math.sqrt(inner2 - dy2);
         const leftEnd = Math.min(xMax, Math.ceil(cx - innerDx));
         const rightStart = Math.max(leftEnd + 1, Math.floor(cx + innerDx));
-        for (let x = xMin; x <= leftEnd; x++) {
-          const d = Math.abs(Math.hypot(x - cx, dy) - r);
-          if (d < thick) s.blend(x, y, col, a * (1 - d / thick));
-        }
-        for (let x = rightStart; x <= xMax; x++) {
-          const d = Math.abs(Math.hypot(x - cx, dy) - r);
-          if (d < thick) s.blend(x, y, col, a * (1 - d / thick));
-        }
+        span(row, dy2, xMin, leftEnd);
+        span(row, dy2, rightStart, xMax);
       } else {
-        for (let x = xMin; x <= xMax; x++) {
-          const d = Math.abs(Math.hypot(x - cx, dy) - r);
-          if (d < thick) s.blend(x, y, col, a * (1 - d / thick));
-        }
+        span(row, dy2, xMin, xMax);
       }
     }
   }

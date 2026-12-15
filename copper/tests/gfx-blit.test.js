@@ -205,4 +205,211 @@ checkBlitScaled('wide span grows x-index scratch buffer (>256px)', 320, 20, wide
   assert.strictEqual(dScaled.data[0], 0, 'Surface.blitScaled treats silhouette: 0 as defined silhouette value 0');
 }
 
+// --- Reference implementations for fillA, ellipse, and ellipseA ---
+function refFillA(dst, x, y, w, h, c, a) {
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      dst.blend(xx, yy, c, a);
+    }
+  }
+}
+
+function refEllipse(dst, cx, cy, rx, ry, c) {
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
+      if (nx * nx + ny * ny <= 1) dst.px(x, y, c);
+    }
+  }
+}
+
+function refEllipseA(dst, cx, cy, rx, ry, c, a) {
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
+      if (nx * nx + ny * ny <= 1) dst.blend(x, y, c, a);
+    }
+  }
+}
+
+function checkFillA(label, dstW, dstH, x, y, w, h, c, a) {
+  const base = makePattern(dstW, dstH, 17, 7);
+  const actual = base.copy();
+  const expected = base.copy();
+  actual.fillA(x, y, w, h, c, a);
+  refFillA(expected, x, y, w, h, c, a);
+  assertBuffersEqual(actual.data, expected.data, 'fillA ' + label);
+}
+
+function checkEllipse(label, dstW, dstH, cx, cy, rx, ry, c) {
+  const base = makePattern(dstW, dstH, 23, 5);
+  const actual = base.copy();
+  const expected = base.copy();
+  actual.ellipse(cx, cy, rx, ry, c);
+  refEllipse(expected, cx, cy, rx, ry, c);
+  assertBuffersEqual(actual.data, expected.data, 'ellipse ' + label);
+}
+
+function checkEllipseA(label, dstW, dstH, cx, cy, rx, ry, c, a) {
+  const base = makePattern(dstW, dstH, 29, 6);
+  const actual = base.copy();
+  const expected = base.copy();
+  actual.ellipseA(cx, cy, rx, ry, c, a);
+  refEllipseA(expected, cx, cy, rx, ry, c, a);
+  assertBuffersEqual(actual.data, expected.data, 'ellipseA ' + label);
+}
+
+// --- Surface.fillA parity cases ---
+checkFillA('opaque a=1 hex6', 40, 30, 5, 6, 12, 9, '#ff8844', 1);
+checkFillA('opaque a>1 hex3', 40, 30, 5, 6, 12, 9, '#f84', 1.5);
+checkFillA('semi-transparent hex6', 40, 30, 4, 5, 15, 11, '#ff8844', 0.45);
+checkFillA('semi-transparent hex3', 40, 30, 4, 5, 15, 11, '#f84', 0.25);
+checkFillA('semi-transparent numeric color', 40, 30, 3, 7, 14, 8, rgb(40, 200, 120), 0.65);
+checkFillA('opaque numeric color', 40, 30, 3, 7, 14, 8, rgb(40, 200, 120), 1.2);
+checkFillA('alpha 0 no-op', 40, 30, 5, 6, 12, 9, '#ff8844', 0);
+checkFillA('negative alpha no-op', 40, 30, 5, 6, 12, 9, '#ff8844', -0.4);
+{
+  const base = makePattern(40, 30, 17, 7);
+  const actual = base.copy();
+  actual.fillA(5, 6, 12, 9, '#ff8844', NaN);
+  assertBuffersEqual(actual.data, base.data, 'fillA NaN alpha safe no-op');
+}
+checkFillA('clip left/top negative coords', 40, 30, -6, -4, 14, 10, '#ff8844', 0.5);
+checkFillA('clip right/bottom overflow', 40, 30, 32, 24, 16, 12, '#ff8844', 0.5);
+checkFillA('clip all 4 edges', 20, 16, -5, -3, 35, 25, '#f84', 0.7);
+checkFillA('clip all 4 edges opaque', 20, 16, -5, -3, 35, 25, '#f84', 1);
+checkFillA('completely offscreen left', 40, 30, -20, 5, 10, 8, '#ff8844', 0.5);
+checkFillA('completely offscreen right', 40, 30, 40, 5, 10, 8, '#ff8844', 0.5);
+checkFillA('completely offscreen top', 40, 30, 5, -15, 10, 8, '#ff8844', 0.5);
+checkFillA('completely offscreen bottom', 40, 30, 5, 30, 10, 8, '#ff8844', 0.5);
+checkFillA('zero width/height no-op', 40, 30, 5, 6, 0, 8, '#ff8844', 0.5);
+checkFillA('negative width/height no-op', 40, 30, 5, 6, -4, 8, '#ff8844', 0.5);
+checkFillA('fractional positive coords and size', 40, 30, 4.3, 5.7, 9.4, 7.2, '#ff8844', 0.5);
+checkFillA('fractional float boundary x=0.2 w=3.0', 20, 16, 0.2, 1.2, 3.0, 4.0, '#ff8844', 0.6);
+checkFillA('fractional negative coords crossing zero', 20, 16, -1.4, -0.6, 5.0, 4.5, '#ff8844', 0.5);
+checkFillA('fractional negative coords crossing zero opaque', 20, 16, -1.4, -0.6, 5.0, 4.5, '#ff8844', 1);
+checkFillA('fractional negative coords entirely negative', 20, 16, -2.4, -1.8, 0.5, 0.5, '#ff8844', 0.5);
+checkFillA('fractional negative x in (-1,0) small w', 20, 16, -0.4, 2, 0.2, 3, '#ff8844', 0.5);
+checkFillA('integer coords with fractional size', 40, 30, 5, 6, 7.3, 4.8, '#f84', 0.4);
+checkFillA('NaN coords no-op', 40, 30, NaN, 5, 10, 10, '#ff8844', 0.5);
+
+// --- Surface.ellipse parity cases ---
+checkEllipse('centered circle hex6', 40, 30, 20, 15, 8, 8, '#ff8844');
+checkEllipse('wide ellipse hex3', 40, 30, 20, 15, 12, 5, '#f84');
+checkEllipse('tall ellipse numeric color', 40, 30, 20, 15, 4, 11, rgb(90, 160, 240));
+checkEllipse('tiny fractional radii', 40, 30, 12.3, 14.7, 1.4, 1.8, '#ff8844');
+checkEllipse('fractional center and radii', 40, 30, 19.65, 14.25, 9.3, 6.7, '#ff8844');
+checkEllipse('clip left/top', 40, 30, 2, 1, 9, 7, '#ff8844');
+checkEllipse('clip right/bottom', 40, 30, 38, 28, 10, 8, '#f84');
+checkEllipse('clip all 4 edges', 16, 12, 8, 6, 20, 15, '#ff8844');
+checkEllipse('completely offscreen left', 40, 30, -15, 15, 8, 8, '#ff8844');
+checkEllipse('completely offscreen right', 40, 30, 55, 15, 8, 8, '#ff8844');
+checkEllipse('completely offscreen top', 40, 30, 20, -15, 8, 8, '#ff8844');
+checkEllipse('completely offscreen bottom', 40, 30, 20, 45, 8, 8, '#ff8844');
+checkEllipse('rx=0 no-op', 40, 30, 20, 15, 0, 8, '#ff8844');
+checkEllipse('ry=0 no-op', 40, 30, 20, 15, 8, 0, '#ff8844');
+checkEllipse('negative rx no-op', 40, 30, 20, 15, -5, 8, '#ff8844');
+checkEllipse('negative ry no-op', 40, 30, 20, 15, 8, -5, '#ff8844');
+checkEllipse('NaN radius no-op', 40, 30, 20, 15, NaN, 8, '#ff8844');
+checkEllipse('NaN center no-op', 40, 30, NaN, 15, 8, 8, '#ff8844');
+
+// --- Surface.ellipseA parity cases ---
+checkEllipseA('opaque a=1 hex6', 40, 30, 20, 15, 9, 6, '#ff8844', 1);
+checkEllipseA('opaque a>1 hex3', 40, 30, 20, 15, 9, 6, '#f84', 1.4);
+checkEllipseA('semi-transparent hex6', 40, 30, 20, 15, 10, 7, '#ff8844', 0.45);
+checkEllipseA('semi-transparent hex3', 40, 30, 20, 15, 10, 7, '#f84', 0.28);
+checkEllipseA('semi-transparent numeric color', 40, 30, 20, 15, 8, 11, rgb(220, 80, 160), 0.6);
+checkEllipseA('alpha 0 no-op', 40, 30, 20, 15, 9, 6, '#ff8844', 0);
+checkEllipseA('negative alpha no-op', 40, 30, 20, 15, 9, 6, '#ff8844', -0.2);
+{
+  const base = makePattern(40, 30, 29, 6);
+  const actual = base.copy();
+  actual.ellipseA(20, 15, 9, 6, '#ff8844', NaN);
+  assertBuffersEqual(actual.data, base.data, 'ellipseA NaN alpha safe no-op');
+}
+checkEllipseA('fractional center and radii', 40, 30, 19.35, 14.8, 8.7, 5.9, '#ff8844', 0.55);
+checkEllipseA('clip left/top', 40, 30, 1.5, 2.5, 9.5, 7.5, '#ff8844', 0.5);
+checkEllipseA('clip right/bottom', 40, 30, 38.5, 27.5, 11, 8.5, '#f84', 0.5);
+checkEllipseA('clip all 4 edges', 16, 12, 8, 6, 18, 14, '#ff8844', 0.35);
+checkEllipseA('completely offscreen', 40, 30, -20, -20, 6, 6, '#ff8844', 0.5);
+checkEllipseA('rx=0 no-op', 40, 30, 20, 15, 0, 8, '#ff8844', 0.5);
+checkEllipseA('negative ry no-op', 40, 30, 20, 15, 8, -4, '#ff8844', 0.5);
+checkEllipseA('NaN radius no-op', 40, 30, 20, 15, 8, NaN, '#ff8844', 0.5);
+
+// --- Independently derived hand-worked pixel assertions ---
+// Expected packed 0xAABBGGRR values are computed directly from geometry and
+// linear alpha blending (dr + (cr - dr) * a), independent of ref* loops.
+{
+  // Surface.fillA: 6x6 background rgb(20, 40, 60) -> 0xff3c2814,
+  // fill rect (1, 2, 3, 2) with rgb(120, 140, 160) at a=0.5 -> rgb(70, 90, 110) = 0xff6e5a46.
+  const bg = 0xff3c2814;
+  const blended = 0xff6e5a46;
+  const surf = new Surface(6, 6).clear(rgb(20, 40, 60));
+  surf.fillA(1, 2, 3, 2, rgb(120, 140, 160), 0.5);
+  for (let y = 0; y < 6; y++) {
+    for (let x = 0; x < 6; x++) {
+      const inside = x >= 1 && x < 4 && y >= 2 && y < 4;
+      const expectedPx = inside ? blended : bg;
+      assert.strictEqual(
+        surf.get(x, y),
+        expectedPx,
+        `hand-derived fillA pixel (${x},${y}) expected 0x${expectedPx.toString(16)}`,
+      );
+    }
+  }
+}
+
+{
+  // Surface.ellipse: 7x7 background rgb(20, 40, 60) -> 0xff3c2814,
+  // centered circle cx=3.5, cy=3.5, rx=2, ry=2, fg=rgb(200, 100, 50) -> 0xff3264c8.
+  // Pixel center is (x + 0.5, y + 0.5), so nx = (x - 3) / 2, ny = (y - 3) / 2.
+  // Inside iff (x - 3)^2 + (y - 3)^2 <= 4 (center, 4 cardinal, 4 diagonal, 4 axis endpoints).
+  const bg = 0xff3c2814;
+  const fg = 0xff3264c8;
+  const insideSet = new Set([
+    '3,3',
+    '2,3', '4,3', '3,2', '3,4',
+    '2,2', '4,2', '2,4', '4,4',
+    '1,3', '5,3', '3,1', '3,5',
+  ]);
+  const surf = new Surface(7, 7).clear(rgb(20, 40, 60));
+  surf.ellipse(3.5, 3.5, 2, 2, rgb(200, 100, 50));
+  for (let y = 0; y < 7; y++) {
+    for (let x = 0; x < 7; x++) {
+      const expectedPx = insideSet.has(`${x},${y}`) ? fg : bg;
+      assert.strictEqual(
+        surf.get(x, y),
+        expectedPx,
+        `hand-derived ellipse pixel (${x},${y}) expected 0x${expectedPx.toString(16)}`,
+      );
+    }
+  }
+}
+
+{
+  // Surface.ellipseA: same 7x7 circle cx=3.5, cy=3.5, rx=2, ry=2 over rgb(20, 40, 60),
+  // blended with rgb(120, 140, 160) at a=0.5 -> rgb(70, 90, 110) = 0xff6e5a46 inside,
+  // untouched 0xff3c2814 outside/corners.
+  const bg = 0xff3c2814;
+  const blended = 0xff6e5a46;
+  const insideSet = new Set([
+    '3,3',
+    '2,3', '4,3', '3,2', '3,4',
+    '2,2', '4,2', '2,4', '4,4',
+    '1,3', '5,3', '3,1', '3,5',
+  ]);
+  const surf = new Surface(7, 7).clear(rgb(20, 40, 60));
+  surf.ellipseA(3.5, 3.5, 2, 2, rgb(120, 140, 160), 0.5);
+  for (let y = 0; y < 7; y++) {
+    for (let x = 0; x < 7; x++) {
+      const expectedPx = insideSet.has(`${x},${y}`) ? blended : bg;
+      assert.strictEqual(
+        surf.get(x, y),
+        expectedPx,
+        `hand-derived ellipseA pixel (${x},${y}) expected 0x${expectedPx.toString(16)}`,
+      );
+    }
+  }
+}
+
 console.log('gfx-blit.test: ok');
