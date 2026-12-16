@@ -187,7 +187,18 @@ const plain = v => JSON.parse(JSON.stringify(v));
 {
   const fresh = H.load();
   const ids = Object.keys(fresh.CD.audio.songs);
-  assert.strictEqual(ids.length, 22, 'all 22 built-in songs are registered');
+  const assetMap = fs.readFileSync(path.join(__dirname, '..', 'AUDIO_ASSET_MAP.md'), 'utf8');
+  const documentedIds = assetMap
+    .split(/\r?\n/)
+    .map(line => line.match(/^\|\s*`([^`]+)`\s*\|[^|]+\|\s*`src\/data\/music\.js`\s*\|$/))
+    .filter(Boolean)
+    .map(m => m[1]);
+  assert(documentedIds.length > 0, 'AUDIO_ASSET_MAP.md documents built-in music.js tracks and cues');
+  assert.deepStrictEqual(
+    ids.slice().sort(),
+    documentedIds.slice().sort(),
+    'registered built-in songs match the documented song table in copper/AUDIO_ASSET_MAP.md'
+  );
   for (const id of ids) {
     const s = fresh.CD.audio.songs[id];
     const chans = s.chans;

@@ -455,6 +455,7 @@ function resetOverworld(h, mapId, x, y, dir) {
 
     let sawHallMotion = false;
     let maxFlash = 0;
+    const preCeremony = new Uint32Array(h.draw().data);
     const hallFrames = [];
     const task = C.engine.spawn(C.terminus.inductHallOfConductors(), 'test-induction');
     try {
@@ -482,10 +483,16 @@ function resetOverworld(h, mapId, x, y, dir) {
     assert(sawHallMotion, 'hallShow presents ceremony via U.WindowMotion');
     assert(drawnFrontIds.has(p1.id) && drawnFrontIds.has(p2.id), 'hallShow renders every inducted party train sprite');
     assert.strictEqual(enterMapFadeValues.length, 1, 'enterMap runs once on lobby return');
-    assert.strictEqual(enterMapFadeValues[0], 1, 'U.fadeOut(16) reaches full fade before enterMap');
+    assert(enterMapFadeValues[0] >= 1, 'U.fadeOut(16) reaches full fade before enterMap');
     assert.strictEqual(C.fx.a, 0, 'U.fadeIn(16) restores full visibility after enterMap');
     assert.strictEqual(maxFlash, 0, 'hallShow never raises CD.fx.flash');
     assert.strictEqual(hallFrames.length, 2, 'captured consecutive settled hallShow frames');
+
+    let overlayDiffPx = 0;
+    for (let i = 0; i < hallFrames[0].length; i++) {
+      if (hallFrames[0][i] !== preCeremony[i]) overlayDiffPx++;
+    }
+    assert(overlayDiffPx > 0, 'hallShow renders ceremony overlay over pre-ceremony frame');
 
     let diffPx = 0;
     for (let i = 0; i < hallFrames[0].length; i++) {

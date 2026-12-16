@@ -136,23 +136,28 @@
     yield* S("Okay, I'll take your trains for a moment.");
     npc.dir = 'left';
     CD.audio.music(null);
-    const bay = new BayCeremony(findHealerTile(npc));
-    E.push(bay);
+    const tile = findHealerTile(npc);
+    const bay = tile ? new BayCeremony(tile) : null;
+    if (bay) E.push(bay);
     try {
       const count = CD.state.party.length;
       for (let i = 0; i < count; i++) {
-        bay.litCount = Math.min(BAY_LAMPS.length, i + 1);
-        bay.emitSteam(i);
+        if (bay) {
+          bay.litCount = Math.min(BAY_LAMPS.length, i + 1);
+          bay.emitSteam(i);
+        }
         CD.audio.sfx('steam');
         yield* E.wait(14);
       }
       if (count > 0) yield* E.wait(16);
-      bay.phase = 'heal';
-      bay.healFrame = 0;
+      if (bay) {
+        bay.phase = 'heal';
+        bay.healFrame = 0;
+      }
       CD.audio.jingle('heal', CD.world.get(CD.state.map).music);
       yield* E.wait(Math.max(1, Math.round(CD.audio.jingleSeconds('heal') * 60)));
     } finally {
-      E.remove(bay);
+      if (bay) E.remove(bay);
     }
     for (const t of CD.state.party) T.heal(t);
     CD.state.lastHeal = here;

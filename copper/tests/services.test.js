@@ -572,6 +572,41 @@ function runGeneratorAndCaptureText(gen) {
   runNurseCheck(false, 'HarborDepot', 5, 3);
   runNurseCheck(true, 'HarborDepot', 5, 3);
   runNurseCheck(false, 'GrandTerminusLobby', 2, 3);
+
+  // Map without an 'H' healer tile skips BayCeremony while keeping audio and healing intact.
+  {
+    const injured = C.train.make(1, 10);
+    injured.hp = 2;
+    enterClean('HarborMart', 3, 5, 'up', { party: [injured] });
+    const origSfx = C.audio.sfx;
+    const origJingle = C.audio.jingle;
+    let steamCount = 0;
+    let sawHealJingle = false;
+    let sawBay = false;
+    C.audio.sfx = (name, arg) => {
+      if (name === 'steam') steamCount++;
+      return origSfx(name, arg);
+    };
+    C.audio.jingle = (id, resume) => {
+      if (id === 'heal') sawHealJingle = true;
+      return origJingle(id, resume);
+    };
+    const fakeNpc = { x: 3, y: 4, dir: 'down' };
+    const task = C.engine.spawn(C.town.nurse(fakeNpc, { map: 'HarborMart', x: 3, y: 5 }), 'test-nurse-no-bay');
+    try {
+      assert(h.until(() => {
+        if (C.engine.scenes.some(s => s instanceof C.town.BayCeremony)) sawBay = true;
+        return task.done;
+      }, 1500, 'a'), 'nurse completes on map without H tile');
+    } finally {
+      C.audio.sfx = origSfx;
+      C.audio.jingle = origJingle;
+    }
+    assert.strictEqual(sawBay, false, 'nurse does not push BayCeremony when map has no H tile');
+    assert.strictEqual(steamCount, 1, 'nurse still plays steam SFX without H tile');
+    assert.strictEqual(sawHealJingle, true, 'nurse still plays heal jingle without H tile');
+    assert.strictEqual(injured.hp, injured.stats.hp, 'nurse still heals party without H tile');
+  }
 }
 
 assert.strictEqual(h.errors.length, 0, `unexpected runtime errors: ${h.errors.join('; ')}`);

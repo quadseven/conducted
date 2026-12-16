@@ -340,14 +340,16 @@ assert.strictEqual(c.ev[c.ev.length - 1].midi, 61, 'd- is c#');
 
     const rampOut = outGain.gain.calls.find(c => c.fn === 'linearRampToValueAtTime' && c.value === 0);
     assert(rampOut, 'outgoing song gain schedules linearRampToValueAtTime to 0');
+    assert(rampOut.time > env.mockCtx.currentTime, `outgoing fade finishes (${rampOut.time}) strictly after switch time (${env.mockCtx.currentTime})`);
     assert(!outGain.gain.calls.some(c => c.fn === 'setTargetAtTime'), 'outgoing song gain does not use exponential setTargetAtTime');
     const incomingOscs = env.oscillators.slice(oscBeforeSwitch);
     assert(incomingOscs.length > 0, 'incoming song schedules notes on pump');
     const earliestIncoming = Math.min(...incomingOscs.map(o => o.startTime));
     assert(earliestIncoming >= rampOut.time, `incoming song starts (${earliestIncoming}) after outgoing reaches 0 (${rampOut.time})`);
 
-    const disconnectTimer = env.timeouts.find(t => t.ms >= Math.ceil((rampOut.time - env.mockCtx.currentTime) * 1000));
-    assert(disconnectTimer, 'outgoing gain disconnect timeout is scheduled after fade');
+    const fadeMs = Math.ceil((rampOut.time - env.mockCtx.currentTime) * 1000);
+    const disconnectTimer = env.timeouts.find(t => t.ms >= fadeMs);
+    assert(disconnectTimer, 'outgoing gain disconnect timeout is scheduled at or after fade completion');
     assert.strictEqual(outGain.disconnected, false, 'outgoing gain stays connected until disconnect timer fires');
     disconnectTimer.fn();
     assert.strictEqual(outGain.disconnected, true, 'outgoing gain disconnects after fade finishes');
