@@ -289,6 +289,34 @@ function mountDispatchShell(opts) {
   windowObj.ConductedMotionSafety = motionController;
 
   let nowMs = 0;
+  let nextTimerId = 1;
+  const pendingTimers = new Map();
+  const soundLog = [];
+  let DispatchSoundArg = S;
+  if (cfg.spySound) {
+    function SpySound() { this.muted = false; }
+    SpySound.prototype.setMuted = function (m) { this.muted = Boolean(m); };
+    SpySound.prototype.unlock = function () { soundLog.push({ op: 'unlock' }); };
+    SpySound.prototype.play = function (seed, tonic) { soundLog.push({ op: 'play', seed, tonic }); };
+    SpySound.prototype.stop = function () { soundLog.push({ op: 'stop' }); };
+    SpySound.prototype.setIntensity = function () {};
+    SpySound.prototype.fx = function (name, arg) { soundLog.push({ op: 'fx', name, arg }); };
+    DispatchSoundArg = { Sound: SpySound };
+  }
+  const emittedParticles = [];
+  let DispatchArtArg = A;
+  if (cfg.spyParticles) {
+    function SpyRenderer(layout, seed) {
+      const inner = new A.Renderer(layout, seed);
+      const origEmit = inner.particles.emit.bind(inner.particles);
+      inner.particles.emit = function (p) {
+        emittedParticles.push(p);
+        return origEmit(p);
+      };
+      return inner;
+    }
+    DispatchArtArg = Object.assign({}, A, { Renderer: SpyRenderer });
+  }
   const context = {
     window: windowObj,
     self: windowObj,
@@ -305,17 +333,22 @@ function mountDispatchShell(opts) {
     Uint8ClampedArray,
     performance: { now: () => nowMs },
     requestAnimationFrame(fn) { rafQueue.push(fn); return rafQueue.length; },
-    setTimeout() { return 0; },
+    setTimeout(fn, ms) {
+      const id = nextTimerId++;
+      pendingTimers.set(id, { fn, ms });
+      return id;
+    },
+    clearTimeout(id) { pendingTimers.delete(id); },
     localStorage: localStorageStub,
     DispatchLogic: L,
-    DispatchArt: A,
-    DispatchSound: S
+    DispatchArt: DispatchArtArg,
+    DispatchSound: DispatchSoundArg
   };
   windowObj.window = windowObj;
   windowObj.document = document;
   windowObj.DispatchLogic = L;
-  windowObj.DispatchArt = A;
-  windowObj.DispatchSound = S;
+  windowObj.DispatchArt = DispatchArtArg;
+  windowObj.DispatchSound = DispatchSoundArg;
 
   const mainSrc = fs.readFileSync(path.join(ROOT, 'js', 'dispatch', 'main.js'), 'utf8');
   vm.runInNewContext(mainSrc, context, { filename: 'js/dispatch/main.js' });
@@ -339,6 +372,10 @@ function mountDispatchShell(opts) {
     motionLabel,
     pauseBtn: document.querySelector('[data-act="pause"]'),
     startBtn: document.querySelector('[data-act="start"]'),
+    reverseBtn: document.querySelector('[data-act="reverse"]'),
+    soundLog,
+    pendingTimers,
+    emittedParticles,
     makeElement,
     stepFrames
   };
@@ -645,6 +682,77 @@ function mountDispatchShell(opts) {
   assert.ok(
     fullEnv.canvas.style.transform.startsWith('translate('),
     `full motion applies crash canvas shake transform (got ${JSON.stringify(fullEnv.canvas.style.transform)})`
+  );
+
+  // 3e. Shell audio & visual feedback: start chime, round-tonic pause/resume,
+  //     caught music stop + fanfare timer cancellation, reverse steam, and round transition
+  const fbEnv = mountDispatchShell({ initialMode: 'full', spySound: true, spyParticles: true });
+  fbEnv.startBtn.dispatchEvent({ type: 'click', detail: 1 });
+  assert.equal(
+    fbEnv.soundLog.filter(e => e.op === 'fx' && e.name === 'start').length,
+    1,
+    'startGame fires sound.fx("start") once per new game'
+  );
+  assert.ok(
+    fbEnv.api.mounted.juice.getRenderState().transition != null,
+    'newRound starts a fade-in transition under full motion'
+  );
+
+  // Reversing emits steam smoke particles in normal motion.
+  fbEnv.emittedParticles.length = 0;
+  fbEnv.api.mounted.getWorld().player.speed = 0;
+  fbEnv.window.dispatchEvent({ type: 'keydown', key: 'r', target: fbEnv.canvas });
+  fbEnv.stepFrames(1);
+  assert.ok(
+    fbEnv.emittedParticles.some(p => p.kind === 'smoke'),
+    'reversing emits locomotive steam smoke particles under full motion'
+  );
+
+  // Caught stops music before whistle, schedules clear fanfare, and cancels it when advancing to round 2.
+  fbEnv.soundLog.length = 0;
+  fbEnv.api.mounted.getWorld().events.push({ type: 'caught' });
+  fbEnv.stepFrames(1);
+  const stopIdx = fbEnv.soundLog.findIndex(e => e.op === 'stop');
+  const whistleIdx = fbEnv.soundLog.findIndex(e => e.op === 'fx' && e.name === 'whistle');
+  assert.ok(stopIdx !== -1 && whistleIdx > stopIdx, 'caught stops active music before playing whistle');
+  assert.equal(fbEnv.pendingTimers.size, 1, 'caught schedules a pending clear fanfare timer');
+
+  // Advance through the clear hold (3.2s -> ~195 frames) into round 2 without firing the timer.
+  fbEnv.stepFrames(200);
+  assert.equal(fbEnv.pendingTimers.size, 0, 'newRound cancels any pending clear fanfare timer');
+  assert.equal(fbEnv.api.mounted.getState().mode, 'play');
+
+  // Pause & resume on round 2 plays pause/resume cues and preserves round 2 tonic (60, not 57).
+  fbEnv.soundLog.length = 0;
+  fbEnv.api.mounted.togglePause();
+  assert.ok(fbEnv.soundLog.some(e => e.op === 'stop'), 'pausing stops music');
+  assert.ok(fbEnv.soundLog.some(e => e.op === 'fx' && e.name === 'pause'), 'pausing plays pause cue');
+  fbEnv.api.mounted.togglePause();
+  assert.ok(fbEnv.soundLog.some(e => e.op === 'fx' && e.name === 'resume'), 'resuming plays resume cue');
+  const resumePlay = fbEnv.soundLog.find(e => e.op === 'play');
+  assert.ok(resumePlay, 'resuming restarts music');
+  assert.equal(resumePlay.tonic, M.roundTonic(2), 'resuming on round 2 preserves round 2 tonic (60)');
+
+  // Under reduced motion, newRound suppresses transition and reversing emits zero steam particles.
+  const redFbEnv = mountDispatchShell({ initialMode: 'reduce', spySound: true, spyParticles: true });
+  redFbEnv.startBtn.dispatchEvent({ type: 'click', detail: 1 });
+  assert.equal(
+    redFbEnv.api.mounted.juice.getRenderState().transition,
+    null,
+    'newRound cuts directly with zero transition under reduced motion'
+  );
+  redFbEnv.emittedParticles.length = 0;
+  redFbEnv.api.mounted.getWorld().player.speed = 0;
+  redFbEnv.window.dispatchEvent({ type: 'keydown', key: 'r', target: redFbEnv.canvas });
+  redFbEnv.stepFrames(1);
+  assert.equal(
+    redFbEnv.emittedParticles.filter(p => p.kind === 'smoke').length,
+    0,
+    'reversing emits zero steam particles under reduced motion'
+  );
+  assert.ok(
+    redFbEnv.soundLog.some(e => e.op === 'fx' && e.name === 'reverse'),
+    'reversing still plays audio cue under reduced motion'
   );
 }
 

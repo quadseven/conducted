@@ -831,6 +831,34 @@
         }
     }
 
+    function paintGatePulse(s, pulse) {
+        if (!s || typeof s.set !== 'function' || !pulse || !Array.isArray(pulse.cells) || pulse.cells.length === 0) return;
+        if (typeof pulse.t !== 'number' || !Number.isFinite(pulse.t)) return;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const cell of pulse.cells) {
+            if (!Array.isArray(cell) || !Number.isFinite(cell[0]) || !Number.isFinite(cell[1])) continue;
+            x0 = Math.min(x0, cell[0] * T);
+            y0 = Math.min(y0, cell[1] * T);
+            x1 = Math.max(x1, cell[0] * T + T - 1);
+            y1 = Math.max(y1, cell[1] * T + T - 1);
+        }
+        if (x1 < x0 || y1 < y0) return;
+        const t = Math.max(0, Math.min(1, pulse.t));
+        const expand = Math.round(1 + t * 5);
+        const color = pulse.red ? (t < 0.25 ? P.cream : P.red) : (t < 0.25 ? P.cream : P.green);
+        const left = x0 - expand, right = x1 + expand, top = y0 - expand, bottom = y1 + expand;
+        for (let x = left; x <= right; x++) {
+            if (t > 0.55 && ((x + top) & 1)) continue;
+            s.set(x, top, color);
+            s.set(x, bottom, color);
+        }
+        for (let y = top + 1; y < bottom; y++) {
+            if (t > 0.55 && ((left + y) & 1)) continue;
+            s.set(left, y, color);
+            s.set(right, y, color);
+        }
+    }
+
     function paintFlash(s, flash) {
         if (!s || !s.data || !flash || typeof flash.alpha !== 'number' || !Number.isFinite(flash.alpha) || flash.alpha <= 0) return;
         const alpha = Math.max(0, Math.min(0.85, flash.alpha));
@@ -838,7 +866,13 @@
         for (let i = 0; i < s.data.length; i++) s.data[i] = mix(s.data[i], col, alpha);
     }
 
-    // view: { time, reducedMotion, trains, cursor: {x,y}|null, hint: tile|null, warnGates: Set, banner, sub, dim, switchPulses, sparks, flash }
+    function paintTransition(s, transition) {
+        if (!s || !s.data || !transition || typeof transition.alpha !== 'number' || !Number.isFinite(transition.alpha) || transition.alpha <= 0) return;
+        const alpha = Math.max(0, Math.min(0.7, transition.alpha * 0.65));
+        for (let i = 0; i < s.data.length; i++) s.data[i] = mix(s.data[i], P.ink, alpha);
+    }
+
+    // view: { time, reducedMotion, trains, cursor: {x,y}|null, hint: tile|null, warnGates: Set, banner, sub, dim, switchPulses, gatePulses, sparks, flash, transition }
     Renderer.prototype.draw = function (view) {
         const s = this.frame, layout = this.layout, time = view.time || 0;
         const reduced = typeof view.reducedMotion === 'boolean' ? view.reducedMotion : prefersReducedMotion();
@@ -860,6 +894,9 @@
             const fgc = warnLit ? P.ink : P.cream;
             paintLabel(s, lx * T + 18, ly * T - 11, g.id, fgc, bgc);
         }
+        if (!reduced && Array.isArray(view.gatePulses) && view.gatePulses.length) {
+            for (const pulse of view.gatePulses) paintGatePulse(s, pulse);
+        }
         for (const t of layout.switches) {
             const n = t.sw.id.slice(1);
             const lx = t.x * T + (t.y === 1 ? 5 : 5), ly = t.y === 1 ? t.y * T - 9 : t.y * T + T + 2 > this.H - 8 ? t.y * T - 9 : t.y * T + T + 1;
@@ -871,6 +908,7 @@
         this.particles.draw(s);
         paintSparks(s, view.sparks);
         paintFlash(s, view.flash);
+        if (!reduced) paintTransition(s, view.transition);
         if (view.dim) for (let i = 0; i < s.data.length; i++) s.data[i] = tone(s.data[i], -0.45);
         if (view.banner) this.banner(view.banner, view.sub, view.bannerColor);
         return s;
