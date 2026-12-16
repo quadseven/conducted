@@ -13,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   DEFAULT_POLL_INTERVAL_MS,
+  createCloseHandler,
   createWaitForFunction,
   resolveChromeOrSkip,
   startStaticServer,
@@ -320,6 +321,151 @@ async function testStaticServerCaching() {
   }
 }
 
+async function testBrowserCloseTeardown() {
+  // 1. server.close() runs concurrently with cdp.close() -> terminateProcess -> removeDirSafe,
+  //    removeDirSafe runs strictly after terminateProcess, and close() is idempotent.
+  {
+    const events = [];
+    let releaseTerminate;
+    const terminateGate = new Promise(resolve => { releaseTerminate = resolve; });
+    let serverStartedWhileTerminating = false;
+
+    const mockProfileDir = path.join(os.tmpdir(), 'mock-profile-dir');
+    const close = createCloseHandler(
+      () => ({
+        cdp: {
+          async close() {
+            events.push('cdp:start');
+            events.push('cdp:end');
+          },
+        },
+        child: { pid: 12345 },
+        server: {
+          async close() {
+            events.push('server:start');
+            serverStartedWhileTerminating = !events.includes('terminate:end');
+            events.push('server:end');
+          },
+        },
+        userDataDir: mockProfileDir,
+      }),
+      {
+        async terminateProcess() {
+          events.push('terminate:start');
+          await terminateGate;
+          events.push('terminate:end');
+        },
+        async removeDirSafe(dir) {
+          assert.equal(dir, mockProfileDir, 'removeDirSafe should receive userDataDir');
+          assert.ok(events.includes('terminate:end'), 'removeDirSafe must run strictly after terminateProcess');
+          events.push('removeDir:done');
+        },
+      }
+    );
+
+    const firstClose = close();
+    let secondCloseResolved = false;
+    const secondClose = close().then(() => {
+      secondCloseResolved = true;
+    });
+
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(serverStartedWhileTerminating, true, 'server.close() must run concurrently with browser shutdown');
+    assert.equal(events.includes('removeDir:done'), false, 'removeDirSafe must wait for terminateProcess');
+    assert.equal(
+      secondCloseResolved,
+      false,
+      'concurrent second close() call must not resolve before in-flight teardown completes'
+    );
+
+    releaseTerminate();
+    await Promise.all([firstClose, secondClose]);
+
+    assert.equal(secondCloseResolved, true, 'concurrent second close() call must resolve once teardown completes');
+    assert.ok(events.includes('server:end'), 'server.close() must complete');
+    assert.ok(events.includes('removeDir:done'), 'removeDirSafe must complete');
+    assert.ok(
+      events.indexOf('terminate:end') < events.indexOf('removeDir:done'),
+      'removeDirSafe must complete after terminateProcess'
+    );
+    assert.equal(
+      events.filter(e => e === 'cdp:start').length,
+      1,
+      'concurrent close() calls must only invoke cdp.close() once'
+    );
+    assert.equal(
+      events.filter(e => e === 'terminate:start').length,
+      1,
+      'concurrent close() calls must only invoke terminateProcess once'
+    );
+    assert.equal(
+      events.filter(e => e === 'removeDir:done').length,
+      1,
+      'concurrent close() calls must only invoke removeDirSafe once'
+    );
+    assert.equal(
+      events.filter(e => e === 'server:start').length,
+      1,
+      'concurrent close() calls must only invoke server.close() once'
+    );
+
+    // Calling close() again after completion must be a no-op (idempotent).
+    const countAfterFirst = events.length;
+    await close();
+    assert.equal(events.length, countAfterFirst, 'subsequent close() call must be idempotent');
+  }
+
+  // 2. First-error reporting is preserved while all remaining cleanup steps still run.
+  {
+    const events = [];
+    const cdpErr = new Error('cdp close failed');
+    const serverErr = new Error('server close failed');
+
+    const close = createCloseHandler(
+      () => ({
+        cdp: {
+          async close() {
+            events.push('cdp');
+            throw cdpErr;
+          },
+        },
+        child: { pid: 12345 },
+        server: {
+          async close() {
+            events.push('server');
+            throw serverErr;
+          },
+        },
+        userDataDir: path.join(os.tmpdir(), 'mock-profile-err'),
+      }),
+      {
+        async terminateProcess() {
+          events.push('terminate');
+        },
+        async removeDirSafe() {
+          events.push('removeDir');
+        },
+      }
+    );
+
+    await assert.rejects(
+      () => close(),
+      err => err === cdpErr,
+      'close() should rethrow the first error encountered'
+    );
+    assert.ok(events.includes('terminate'), 'terminateProcess must still run after cdp.close() error');
+    assert.ok(events.includes('removeDir'), 'removeDirSafe must still run after cdp.close() error');
+    assert.ok(events.includes('server'), 'server.close() must still run after cdp.close() error');
+    const countAfterErr = events.length;
+    await assert.rejects(
+      () => close(),
+      err => err === cdpErr,
+      'subsequent close() call should return the same settled promise without re-running teardown'
+    );
+    assert.equal(events.length, countAfterErr, 'subsequent close() call must not re-run teardown');
+  }
+}
+
 function rectOverlapArea(a, b) {
   const xOverlap = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
   const yOverlap = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
@@ -425,23 +571,18 @@ async function assertDesktopControls(browser) {
     description: 'ArrowDown held on desktop',
   });
 
-  // Blur the window while keys are still held; all held keys must clear cleanly.
-  await browser.evaluate('window.dispatchEvent(new Event("blur"))');
+  // Blur the window while keys are still held; releaseKeys() clears held keys synchronously.
+  const afterBlur = await browser.evaluate(`(() => {
+    window.dispatchEvent(new Event('blur'));
+    return {
+      allCleared: Boolean(window.CD && CD.input && CD.input.BTNS.every(b => !CD.input.held[b])),
+      held: Object.assign({}, CD.input.held),
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+    };
+  })()`);
 
-  await browser.waitForFunction(
-    'Boolean(window.CD && CD.input && CD.input.BTNS.every(b => !CD.input.held[b]))',
-    {
-      timeoutMs: 5000,
-      description: 'desktop blur clears all held keys',
-    }
-  );
-
-  const afterBlur = await browser.evaluate(`(() => ({
-    held: Object.assign({}, CD.input.held),
-    scrollX: window.scrollX,
-    scrollY: window.scrollY,
-  }))()`);
-
+  assert.equal(afterBlur.allCleared, true, 'desktop blur must clear all held keys synchronously');
   for (const btn of ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select']) {
     assert.equal(afterBlur.held[btn], false, 'desktop blur must clear held.' + btn);
   }
@@ -449,9 +590,12 @@ async function assertDesktopControls(browser) {
   assert.equal(afterBlur.scrollY, 0, 'desktop viewport scrollY must remain 0 after arrow key input');
 }
 
-async function assertMobileViewportLayoutAndControls(browser, vp, orientationClass) {
+async function assertMobileViewportLayoutAndControls(browser, vp, orientationClass, options = {}) {
+  const shouldNavigate = options.navigate !== false;
   await browser.setViewport(vp);
-  await browser.navigate('/index.html');
+  if (shouldNavigate) {
+    await browser.navigate('/index.html');
+  }
   await waitForConductedReady(browser, true, orientationClass);
 
   const layout = await browser.evaluate(`((selectors) => {
@@ -508,7 +652,8 @@ async function assertMobileViewportLayoutAndControls(browser, vp, orientationCla
     );
   }
 
-  // Verify pointermove drags across #dpad update cardinal directions accurately.
+  // Verify pointermove drags across #dpad, pointerup release, and blur clearing
+  // in a single batched in-page async evaluation synchronized on CD.frame ticks.
   const dragSteps = [
     { dir: 'up', dx: 0, dy: -0.35 },
     { dir: 'right', dx: 0.35, dy: 0 },
@@ -516,106 +661,146 @@ async function assertMobileViewportLayoutAndControls(browser, vp, orientationCla
     { dir: 'left', dx: -0.35, dy: 0 },
   ];
 
-  await browser.evaluate(`(() => {
+  const touchResults = await browser.evaluate(`(async (steps) => {
+    const dirs = ['up', 'down', 'left', 'right'];
     const dpad = document.getElementById('dpad');
+    const aBtn = document.querySelector('#pad [data-btn="a"]');
+    if (!dpad || !aBtn) {
+      throw new Error('Missing touch controls (#dpad or [data-btn="a"])');
+    }
+
+    function waitForNextFrame(label, timeoutMs = 5000) {
+      const startFrame = CD.frame;
+      const deadline = performance.now() + timeoutMs;
+      return new Promise((resolve, reject) => {
+        function tick() {
+          if (CD.frame > startFrame) {
+            resolve();
+            return;
+          }
+          if (performance.now() >= deadline) {
+            reject(new Error('Timed out after ' + timeoutMs + 'ms waiting for CD.frame increment (' + label + ')'));
+            return;
+          }
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      });
+    }
+
+    function snapshotDirs() {
+      const held = {};
+      const classes = {};
+      for (const d of dirs) {
+        held[d] = Boolean(CD.input.held[d]);
+        classes[d] = dpad.classList.contains(d);
+      }
+      return { held, classes };
+    }
+
     const r = dpad.getBoundingClientRect();
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
-    dpad.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch',
-      clientX: cx, clientY: cy - r.height * 0.35,
-    }));
-  })()`);
 
-  for (let i = 0; i < dragSteps.length; i++) {
-    const step = dragSteps[i];
-    if (i > 0) {
-      await browser.evaluate(`((dx, dy) => {
-        const dpad = document.getElementById('dpad');
-        const r = dpad.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
-        dpad.dispatchEvent(new PointerEvent('pointermove', {
-          bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch',
-          clientX: cx + r.width * dx, clientY: cy + r.height * dy,
-        }));
-      })(${step.dx}, ${step.dy})`);
+    const dragResults = [];
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      const eventType = i === 0 ? 'pointerdown' : 'pointermove';
+      dpad.dispatchEvent(new PointerEvent(eventType, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 11,
+        pointerType: 'touch',
+        clientX: cx + r.width * step.dx,
+        clientY: cy + r.height * step.dy,
+      }));
+      await waitForNextFrame('dpad drag to ' + step.dir);
+      dragResults.push({ dir: step.dir, ...snapshotDirs() });
     }
 
-    await browser.waitForFunction(
-      `(() => {
-        const dirs = ['up', 'down', 'left', 'right'];
-        const target = ${JSON.stringify(step.dir)};
-        const dpad = document.getElementById('dpad');
-        return dirs.every(d => CD.input.held[d] === (d === target) && dpad.classList.contains(d) === (d === target));
-      })()`,
-      {
-        timeoutMs: 5000,
-        description: vp.name + ' dpad drag to ' + step.dir,
-      }
-    );
-  }
-
-  await browser.evaluate(`(() => {
-    const dpad = document.getElementById('dpad');
     dpad.dispatchEvent(new PointerEvent('pointerup', {
-      bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch',
+      bubbles: true,
+      cancelable: true,
+      pointerId: 11,
+      pointerType: 'touch',
     }));
-  })()`);
+    await waitForNextFrame('dpad pointerup releases directions');
+    const afterPointerUp = snapshotDirs();
 
-  await browser.waitForFunction(
-    'Boolean(["up","down","left","right"].every(d => !CD.input.held[d]))',
-    {
-      timeoutMs: 5000,
-      description: vp.name + ' dpad pointerup releases directions',
-    }
-  );
-
-  // Verify blur clears active touch pointers cleanly.
-  await browser.evaluate(`(() => {
-    const dpad = document.getElementById('dpad');
-    const aBtn = document.querySelector('#pad [data-btn="a"]');
+    // Verify blur clears active touch pointers cleanly.
     const dr = dpad.getBoundingClientRect();
     const ar = aBtn.getBoundingClientRect();
     dpad.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles: true, cancelable: true, pointerId: 21, pointerType: 'touch',
-      clientX: dr.left + dr.width / 2, clientY: dr.top + dr.height * 0.15,
+      bubbles: true,
+      cancelable: true,
+      pointerId: 21,
+      pointerType: 'touch',
+      clientX: dr.left + dr.width / 2,
+      clientY: dr.top + dr.height * 0.15,
     }));
     aBtn.dispatchEvent(new PointerEvent('pointerdown', {
-      bubbles: true, cancelable: true, pointerId: 22, pointerType: 'touch',
-      clientX: ar.left + ar.width / 2, clientY: ar.top + ar.height / 2,
+      bubbles: true,
+      cancelable: true,
+      pointerId: 22,
+      pointerType: 'touch',
+      clientX: ar.left + ar.width / 2,
+      clientY: ar.top + ar.height / 2,
     }));
-  })()`);
+    await waitForNextFrame('active touch pointers engaged before blur');
+    const beforeBlur = {
+      up: Boolean(CD.input.held.up),
+      a: Boolean(CD.input.held.a),
+    };
 
-  await browser.waitForFunction(
-    'Boolean(CD.input.held.up === true && CD.input.held.a === true)',
-    {
-      timeoutMs: 5000,
-      description: vp.name + ' active touch pointers engaged before blur',
+    // clearAll() clears CD.input.held and visual classes synchronously on blur.
+    window.dispatchEvent(new Event('blur'));
+    const afterBlur = {
+      allCleared: CD.input.BTNS.every(b => !CD.input.held[b]),
+      held: Object.assign({}, CD.input.held),
+      activeBtnCount: document.querySelectorAll('#pad [data-btn].on').length,
+      activeDpadDirs: dirs.filter(d => dpad.classList.contains(d)),
+    };
+
+    return { dragResults, afterPointerUp, beforeBlur, afterBlur };
+  })(${JSON.stringify(dragSteps)})`);
+
+  for (const res of touchResults.dragResults) {
+    for (const d of ['up', 'down', 'left', 'right']) {
+      const expected = d === res.dir;
+      assert.equal(
+        res.held[d],
+        expected,
+        vp.name + ' dpad drag to ' + res.dir + ': expected CD.input.held.' + d + ' === ' + expected
+      );
+      assert.equal(
+        res.classes[d],
+        expected,
+        vp.name + ' dpad drag to ' + res.dir + ': expected #dpad.' + d + ' class === ' + expected
+      );
     }
-  );
+  }
 
-  await browser.evaluate('window.dispatchEvent(new Event("blur"))');
+  for (const d of ['up', 'down', 'left', 'right']) {
+    assert.equal(
+      touchResults.afterPointerUp.held[d],
+      false,
+      vp.name + ' dpad pointerup must release CD.input.held.' + d
+    );
+  }
 
-  await browser.waitForFunction(
-    `(() => {
-      const dpad = document.getElementById('dpad');
-      const allCleared = CD.input.BTNS.every(b => !CD.input.held[b]);
-      const noActiveBtn = document.querySelectorAll('#pad [data-btn].on').length === 0;
-      const noDpadDir = ['up', 'down', 'left', 'right'].every(d => !dpad.classList.contains(d));
-      return allCleared && noActiveBtn && noDpadDir;
-    })()`,
-    {
-      timeoutMs: 5000,
-      description: vp.name + ' blur clears active touch pointers and visual state',
-    }
-  );
+  assert.equal(touchResults.beforeBlur.up, true, vp.name + ': dpad up pointer must be held before blur');
+  assert.equal(touchResults.beforeBlur.a, true, vp.name + ': A button pointer must be held before blur');
+
+  assert.equal(touchResults.afterBlur.allCleared, true, vp.name + ': blur must clear all held touch buttons synchronously');
+  assert.equal(touchResults.afterBlur.activeBtnCount, 0, vp.name + ': blur must clear active #pad [data-btn].on classes');
+  assert.deepEqual(touchResults.afterBlur.activeDpadDirs, [], vp.name + ': blur must clear active #dpad direction classes');
 }
 
 async function main() {
   testMissingChromePolicy();
   await testCdpPollingPolicy();
   await testStaticServerCaching();
+  await testBrowserCloseTeardown();
 
   const resolved = resolveChromeOrSkip();
   if (!resolved.available) {
@@ -626,14 +811,28 @@ async function main() {
     rootDir: ROOT,
     chromePath: resolved.chromePath,
   });
+  const serverPort = Number(new URL(browser.baseUrl).port);
 
   try {
     await assertDesktopControls(browser);
     await assertMobileViewportLayoutAndControls(browser, VIEWPORTS.portrait, 'portrait');
-    await assertMobileViewportLayoutAndControls(browser, VIEWPORTS.landscape, 'landscape');
+    await assertMobileViewportLayoutAndControls(browser, VIEWPORTS.landscape, 'landscape', { navigate: false });
   } finally {
     await browser.close();
   }
+
+  // Verify browser.close() cleaned up the static server and temporary profile dir,
+  // and remains idempotent on repeated calls.
+  assert.equal(
+    fs.existsSync(browser.userDataDir),
+    false,
+    'browser.close() must remove temporary Chrome profile directory'
+  );
+  await assert.rejects(
+    () => sendHttpRequest(serverPort, 'GET', '/index.html'),
+    'browser.close() must shut down the static HTTP server'
+  );
+  await browser.close();
 
   console.log('Cross-device browser control tests passed (desktop, mobile-portrait, mobile-landscape)');
 }
