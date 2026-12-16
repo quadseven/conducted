@@ -95,8 +95,18 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
     // Verify traversal remains open when all pickups on the map are solid
     const southX = m.rows[sz.h - 1].indexOf('=');
     const northX = m.rows[0].indexOf('=');
-    const entryX = southX >= 0 ? southX : (northX >= 0 ? northX : 9);
-    const entryY = southX >= 0 ? sz.h - 1 : (northX >= 0 ? 0 : 9);
+    let westY = -1;
+    let eastY = -1;
+    for (let y = 0; y < sz.h; y++) {
+      if (westY < 0 && m.rows[y][0] === '=') westY = y;
+      if (eastY < 0 && m.rows[y][sz.w - 1] === '=') eastY = y;
+    }
+    let entryX = 9;
+    let entryY = 9;
+    if (southX >= 0) { entryX = southX; entryY = sz.h - 1; }
+    else if (northX >= 0) { entryX = northX; entryY = 0; }
+    else if (westY >= 0) { entryX = 0; entryY = westY; }
+    else if (eastY >= 0) { entryX = sz.w - 1; entryY = eastY; }
     const reach = reachableTiles(W, m, entryX, entryY, pickupSet);
 
     if (southX >= 0 && northX >= 0) {
@@ -110,16 +120,22 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
     }
   }
 
+  const SPECIAL_AND_TERMINUS_MAPS = [
+    'VoltageValley', 'WhistlestopForest', 'HotSprings', 'IronMountainRange',
+    'OrbitalRailport', 'SignalSpire', 'SunsetDesert', 'TurbinePowerhouse',
+    'RadioactiveCaves', 'FrozenTundra', 'SummitSwitchbacks', 'TerminusTunnel',
+  ];
   const EXPECTED_PICKUP_MAPS = [
     'PistonTown', 'CoalHarbor',
     'Route1', 'Route2', 'Route3', 'Route4', 'Route5', 'Route6', 'Route7', 'Route8',
+    ...SPECIAL_AND_TERMINUS_MAPS,
   ];
-  assert.strictEqual(allPickups.length, 24, 'exactly 24 route supply pickups exist across outdoor maps');
-  assert.strictEqual(mapsWithPickups.size, EXPECTED_PICKUP_MAPS.length, 'pickups span only the 10 expected outdoor maps');
+  assert(allPickups.length >= 42, 'at least 1 pickup per town and 2 per route, special area, and TerminusTunnel');
+  assert.strictEqual(mapsWithPickups.size, EXPECTED_PICKUP_MAPS.length, 'pickups span all 22 expected outdoor maps');
   for (const mapId of EXPECTED_PICKUP_MAPS) {
     assert(mapsWithPickups.has(mapId), mapId + ' has at least 1 supply pickup');
   }
-  for (const rId of ['Route1', 'Route2', 'Route3', 'Route4', 'Route5', 'Route6', 'Route7', 'Route8']) {
+  for (const rId of ['Route1', 'Route2', 'Route3', 'Route4', 'Route5', 'Route6', 'Route7', 'Route8', ...SPECIAL_AND_TERMINUS_MAPS]) {
     assert((W.get(rId).pickups || []).length >= 2, rId + ' has at least 2 supply pickups');
   }
 }
@@ -201,6 +217,22 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
   for (let i = 0; i < pixelsAfter.length; i++) if (pixelsAfter[i] !== reloadedPixels[i]) diffFromCleared++;
   assert.strictEqual(diffFromCleared, 0, 'collected crate stays hidden after save/load');
   assert.strictEqual(h2.walk('down', 1), 1, 'collected pickup tile stays walkable after reload');
+
+  // Verify special-area pickup collection and save/load persistence (VoltageValley:2:1 -> 2 RESET FUSE)
+  const spStore = new Map();
+  const hSp = H.load({ seed: 109, store: spStore });
+  const CSp = hSp.CD;
+  resetOverworld(hSp, 'VoltageValley', 2, 2, 'up');
+  hSp.press('a', 6);
+  assert(hSp.until(() => hSp.top() instanceof CSp.ui.TextBox, 300), 'special-area pickup shows dialogue');
+  assert(hSp.settle(1000), 'special-area pickup dialogue settles');
+  assert.strictEqual(CSp.state.items['VoltageValley:2:1'], true, 'special-area pickup recorded in CD.state.items');
+  assert.strictEqual(CSp.state.bag.parlyzheal, 2, 'special-area pickup credits item qty');
+  assert.strictEqual(CSp.save.save(1).ok, true, 'save succeeds after special-area pickup');
+  const hSp2 = H.load({ seed: 110, store: spStore });
+  assert.strictEqual(hSp2.CD.save.load(1).ok, true, 'reload succeeds after special-area pickup');
+  assert.strictEqual(hSp2.CD.state.items['VoltageValley:2:1'], true, 'special-area pickup persists across save/load');
+  assert.strictEqual(hSp2.CD.state.bag.parlyzheal, 2, 'special-area pickup bag qty persists across save/load');
 
   // Regression: collecting a pickup when CD.state.bag is undefined initializes bag without throwing
   resetOverworld(h, 'Route1', 5, 9, 'down');

@@ -10,17 +10,17 @@ const W = C.world;
 const ASCII = /^[\x20-\x7e\n]+$/;
 
 const SPECIAL_AREAS = [
-  { id: 'VoltageValley', kind: 'edge', parent: 'Route3', side: 'east', entry: [0, 8] },
-  { id: 'WhistlestopForest', kind: 'edge', parent: 'Route4', side: 'west', entry: [19, 8] },
-  { id: 'HotSprings', kind: 'edge', parent: 'SteamspringVillage', side: 'west', entry: [19, 9] },
-  { id: 'IronMountainRange', kind: 'edge', parent: 'Route5', side: 'east', entry: [0, 8] },
-  { id: 'OrbitalRailport', kind: 'warp', parent: 'MaglevHeights', entry: [9, 16] },
-  { id: 'SignalSpire', kind: 'warp', parent: 'GhostRailGraveyard', entry: [9, 16] },
-  { id: 'SunsetDesert', kind: 'edge', parent: 'Route7', side: 'east', entry: [0, 8] },
-  { id: 'TurbinePowerhouse', kind: 'warp', parent: 'NuclearStation', entry: [9, 16] },
-  { id: 'RadioactiveCaves', kind: 'warp', parent: 'NuclearStation', entry: [9, 16] },
-  { id: 'FrozenTundra', kind: 'edge', parent: 'Route8', side: 'west', entry: [19, 8] },
-  { id: 'SummitSwitchbacks', kind: 'warp', parent: 'MonorailMountaintop', entry: [9, 16] },
+  { id: 'VoltageValley', kind: 'edge', parent: 'Route3', side: 'east', entry: [0, 8], table: 'VOLTAGE_VALLEY', errandNpc: 'vvLinekeeper', talkPos: [14, 8, 'up'], flag: 'specialErrandVoltageValleyComplete', item: 'parlyzheal', qty: 2 },
+  { id: 'WhistlestopForest', kind: 'edge', parent: 'Route4', side: 'west', entry: [19, 8], table: 'WHISTLESTOP_FOREST', errandNpc: 'wfForester', talkPos: [5, 8, 'up'], flag: 'specialErrandWhistlestopForestComplete', item: 'greatball', qty: 1 },
+  { id: 'HotSprings', kind: 'edge', parent: 'SteamspringVillage', side: 'west', entry: [19, 9], table: 'HOT_SPRINGS', errandNpc: 'hsStoker', talkPos: [14, 8, 'up'], flag: 'specialErrandHotSpringsComplete', item: 'boilertonic', qty: 1 },
+  { id: 'IronMountainRange', kind: 'edge', parent: 'Route5', side: 'east', entry: [0, 8], table: 'IRON_MOUNTAIN_RANGE', errandNpc: 'imSurveyor', talkPos: [14, 8, 'up'], flag: 'specialErrandIronMountainRangeComplete', item: 'ultraball', qty: 1 },
+  { id: 'OrbitalRailport', kind: 'warp', parent: 'MaglevHeights', entry: [9, 16], table: 'ORBITAL_RAILPORT', errandNpc: 'orController', talkPos: [13, 13, 'right'], flag: 'specialErrandOrbitalRailportComplete', item: 'heavycouple', qty: 1 },
+  { id: 'SignalSpire', kind: 'warp', parent: 'GhostRailGraveyard', entry: [9, 16], table: 'SIGNAL_SPIRE', errandNpc: 'ssLampman', talkPos: [13, 13, 'right'], flag: 'specialErrandSignalSpireComplete', item: 'fullheal', qty: 2 },
+  { id: 'SunsetDesert', kind: 'edge', parent: 'Route7', side: 'east', entry: [0, 8], table: 'SUNSET_DESERT', errandNpc: 'sdProspector', talkPos: [14, 8, 'up'], flag: 'specialErrandSunsetDesertComplete', item: 'steamelixir', qty: 1 },
+  { id: 'TurbinePowerhouse', kind: 'warp', parent: 'NuclearStation', entry: [9, 16], table: 'TURBINE_POWERHOUSE', errandNpc: 'tpTechnician', talkPos: [13, 12, 'right'], flag: 'specialErrandTurbinePowerhouseComplete', item: 'revive', qty: 1 },
+  { id: 'RadioactiveCaves', kind: 'warp', parent: 'NuclearStation', entry: [9, 16], table: 'RADIOACTIVE_CAVES', errandNpc: 'rcGeologist', talkPos: [13, 10, 'right'], flag: 'specialErrandRadioactiveCavesComplete', item: 'fulloverhaul', qty: 1 },
+  { id: 'FrozenTundra', kind: 'edge', parent: 'Route8', side: 'west', entry: [19, 8], table: 'FROZEN_TUNDRA', errandNpc: 'ftSpotter', talkPos: [5, 7, 'up'], flag: 'specialErrandFrozenTundraComplete', item: 'turbocouple', qty: 1 },
+  { id: 'SummitSwitchbacks', kind: 'warp', parent: 'MonorailMountaintop', entry: [9, 16], table: 'SUMMIT_SWITCHBACKS', errandNpc: 'swPathfinder', talkPos: [13, 10, 'right'], flag: 'specialErrandSummitSwitchbacksComplete', item: 'maxjumpstart', qty: 1 },
 ];
 
 function walkableReachable(map, sx, sy) {
@@ -50,8 +50,10 @@ function enterClean(mapId, x, y, dir) {
   h.step(2);
 }
 
-// 1. Every special area has a distinct layout, reachable NPCs/trainers, wild grass, and clean links.
+// 1. Every special area has a distinct layout, dedicated biome table, aligned levels, reachable NPCs/trainers, wild grass, and clean links.
+assert.strictEqual(C.encounterConfig.validateConfig(), true, 'CD.encounterConfig.validateConfig() returns true');
 const seenLayouts = new Set();
+const seenTables = new Set();
 const seenNpcIds = new Set();
 const seenTrainerIds = new Set();
 const commercialRe = /victory road|mystery tower|weather institute|weather research|elite four|pokemon/i;
@@ -66,6 +68,12 @@ for (const spec of SPECIAL_AREAS) {
   assert(!seenLayouts.has(layoutKey), `${spec.id} has a distinct layout`);
   seenLayouts.add(layoutKey);
 
+  // Dedicated biome encounter table check
+  const expectedTable = C.encounterConfig.ENCOUNTER_TABLES[spec.table];
+  assert(Array.isArray(expectedTable) && expectedTable.length > 0, `${spec.id} dedicated table ${spec.table} exists`);
+  assert(!seenTables.has(spec.table), `${spec.id} uses distinct biome table ${spec.table}`);
+  seenTables.add(spec.table);
+
   const compiled = W.compile(m);
   const reach = walkableReachable(m, spec.entry[0], spec.entry[1]);
   assert(reach.size > 20, `${spec.id} entry (${spec.entry.join(',')}) opens into walkable space`);
@@ -79,12 +87,28 @@ for (const spec of SPECIAL_AREAS) {
   }
   assert(reachableGrass > 0, `${spec.id} has reachable wild encounter grass tiles`);
   assert(m.encounters && m.encounters.grass && m.encounters.grass.slots.length > 0, `${spec.id} has wild encounter table`);
+  const actualTuples = m.encounters.grass.slots.map(s => Array.from(s));
+  const expectedTuples = expectedTable.map(s => [s.species, s.minLevel, s.maxLevel, s.weight]);
+  assert.deepStrictEqual(actualTuples, expectedTuples, `${spec.id} encounters match dedicated table ${spec.table}`);
 
   // Non-empty NPC and trainer content, all standing on reachable walkable cells
   const npcs = m.npcs || [];
   const trainers = npcs.filter(n => n.trainer);
-  assert(npcs.length >= 2, `${spec.id} has at least 2 NPCs (guide/healer + trainer)`);
+  const interactiveNonTrainers = npcs.filter(n => !n.trainer && typeof n.talk === 'function');
+  assert(npcs.length >= 3, `${spec.id} has at least 3 reachable NPCs`);
   assert(trainers.length >= 1, `${spec.id} has at least 1 trainer`);
+  assert(interactiveNonTrainers.length >= 1, `${spec.id} has at least 1 interactive errand or healing NPC`);
+
+  // Wild encounter max level stays within 5 levels of local trainer party levels
+  const wildMaxLevel = Math.max(...actualTuples.map(s => s[2]));
+  for (const tr of trainers) {
+    for (const [, lv] of tr.trainer.party) {
+      assert(
+        Math.abs(wildMaxLevel - lv) <= 5,
+        `${spec.id} wild max Lv ${wildMaxLevel} must be within 5 levels of trainer ${tr.id} Lv ${lv}`
+      );
+    }
+  }
 
   for (const n of npcs) {
     assert(!seenNpcIds.has(n.id), `unique NPC id: ${n.id}`);
@@ -244,6 +268,144 @@ assert.strictEqual(W.get('MaglevInstitute').name, 'SKYLINE OBSERVATORY');
   const ptCell = W.cellAt(W.get('PistonTown'), recovered.x, recovered.y);
   assert(ptCell && ptCell.map === W.get('PistonTown') && !ptCell.cell.solid, 'fallback position on PistonTown is walkable');
   assert(W.maps[recovered.lastHeal.map], 'unknown lastHeal map falls back to a registered map');
+}
+
+// 8. End-to-end validation of all 11 special-area interactive errands: decline, retry, B-cancel, completion, save/load, idempotency, width <= 180px.
+{
+  function drainErrandDialogue(inst, captured) {
+    const CI = inst.CD;
+    const seen = new Set();
+    let guard = 0;
+    while ((CI.ow.locked > 0 || inst.top() !== CI.overworld.scene) && guard++ < 4000) {
+      const top = inst.top();
+      assert(!(top instanceof CI.ui.Choice), 'unexpected Choice menu while draining errand dialogue');
+      const t = inst.topText();
+      if (t && !seen.has(t)) {
+        seen.add(t);
+        captured.push(t);
+      }
+      inst.press('a', 3);
+    }
+    assert(CI.ow.locked === 0 && inst.top() === CI.overworld.scene, 'errand dialogue settled cleanly');
+    return Array.from(seen);
+  }
+
+  function advanceErrandChoice(inst, captured) {
+    const CI = inst.CD;
+    const seen = new Set();
+    let guard = 0;
+    while (!(inst.top() instanceof CI.ui.Choice) && guard++ < 2000) {
+      const t = inst.topText();
+      if (t && !seen.has(t)) {
+        seen.add(t);
+        captured.push(t);
+      }
+      inst.press('a', 3);
+    }
+    assert(inst.top() instanceof CI.ui.Choice, 'reached errand Choice menu');
+    return inst.top();
+  }
+
+  function resetSpecial(inst, mapId, x, y, dir) {
+    const CI = inst.CD;
+    while (CI.engine.top() && CI.engine.top() !== CI.overworld.scene) CI.engine.remove(CI.engine.top());
+    CI.overworld.enterMap(mapId, x, y, dir || 'up', { quiet: true });
+    if (CI.engine.top() !== CI.overworld.scene) CI.engine.push(CI.overworld.scene);
+    inst.step(2);
+  }
+
+  const seenFlags = new Set();
+  const errandDialogue = [];
+  const errandChoiceLabels = [];
+
+  for (let i = 0; i < SPECIAL_AREAS.length; i++) {
+    const spec = SPECIAL_AREAS[i];
+    assert(!seenFlags.has(spec.flag), 'unique special-area errand flag: ' + spec.flag);
+    seenFlags.add(spec.flag);
+
+    const store = new Map();
+    const hErr = H.load({ seed: 800 + i, store });
+    const CE = hErr.CD;
+    const itemDef = CE.items.get(spec.item);
+    assert(itemDef, `${spec.id} errand item ${spec.item} exists`);
+
+    CE.newState();
+    CE.state.flags.gotStarter = true;
+    CE.state.party.push(CE.train.make(1, 35));
+    resetSpecial(hErr, spec.id, spec.talkPos[0], spec.talkPos[1], spec.talkPos[2]);
+
+    // Step 1 decline
+    hErr.press('a', 3);
+    const c1 = advanceErrandChoice(hErr, errandDialogue);
+    for (const lbl of c1.items) errandChoiceLabels.push(lbl);
+    hErr.press('down', 2);
+    hErr.press('a', 3);
+    drainErrandDialogue(hErr, errandDialogue);
+    assert(!CE.state.flags[spec.flag], `${spec.id} step-1 decline leaves flag unset`);
+    assert.strictEqual(CE.state.bag[spec.item] || 0, 0, `${spec.id} step-1 decline grants nothing`);
+
+    // Step 2 retry
+    hErr.press('a', 3);
+    advanceErrandChoice(hErr, errandDialogue);
+    hErr.press('a', 3);
+    const c2 = advanceErrandChoice(hErr, errandDialogue);
+    for (const lbl of c2.items) errandChoiceLabels.push(lbl);
+    hErr.press('down', 2);
+    hErr.press('a', 3);
+    drainErrandDialogue(hErr, errandDialogue);
+    assert(!CE.state.flags[spec.flag], `${spec.id} step-2 retry leaves flag unset`);
+    assert.strictEqual(CE.state.bag[spec.item] || 0, 0, `${spec.id} step-2 retry grants nothing`);
+
+    // B-cancel
+    hErr.press('a', 3);
+    advanceErrandChoice(hErr, errandDialogue);
+    hErr.press('b', 4);
+    drainErrandDialogue(hErr, errandDialogue);
+    assert(!CE.state.flags[spec.flag], `${spec.id} B-cancel leaves flag unset`);
+
+    // Complete errand
+    hErr.press('a', 3);
+    advanceErrandChoice(hErr, errandDialogue);
+    hErr.press('a', 3);
+    advanceErrandChoice(hErr, errandDialogue);
+    hErr.press('a', 3);
+    const completionLines = drainErrandDialogue(hErr, errandDialogue);
+    assert.strictEqual(CE.state.flags[spec.flag], true, `${spec.id} errand sets ${spec.flag}`);
+    assert.strictEqual(CE.state.bag[spec.item], spec.qty, `${spec.id} errand grants ${spec.qty} ${spec.item}`);
+    assert(completionLines.some(l => l.includes(itemDef.name)), `${spec.id} reward text names ${itemDef.name}`);
+
+    // Save/load persistence and idempotency
+    assert.strictEqual(CE.save.save(1).ok, true, `${spec.id} errand save succeeds`);
+    const hErr2 = H.load({ seed: 900 + i, store });
+    const CE2 = hErr2.CD;
+    assert.strictEqual(CE2.save.load(1).ok, true, `${spec.id} errand reload succeeds`);
+    assert.strictEqual(CE2.state.flags[spec.flag], true, `${spec.flag} persists across save/load`);
+    assert.strictEqual(CE2.state.bag[spec.item], spec.qty, `${spec.id} reward persists across save/load`);
+    resetSpecial(hErr2, spec.id, spec.talkPos[0], spec.talkPos[1], spec.talkPos[2]);
+    hErr2.press('a', 3);
+    const repeatLines = drainErrandDialogue(hErr2, errandDialogue);
+    assert(repeatLines.length >= 1, `${spec.id} post-completion talk produces dialogue`);
+    assert.strictEqual(CE2.state.bag[spec.item], spec.qty, `${spec.id} repeat talk does not duplicate reward`);
+  }
+
+  for (const line of errandDialogue) {
+    assert(ASCII.test(line), 'special errand dialogue is ASCII: ' + line);
+    assert(!commercialRe.test(line), 'special errand dialogue uses original IP: ' + line);
+  }
+  for (const label of errandChoiceLabels) {
+    assert(ASCII.test(label), 'special errand choice label is ASCII: ' + label);
+    assert(!commercialRe.test(label), 'special errand choice label uses original IP: ' + label);
+    assert(C.font.measure(label) <= 180, `special errand choice label "${label}" fits within 180px`);
+  }
+
+  // Defensive guard: makeSpecialErrandTalk with missing or malformed errand config must not throw
+  assert.strictEqual(typeof C.story.makeSpecialErrandTalk, 'function', 'CD.story.makeSpecialErrandTalk is exposed');
+  for (const badErrand of [undefined, null, {}, { flag: 'onlyFlag' }]) {
+    const noopTalk = C.story.makeSpecialErrandTalk(badErrand);
+    assert.strictEqual(typeof noopTalk, 'function', 'makeSpecialErrandTalk returns a generator for invalid input');
+    const res = noopTalk().next();
+    assert.strictEqual(res.done, true, 'invalid errand talk generator exits cleanly without throwing');
+  }
 }
 
 console.log('special-areas.test: ok');

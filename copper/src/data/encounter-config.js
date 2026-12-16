@@ -188,6 +188,108 @@
       { species: 146, minLevel: 45, maxLevel: 47, weight: 8 }, // PLATINUMLINE (Monorail/Maglev)
     ],
 
+    // Dedicated biome tables for the 11 outdoor special areas
+    VOLTAGE_VALLEY: [
+      { species: 125, minLevel: 17, maxLevel: 20, weight: 20 }, // SIGNALER (Electric)
+      { species: 134, minLevel: 17, maxLevel: 20, weight: 18 }, // LAMPLIGHT (Electric)
+      { species: 136, minLevel: 18, maxLevel: 21, weight: 16 }, // TELEGRAF (Electric)
+      { species: 59, minLevel: 17, maxLevel: 20, weight: 16 }, // ROUTINER (Passenger)
+      { species: 129, minLevel: 18, maxLevel: 21, weight: 14 }, // TICKETRON (Electric)
+      { species: 72, minLevel: 19, maxLevel: 21, weight: 10 }, // SHINKANSTRIKE (Electric/Maglev)
+      { species: 29, minLevel: 19, maxLevel: 21, weight: 6 }, // AMPEROAD (Electric)
+    ],
+
+    WHISTLESTOP_FOREST: [
+      { species: 81, minLevel: 20, maxLevel: 23, weight: 22 }, // LUMBERYARD (Freight/Passenger)
+      { species: 19, minLevel: 20, maxLevel: 23, weight: 18 }, // EMBERN (Steam)
+      { species: 23, minLevel: 21, maxLevel: 24, weight: 16 }, // VINEYARD (Passenger)
+      { species: 101, minLevel: 21, maxLevel: 24, weight: 16 }, // HERITAGER (Steam)
+      { species: 128, minLevel: 21, maxLevel: 24, weight: 14 }, // PORTERWAY (Freight/Passenger)
+      { species: 132, minLevel: 20, maxLevel: 23, weight: 8 }, // WHISTLE (Steam)
+      { species: 116, minLevel: 22, maxLevel: 24, weight: 6 }, // MAINLINER (Diesel/Passenger)
+    ],
+
+    HOT_SPRINGS: [
+      { species: 123, minLevel: 22, maxLevel: 25, weight: 22 }, // ENGINEAR (Steam)
+      { species: 88, minLevel: 22, maxLevel: 25, weight: 20 }, // FIRETRUCK (Steam/Diesel)
+      { species: 78, minLevel: 23, maxLevel: 26, weight: 18 }, // COALBURNER (Steam)
+      { species: 75, minLevel: 23, maxLevel: 26, weight: 16 }, // EUROSTEAM (Steam/Passenger)
+      { species: 20, minLevel: 24, maxLevel: 26, weight: 14 }, // BLAZELINE (Steam)
+      { species: 86, minLevel: 23, maxLevel: 25, weight: 10 }, // HOSPITRAIN (Passenger)
+    ],
+
+    IRON_MOUNTAIN_RANGE: [
+      { species: 44, minLevel: 27, maxLevel: 30, weight: 22 }, // BOULDROAD (Freight/Diesel)
+      { species: 82, minLevel: 27, maxLevel: 30, weight: 20 }, // IRONCROSS (Freight)
+      { species: 114, minLevel: 28, maxLevel: 31, weight: 18 }, // SWITCHBACK (Monorail/Diesel)
+      { species: 54, minLevel: 28, maxLevel: 31, weight: 16 }, // WARFORTRESS (Freight/Diesel)
+      { species: 143, minLevel: 28, maxLevel: 31, weight: 14 }, // BRONZEBOLT (Freight/Diesel)
+      { species: 93, minLevel: 29, maxLevel: 31, weight: 10 }, // FUNICULAR (Monorail/Freight)
+    ],
+
+    ORBITAL_RAILPORT: [
+      { species: 32, minLevel: 31, maxLevel: 34, weight: 22 }, // MAGLINE (Maglev)
+      { species: 69, minLevel: 31, maxLevel: 34, weight: 20 }, // AEROPRESS (Maglev/Passenger)
+      { species: 103, minLevel: 32, maxLevel: 35, weight: 18 }, // MODERNIA (Electric)
+      { species: 139, minLevel: 32, maxLevel: 35, weight: 16 }, // SATELLINK (Maglev)
+      { species: 67, minLevel: 33, maxLevel: 35, weight: 14 }, // HYPERLOOP (Maglev/Electric)
+      { species: 110, minLevel: 33, maxLevel: 35, weight: 10 }, // EXCELSIOR (Maglev/Monorail)
+    ],
+
+    SIGNAL_SPIRE: [
+      { species: 41, minLevel: 35, maxLevel: 38, weight: 22 }, // PHANTOMOTIVE (Steam/Maglev)
+      { species: 50, minLevel: 35, maxLevel: 38, weight: 20 }, // ECLIPSER (Diesel/Maglev)
+      { species: 42, minLevel: 36, maxLevel: 39, weight: 18 }, // SPECTRAILER (Freight/Maglev)
+      { species: 131, minLevel: 36, maxLevel: 39, weight: 16 }, // HOROLOGIUM (Maglev)
+      { species: 14, minLevel: 36, maxLevel: 39, weight: 14 }, // FREIGHTMARE (Freight)
+      { species: 135, minLevel: 37, maxLevel: 39, weight: 10 }, // SEMAFOR (Electric/Passenger)
+    ],
+
+    SUNSET_DESERT: [
+      { species: 20, minLevel: 39, maxLevel: 42, weight: 20 }, // BLAZELINE (Steam)
+      { species: 84, minLevel: 39, maxLevel: 42, weight: 20 }, // ARMORDILLO (Freight/Diesel)
+      { species: 26, minLevel: 40, maxLevel: 43, weight: 18 }, // NOXITRAIN (Nuclear)
+      { species: 79, minLevel: 40, maxLevel: 43, weight: 16 }, // OILSLICK (Diesel/Nuclear)
+      { species: 68, minLevel: 41, maxLevel: 43, weight: 14 }, // SUBWAYVERN (Nuclear/Diesel)
+      { species: 150, minLevel: 41, maxLevel: 43, weight: 12 }, // ADAMANTRAIN (Freight/Nuclear)
+    ],
+
+    TURBINE_POWERHOUSE: [
+      { species: 106, minLevel: 42, maxLevel: 45, weight: 20 }, // INNOVATOR (Diesel/Electric)
+      { species: 65, minLevel: 42, maxLevel: 45, weight: 20 }, // NUCLEON (Nuclear)
+      { species: 66, minLevel: 43, maxLevel: 46, weight: 18 }, // FUSIONEER (Nuclear/Steam)
+      { species: 64, minLevel: 43, maxLevel: 46, weight: 16 }, // QUANTUMLINE (Maglev/Nuclear)
+      { species: 138, minLevel: 44, maxLevel: 46, weight: 14 }, // CELLULAR (Electric/Nuclear)
+      { species: 30, minLevel: 44, maxLevel: 46, weight: 12 }, // MEGAWATTAGE (Electric/Nuclear)
+    ],
+
+    RADIOACTIVE_CAVES: [
+      { species: 83, minLevel: 43, maxLevel: 46, weight: 22 }, // GOLDRUSHER (Freight/Maglev)
+      { species: 133, minLevel: 43, maxLevel: 46, weight: 20 }, // BELLRINGER (Steam/Monorail)
+      { species: 47, minLevel: 44, maxLevel: 47, weight: 18 }, // DRACOTRACK (Nuclear/Maglev)
+      { species: 143, minLevel: 44, maxLevel: 47, weight: 16 }, // BRONZEBOLT (Freight/Diesel)
+      { species: 27, minLevel: 45, maxLevel: 47, weight: 14 }, // HAZTRAK (Nuclear/Diesel)
+      { species: 149, minLevel: 45, maxLevel: 47, weight: 10 }, // MYTHRILWAY (Maglev/Nuclear)
+    ],
+
+    FROZEN_TUNDRA: [
+      { species: 38, minLevel: 45, maxLevel: 48, weight: 22 }, // FROSTLINE (Monorail/Maglev)
+      { species: 74, minLevel: 45, maxLevel: 48, weight: 20 }, // TRANSIBERIAN (Diesel/Monorail)
+      { species: 90, minLevel: 46, maxLevel: 49, weight: 18 }, // AMBULANCHE (Passenger/Monorail)
+      { species: 146, minLevel: 46, maxLevel: 49, weight: 16 }, // PLATINUMLINE (Monorail/Maglev)
+      { species: 144, minLevel: 47, maxLevel: 49, weight: 14 }, // SILVERSTREAM (Monorail)
+      { species: 39, minLevel: 47, maxLevel: 49, weight: 10 }, // GLACIATOR (Monorail/Freight)
+    ],
+
+    SUMMIT_SWITCHBACKS: [
+      { species: 83, minLevel: 49, maxLevel: 52, weight: 20 }, // GOLDRUSHER (Freight/Maglev)
+      { species: 133, minLevel: 49, maxLevel: 52, weight: 20 }, // BELLRINGER (Steam/Monorail)
+      { species: 148, minLevel: 50, maxLevel: 53, weight: 18 }, // CRYSTALLINE (Monorail/Maglev)
+      { species: 147, minLevel: 50, maxLevel: 53, weight: 16 }, // DIAMONDEXPRESS (Monorail/Nuclear)
+      { species: 146, minLevel: 51, maxLevel: 53, weight: 14 }, // PLATINUMLINE (Monorail/Maglev)
+      { species: 39, minLevel: 51, maxLevel: 53, weight: 12 }, // GLACIATOR (Monorail/Freight)
+    ],
+
     // Grand Terminus and Champion - top-tier species
     GRAND_TERMINUS: [
       { species: 150, minLevel: 55, maxLevel: 57, weight: 20 }, // ADAMANTRAIN (Freight/Nuclear)
@@ -358,9 +460,79 @@
       },
     },
 
+    'VoltageValley': {
+      grass: {
+        table: ENCOUNTER_TABLES.VOLTAGE_VALLEY,
+        rate: 26,
+      },
+    },
+
+    'WhistlestopForest': {
+      grass: {
+        table: ENCOUNTER_TABLES.WHISTLESTOP_FOREST,
+        rate: 26,
+      },
+    },
+
+    'HotSprings': {
+      grass: {
+        table: ENCOUNTER_TABLES.HOT_SPRINGS,
+        rate: 26,
+      },
+    },
+
+    'IronMountainRange': {
+      grass: {
+        table: ENCOUNTER_TABLES.IRON_MOUNTAIN_RANGE,
+        rate: 26,
+      },
+    },
+
+    'OrbitalRailport': {
+      grass: {
+        table: ENCOUNTER_TABLES.ORBITAL_RAILPORT,
+        rate: 28,
+      },
+    },
+
+    'SignalSpire': {
+      grass: {
+        table: ENCOUNTER_TABLES.SIGNAL_SPIRE,
+        rate: 28,
+      },
+    },
+
+    'SunsetDesert': {
+      grass: {
+        table: ENCOUNTER_TABLES.SUNSET_DESERT,
+        rate: 28,
+      },
+    },
+
+    'TurbinePowerhouse': {
+      grass: {
+        table: ENCOUNTER_TABLES.TURBINE_POWERHOUSE,
+        rate: 28,
+      },
+    },
+
+    'RadioactiveCaves': {
+      cave: {
+        table: ENCOUNTER_TABLES.RADIOACTIVE_CAVES,
+        rate: 26,
+      },
+    },
+
+    'FrozenTundra': {
+      grass: {
+        table: ENCOUNTER_TABLES.FROZEN_TUNDRA,
+        rate: 30,
+      },
+    },
+
     'SummitSwitchbacks': {
       darkCave: {
-        table: ENCOUNTER_TABLES.CAVE_DUNGEONS,
+        table: ENCOUNTER_TABLES.SUMMIT_SWITCHBACKS,
         rate: 30,
       },
     },

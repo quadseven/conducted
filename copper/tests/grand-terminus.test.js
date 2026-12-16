@@ -59,6 +59,51 @@ function resetOverworld(h, mapId, x, y, dir) {
   // Verify tall grass cells exist in TerminusTunnel
   const compiled = W.compile(tunnel);
   assert(compiled.cells.some(c => c.grass), 'TerminusTunnel has walkable tall-grass encounter tiles');
+
+  // TerminusTunnel endgame gauntlet: 4 reachable trainers (Lv 54-58, clear sightlines), 1 briefing scout near south entrance, >= 2 pickups
+  const npcs = tunnel.npcs || [];
+  const trainers = npcs.filter(n => n.trainer);
+  const scouts = npcs.filter(n => !n.trainer);
+  assert.strictEqual(trainers.length, 4, 'TerminusTunnel has 4 endgame gauntlet trainers');
+  assert.strictEqual(scouts.length, 1, 'TerminusTunnel has 1 non-trainer briefing scout NPC');
+  assert(
+    Math.abs(scouts[0].x - 9) + Math.abs(scouts[0].y - 17) <= 4 && scouts[0].y >= 14,
+    `TerminusTunnel briefing scout ${scouts[0].id} stands near the south entrance (9,17), got (${scouts[0].x},${scouts[0].y})`
+  );
+  assert((tunnel.pickups || []).length >= 2, 'TerminusTunnel has at least 2 supply pickups');
+
+  const reachSeen = new Set(['9,17']);
+  const reachQueue = [[9, 17]];
+  for (let i = 0; i < reachQueue.length; i++) {
+    const [cx, cy] = reachQueue[i];
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      const nx = cx + dx, ny = cy + dy, key = nx + ',' + ny;
+      if (nx < 0 || ny < 0 || nx >= compiled.w || ny >= compiled.h || reachSeen.has(key)) continue;
+      if (compiled.cells[ny * compiled.w + nx].solid) continue;
+      reachSeen.add(key);
+      reachQueue.push([nx, ny]);
+    }
+  }
+  for (const n of npcs) {
+    assert(reachSeen.has(n.x + ',' + n.y), `TerminusTunnel NPC ${n.id} is reachable from south entrance`);
+    if (n.text) {
+      assert(ASCII.test(n.text), `TerminusTunnel NPC ${n.id} text is ASCII`);
+      assert(!/victory road|elite four/i.test(n.text), `TerminusTunnel NPC ${n.id} uses original IP`);
+    }
+    if (n.trainer) {
+      assert.strictEqual(typeof n.talk, 'function', `TerminusTunnel trainer ${n.id} is wired`);
+      const delta = W.DV[n.dir];
+      const sight = n.trainer.sight || 4;
+      for (let step = 1; step <= sight; step++) {
+        const sc = W.cellAt(tunnel, n.x + delta[0] * step, n.y + delta[1] * step);
+        assert(sc && sc.map === tunnel && !sc.cell.solid, `TerminusTunnel trainer ${n.id} sightline clear at step ${step}`);
+      }
+      for (const [spId, lv] of n.trainer.party) {
+        assert(C.species.get(spId), `TerminusTunnel trainer ${n.id} species ${spId} exists`);
+        assert(lv >= 54 && lv <= 58, `TerminusTunnel trainer ${n.id} level ${lv} is in 54-58`);
+      }
+    }
+  }
 }
 
 // 2. 8-badge Conductor Inspector gate: blocks < 8 badges, allows all 8 badges, reaches Lobby
