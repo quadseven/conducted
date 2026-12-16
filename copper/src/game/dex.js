@@ -101,15 +101,15 @@
       for (let r = 0; r < 11; r++) {
         const id = top + r + 1, y = 12 + r * 13;
         const seen = CD.state.dex.seen[id], caught = CD.state.dex.caught[id];
-        F.draw(s, String(id).padStart(3, '0'), 20, y, '#8a7a6a');
+        F.draw(s, String(id).padStart(3, '0'), 20, y, P.inkMuted);
         if (caught) { s.ellipse(44, y + 3, 3, 3, P.ink); s.ellipse(44, y + 3, 2, 2, P.copper); }
-        F.draw(s, seen ? CD.species.get(id).name : '----------', 52, y, seen ? P.ink : '#a09080');
+        F.draw(s, seen ? CD.species.get(id).name : '----------', 52, y, seen ? P.ink : P.inkMuted);
         if (id - 1 === this.i) U.cursor(s, 12, y);
       }
       U.frame(s, 136, 4, 100, 100, { paper: '#eef2f6' });
       const id = this.i + 1;
       if (CD.state.dex.seen[id]) s.blit(CD.trainArt.sprite(id, 'front'), 154, 18, CD.state.dex.caught[id] ? undefined : { silhouette: '#5a5068' });
-      else F.drawCenter(s, '?', 186, 50, '#a09080');
+      else F.drawCenter(s, '?', 186, 50, P.inkMuted);
       const c = counts();
       U.frame(s, 136, 108, 100, 48);
       F.draw(s, 'SEEN', 146, 118, P.ink); F.drawRight(s, String(c.seen), 226, 118, P.ink);

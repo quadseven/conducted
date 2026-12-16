@@ -130,11 +130,89 @@ assert.strictEqual(CD.partyScreen.statusTag(new Surface(30, 16), 2, 2, null), 0,
 const battleSrc = read('copper/src/game/battlescene.js');
 const partySrc = read('copper/src/game/partyui.js');
 const dexSrc = read('copper/src/game/dex.js');
+const menuSrc = read('copper/src/game/menu.js');
+const titleSrc = read('copper/src/game/title.js');
 assert.ok(battleSrc.includes('CD.partyScreen.statusTag('), 'battlescene.js must render status tags via CD.partyScreen.statusTag');
 assert.ok(battleSrc.includes('CD.partyScreen.typeChip('), 'battlescene.js must render move type chips via CD.partyScreen.typeChip');
 assert.ok(!battleSrc.includes('STATUS_TAG'), 'battlescene.js must not keep local hardcoded STATUS_TAG colors');
 assert.ok(battleSrc.includes('CD.typeColor[type]'), 'battlescene.js playFx must keep using CD.typeColor for VFX');
 assert.ok(partySrc.includes('CD.badgePalette') && partySrc.includes('drawBadge'), 'partyui.js must route badges through drawBadge and CD.badgePalette');
 assert.ok(dexSrc.includes('CD.partyScreen.typeChip('), 'dex.js must render type chips via CD.partyScreen.typeChip');
+
+// 5. Semantic ink tokens in CD.pal (SC 1.4.3 / G18) and existing art color preservation
+const P = CD.pal;
+assert.strictEqual(P.red, '#c8513f', 'CD.pal.red must remain unchanged for overworld sprites and art');
+assert.strictEqual(P.copperD, '#8b5230', 'CD.pal.copperD must remain unchanged for panel rims and art');
+assert.strictEqual(P.paper, '#f7f0dc', 'CD.pal.paper must remain unchanged');
+
+for (const [token, surfaces] of [
+  ['inkMuted', [
+    ['P.paper', P.paper],
+    ['P.cream', P.cream],
+    ['#eef2f6', '#eef2f6'],
+    ['#f4ecd8', '#f4ecd8'],
+    ['intro top #f4ead0', '#f4ead0'],
+    ['intro hint #f2e7cc', '#f2e7cc'],
+  ]],
+  ['inkAlert', [
+    ['P.paper', P.paper],
+    ['P.cream', P.cream],
+    ['swap row #f0d8a8', '#f0d8a8'],
+  ]],
+  ['inkCopper', [
+    ['recessed strip #dfd0b4', '#dfd0b4'],
+    ['P.paper', P.paper],
+  ]],
+]) {
+  assert.ok(P[token], 'CD.pal.' + token + ' must be defined');
+  for (const [label, bg] of surfaces) {
+    const ratio = contrastRatio(P[token], bg);
+    assert.ok(
+      ratio >= TEXT_MIN,
+      'CD.pal.' + token + ' (' + P[token] + ') on ' + label + ' (' + bg + ') must meet >= 4.5:1 (got ' + ratio.toFixed(2) + ':1)'
+    );
+  }
+}
+
+// 6. Five Copper screen modules use semantic ink tokens instead of low-contrast literals
+assert.ok(dexSrc.includes('P.inkMuted'), 'dex.js must use P.inkMuted for secondary Traindex text');
+assert.ok(!dexSrc.includes("'#8a7a6a'") && !dexSrc.includes("'#a09080'"), 'dex.js must not retain low-contrast #8a7a6a or #a09080 literals');
+
+assert.ok(partySrc.includes('P.inkAlert') && partySrc.includes('P.inkMuted'), 'partyui.js must use P.inkAlert and P.inkMuted');
+assert.ok(!partySrc.includes('P.red'), 'partyui.js must not use low-contrast P.red for status/warning text');
+assert.ok(!partySrc.includes("'#8a7a6a'") && !partySrc.includes("'#a09080'"), 'partyui.js must not retain low-contrast #8a7a6a or #a09080 literals');
+
+assert.ok(battleSrc.includes("'No PP left!', ox + 166, oy + 16, P.inkAlert"), 'battlescene.js must draw No PP left! with P.inkAlert');
+assert.ok(battleSrc.includes('m.pp === 0 ? P.inkAlert : P.ink'), 'battlescene.js must draw zero-PP count with P.inkAlert');
+
+assert.ok(menuSrc.includes('P.inkMuted') && menuSrc.includes('P.inkCopper'), 'menu.js must use P.inkMuted and P.inkCopper');
+assert.ok(!menuSrc.includes("'#8a6a52'"), 'menu.js must not retain low-contrast #8a6a52 literals');
+assert.ok(menuSrc.includes("'STAMPS ' + summary.earned + '/' + summary.total, ox + 207, oy + 111, P.inkCopper"), 'menu.js must draw STAMPS count with P.inkCopper');
+
+assert.ok(titleSrc.includes('P.inkMuted'), 'title.js must use P.inkMuted for NameEntry and intro skip hints');
+assert.ok(!titleSrc.includes("'#8a7a6a'"), 'title.js must not retain low-contrast #8a7a6a literals');
+
+// 7. Runaway Junction .panel button.red gradient contrast against --cream (SC 1.4.3 / G18)
+const runawayCss = extractInlineStyle(read('runaway.html'));
+const runawayVars = ruleDecls(runawayCss, ':root');
+const creamHex = runawayVars['--cream'];
+const redTopHex = runawayVars['--red-btn-top'];
+const redBottomHex = runawayVars['--red-btn-bottom'];
+assert.ok(creamHex, 'runaway.html :root must define --cream');
+assert.strictEqual(redTopHex, '#a83728', 'runaway.html :root must define --red-btn-top: #a83728');
+assert.strictEqual(redBottomHex, '#7d211d', 'runaway.html :root must define --red-btn-bottom: #7d211d');
+const redBtnRule = ruleDecls(runawayCss, '.panel button.red');
+assert.ok(
+  redBtnRule.background && redBtnRule.background.includes('var(--red-btn-top)') && redBtnRule.background.includes('var(--red-btn-bottom)'),
+  'runaway.html .panel button.red must use var(--red-btn-top) and var(--red-btn-bottom)'
+);
+assert.ok(!redBtnRule.background.includes('#b8412f'), 'runaway.html .panel button.red must not keep low-contrast #b8412f');
+for (const [label, stopHex] of [['--red-btn-top', redTopHex], ['--red-btn-bottom', redBottomHex]]) {
+  const ratio = contrastRatio(creamHex, stopHex);
+  assert.ok(
+    ratio >= TEXT_MIN,
+    'runaway.html .panel button.red ' + label + ' (' + creamHex + ' on ' + stopHex + ') must meet >= 4.5:1 (got ' + ratio.toFixed(2) + ':1)'
+  );
+}
 
 console.log('copper-badge-and-pad-contrast.test: ok');

@@ -344,10 +344,10 @@
           if (this.page === 0) {
             F.drawRight(t, 'No. ' + String((name.charCodeAt(0) * 7919) % 100000).padStart(5, '0'), ox + 206, oy + 10, P.brassL);
             const rows = [['NAME', name], ['MONEY', '\x07' + money], ['TRAINDEX', caught + ' caught'], ['TIME', fmtTime(frames)]];
-            rows.forEach(([k, v], i) => { F.draw(t, k, ox + 12, oy + 32 + i * 14, '#8a6a52'); F.draw(t, v, ox + 76, oy + 32 + i * 14, P.ink); });
+            rows.forEach(([k, v], i) => { F.draw(t, k, ox + 12, oy + 32 + i * 14, P.inkMuted); F.draw(t, v, ox + 76, oy + 32 + i * 14, P.ink); });
             const f = CD.chars.frames('player');
             t.blitScaled(f.down[0], ox + 158, oy + 28, 2);
-            F.draw(t, 'RAIL BADGES', ox + 12, oy + 94, '#8a6a52');
+            F.draw(t, 'RAIL BADGES', ox + 12, oy + 94, P.inkMuted);
             if (champText) {
               const bx = ox + 114, by = oy + 91, bw = 94, bh = 12;
               t.fill(bx, by, bw, bh, '#8b5230');
@@ -364,7 +364,7 @@
               t.ellipse(x + 8, y + 8, 6, 6, got ? P.brass : '#e8dcc4');
               if (got && CD.badges && CD.badges.draw) CD.badges.draw(t, got, x + 8, y + 8);
             }
-            F.drawRight(t, '< > STAMPS', ox + 206, oy + 127, '#8a6a52');
+            F.drawRight(t, '< > STAMPS', ox + 206, oy + 127, P.inkMuted);
           } else {
             F.drawRight(t, 'PAGE 2/2 < >', ox + 206, oy + 10, P.brassL);
             const cols = 4, startX = ox + 36, startY = oy + 36, stepX = 48, stepY = 27;
@@ -390,7 +390,7 @@
             const sel = summary.stamps[this.stampIdx] || summary.stamps[0];
             if (sel) {
               F.draw(t, sel.name, ox + 9, oy + 111, P.ink);
-              F.drawRight(t, 'STAMPS ' + summary.earned + '/' + summary.total, ox + 207, oy + 111, '#8b5230');
+              F.drawRight(t, 'STAMPS ' + summary.earned + '/' + summary.total, ox + 207, oy + 111, P.inkCopper);
               F.draw(t, sel.hint, ox + 9, oy + 123, '#4d3110');
             }
           }

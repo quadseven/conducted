@@ -4,6 +4,7 @@
   'use strict';
   CD.pal = {
     ink: '#241c30', ink2: '#3a2f48', paper: '#f7f0dc', paper2: '#e9dcbc', cream: '#fff8e4',
+    inkMuted: '#665749', inkAlert: '#963a33', inkCopper: '#703e20',
     grass: '#8cbf64', grassD: '#6aa251', grassDD: '#4e8545', grassL: '#aad27a', grassLL: '#c8e39a',
     tall: '#4f9148', tallD: '#357a3e', tallDD: '#255e36', tallL: '#79b35a', tallLL: '#a4d06e',
     path: '#dcc08e', pathD: '#c3a372', pathDD: '#a3845a', pathL: '#ecd6a6',
