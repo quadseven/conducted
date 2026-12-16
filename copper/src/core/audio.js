@@ -347,6 +347,39 @@
       case 'statusConf':
         [0, 1, 2, 3].forEach(i => P(i * 0.055, 0.05, i % 2 ? 988 : 698, 0.3, 1, { slideTo: i % 2 ? 784 : 880 }));
         break;
+      case 'castWhoosh':
+        noise(B, t, 0.14, 0.22, 'bandpass', 1400);
+        P(0, 0.11, 520, 0.32, 3, { slideTo: 220, release: 0.02 });
+        break;
+      case 'castBlast':
+        noise(B, t, 0.22, 0.38, 'lowpass', 1200);
+        P(0, 0.16, 200, 0.55, 2, { slideTo: 65, release: 0.03 });
+        P(0.05, 0.1, 120, 0.4, 2, { slideTo: 48, release: 0.02 });
+        break;
+      case 'castZap':
+        noise(B, t, 0.11, 0.26, 'highpass', 3600);
+        P(0, 0.05, 1320, 0.4, 0, { slideTo: 1980, release: 0.015 });
+        P(0.045, 0.07, 1760, 0.35, 0, { slideTo: 880, release: 0.02 });
+        break;
+      case 'castSteam':
+        noise(B, t, 0.24, 0.26, 'bandpass', 4200);
+        P(0, 0.12, 740, 0.28, 1, { slideTo: 480, release: 0.025 });
+        break;
+      case 'castSlash':
+        noise(B, t, 0.09, 0.3, 'highpass', 4400);
+        P(0, 0.08, 1480, 0.42, 0, { slideTo: 360, release: 0.015 });
+        break;
+      case 'castPulse':
+        P(0, 0.08, 440, 0.38, 1, { slideTo: 880, release: 0.02 });
+        P(0.07, 0.12, 660, 0.35, 3, { slideTo: 330, release: 0.03 });
+        break;
+      case 'castBuff':
+        [523, 659, 784].forEach((f, i) => P(i * 0.05, i === 2 ? 0.09 : 0.05, f, 0.34 + i * 0.02, 1, { release: 0.02 }));
+        break;
+      case 'castDebuff':
+        P(0, 0.06, 620, 0.34, 2, { slideTo: 460, release: 0.02 });
+        P(0.06, 0.09, 440, 0.34, 2, { slideTo: 290, release: 0.025 });
+        break;
       default: break;
     }
   }
