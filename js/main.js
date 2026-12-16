@@ -218,11 +218,16 @@ function setupMuteControl(game) {
         if (muteLabel) muteLabel.textContent = muted ? 'Audio muted' : 'Mute audio';
     }
 
-    function resumeStateMusic() {
-        if (!game || !game.audio) return;
+    function resumeFallbackStateMusic() {
+        if (!game || !game.audio || typeof game.audio.playMusic !== 'function') return;
         const tracks = {
             [CONSTANTS.STATES.TITLE]: 'title',
+            [CONSTANTS.STATES.INTRO]: 'title',
+            [CONSTANTS.STATES.STARTER_SELECTION]: 'title',
             [CONSTANTS.STATES.OVERWORLD]: 'overworld',
+            [CONSTANTS.STATES.MENU]: 'overworld',
+            [CONSTANTS.STATES.DIALOGUE]: 'overworld',
+            [CONSTANTS.STATES.FAST_TRAVEL]: 'overworld',
             [CONSTANTS.STATES.BATTLE]: 'battle',
             [CONSTANTS.STATES.BATTLE_SUMMARY]: 'victory'
         };
@@ -231,9 +236,16 @@ function setupMuteControl(game) {
     }
 
     function toggleAudioMute() {
-        if (!game || !game.audio) return;
+        if (!game || !game.audio || typeof game.audio.toggleMute !== 'function') return;
         const muted = game.audio.toggleMute();
-        if (!muted) resumeStateMusic();
+        if (!muted) {
+            if (!game.audio.currentMusic && !game.audio.pendingMusic && !game.audio.lastMusic) {
+                resumeFallbackStateMusic();
+            }
+            if (typeof game.audio.unlock === 'function') {
+                game.audio.unlock();
+            }
+        }
         syncButton(muted);
         if (window.ConductedA11yAnnouncer && typeof window.ConductedA11yAnnouncer.announcePolite === 'function') {
             window.ConductedA11yAnnouncer.announcePolite(muted ? 'Audio muted' : 'Audio unmuted', { force: true });

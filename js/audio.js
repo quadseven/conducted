@@ -4,6 +4,7 @@ class AudioManager {
         this.master = null;
         this.currentMusic = null;
         this.pendingMusic = null;
+        this.lastMusic = null;
         this.musicTimer = null;
         this.unlockPromise = null;
         this.muted = false;
@@ -25,7 +26,7 @@ class AudioManager {
                 this.unlockPromise = null;
                 const pending = this.pendingMusic;
                 this.pendingMusic = null;
-                if (pending) this.playMusic(pending);
+                if (pending && !this.muted) this.playMusic(pending);
             }).catch(() => { this.unlockPromise = null; });
         }
         return this.unlockPromise;
@@ -74,6 +75,10 @@ class AudioManager {
         const sounds = {
             select: () => { this.tone(659, 0.05); this.tone(988, 0.06, "square", 0.2, 0.05); },
             cancel: () => this.tone(196, 0.12, "square", 0.2),
+            cursor: () => this.tone(523, 0.035, "square", 0.14),
+            blip: () => this.tone(440, 0.025, "triangle", 0.09),
+            warp: () => { this.tone(330, 0.06, "triangle", 0.16, 0); this.tone(494, 0.08, "triangle", 0.14, 0.05); this.noise(0.06, 0.08); },
+            encounter: () => [392, 523, 659, 784].forEach((note, i) => this.tone(note, 0.07, "square", 0.18, i * 0.055)),
             step: () => this.noise(0.025, 0.08),
             hit: () => { this.noise(0.12, 0.25); this.tone(110, 0.12, "sawtooth", 0.18); },
             whistle: () => { this.tone(880, 0.2, "square", 0.18); this.tone(1175, 0.35, "square", 0.16, 0.18); },
@@ -86,6 +91,7 @@ class AudioManager {
     }
 
     playMusic(name) {
+        if (name) this.lastMusic = name;
         if (!this.context || this.muted) return;
         if (this.context.state !== "running") {
             this.pendingMusic = name;
@@ -94,6 +100,7 @@ class AudioManager {
         if (this.currentMusic === name) return;
         this.stopMusic();
         this.currentMusic = name;
+        this.lastMusic = name;
         const songs = {
             title: [262, 330, 392, 523, 392, 330],
             overworld: [262, 294, 330, 392, 330, 294, 247, 294],
@@ -121,7 +128,16 @@ class AudioManager {
 
     toggleMute() {
         this.muted = !this.muted;
-        if (this.muted) this.stopMusic();
+        if (this.muted) {
+            const track = this.currentMusic || this.pendingMusic || this.lastMusic;
+            this.stopMusic();
+            this.lastMusic = track;
+        } else if (this.lastMusic) {
+            this.playMusic(this.lastMusic);
+            if (this.context && this.context.state !== "running") {
+                this.unlock();
+            }
+        }
         return this.muted;
     }
 }

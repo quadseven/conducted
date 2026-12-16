@@ -15,9 +15,9 @@ function Game(canvas) {
     this.input = new InputHandler();
     this.player = new Player();
     this.ui = new UI(this.ctx);
-    this.dialogueBox = new DialogueBox();
     this.audio = new AudioManager();
     this.audio.load();
+    this.dialogueBox = new DialogueBox(this.audio);
 
     // Map system
     this.currentMap = null;
@@ -39,6 +39,8 @@ function Game(canvas) {
     this.animClock = 0;        // seconds, drives subtle idle animations
     this.techniqueNotice = '';
     this.techniqueNoticeTime = 0;
+    this.transitionEffect = null;
+    this.locationBanner = null;
 
     // Whiteout defeat system
     this.whiteoutTimer = 0;
@@ -247,8 +249,76 @@ Game.prototype.setState = function (next) {
     }
 };
 
+function playGameSound(game, name) {
+    if (game && game.audio && typeof game.audio.playSound === 'function') {
+        game.audio.playSound(name);
+    }
+}
+
+function isReducedMotionActive() {
+    const target = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
+    if (!target) return false;
+    try {
+        if (target.ConductedMotionSafety && typeof target.ConductedMotionSafety.prefersReducedMotion === 'function') {
+            return !!target.ConductedMotionSafety.prefersReducedMotion();
+        }
+    } catch (_) {
+        // Fall back to matchMedia below
+    }
+    try {
+        if (typeof target.matchMedia === 'function') {
+            const mql = target.matchMedia('(prefers-reduced-motion: reduce)');
+            return !!(mql && mql.matches);
+        }
+    } catch (_) {
+        return false;
+    }
+    return false;
+}
+
+Game.prototype.playSound = function (name) {
+    playGameSound(this, name);
+};
+
+Game.prototype.prefersReducedMotion = function () {
+    return isReducedMotionActive();
+};
+
+Game.prototype.startTransition = function (type, duration) {
+    const reduced = isReducedMotionActive();
+    const defaultDuration = type === 'encounter' ? (reduced ? 0.2 : 0.45) : (reduced ? 0.18 : 0.35);
+    this.transitionEffect = {
+        type: type || 'warp',
+        timer: 0,
+        duration: typeof duration === 'number' && duration > 0 ? duration : defaultDuration,
+        reducedMotion: reduced
+    };
+};
+
+Game.prototype.showLocationBanner = function (name, duration = 2.2) {
+    if (!name) return;
+    this.locationBanner = {
+        text: String(name),
+        timer: 0,
+        duration: typeof duration === 'number' && duration > 0 ? duration : 2.2
+    };
+};
+
 Game.prototype.update = function (deltaTime) {
-    this.animClock += deltaTime || 0; // visual-only clock for idle animations
+    const dt = deltaTime || 0;
+    this.animClock += dt; // visual-only clock for idle animations
+    if (this.transitionEffect) {
+        this.transitionEffect.timer += dt;
+        if (this.transitionEffect.timer >= this.transitionEffect.duration) {
+            this.transitionEffect = null;
+        }
+    }
+    if (this.locationBanner) {
+        this.locationBanner.timer += dt;
+        if (this.locationBanner.timer >= this.locationBanner.duration) {
+            this.locationBanner = null;
+        }
+    }
     switch (this.state) {
         case 'loading':
             // Images are loading, wait for completion
@@ -593,6 +663,7 @@ Game.prototype.tryMovePlayer = function (direction) {
         return this.transitionToMap(doorWarp.to);
     }
     const moved = this.player.move(direction, this.currentMap);
+    if (moved) playGameSound(this, 'step');
     if (obstacle && !moved) this.showTechniqueNotice(`Path blocked. Requires ${obstacle.technique}.`);
     else if (obstacle && moved) this.showTechniqueNotice(obstacle.clearedMessage);
     return moved;
@@ -920,7 +991,9 @@ Game.prototype.startTrainerBattle = function (npc) {
 
     // Create trainer battle
     this.battle = new Battle(this, this.player.party, enemyTrains, false, npc);
-    this.audio.playMusic('battle');
+    playGameSound(this, 'encounter');
+    if (typeof this.startTransition === 'function') this.startTransition('encounter');
+    if (this.audio && typeof this.audio.playMusic === 'function') this.audio.playMusic('battle');
 
     // Set up victory callback for defeat tracking and badges
     const originalOnVictory = this.battle.onVictory;
@@ -1010,6 +1083,9 @@ Game.prototype.transitionToMap = function (to) {
         else if (typeof this.player.updateLastDepot === 'function') this.player.updateLastDepot(to.mapId, to.x, to.y, to.dir);
         else if (typeof this.player.setLastDepot === 'function') this.player.setLastDepot(to.mapId, to.x, to.y, to.dir);
     }
+    playGameSound(this, 'warp');
+    if (typeof this.startTransition === 'function') this.startTransition('warp');
+    if (typeof this.showLocationBanner === 'function') this.showLocationBanner(destination.name || to.mapId);
     return true;
 };
 
@@ -1040,7 +1116,9 @@ Game.prototype.startBattle = function (wildTrain, isTrainerBattle = false) {
         this.battle = new Battle(this, this.player.party, [wildTrain], true);
     }
     this.state = CONSTANTS.STATES.BATTLE;
-    this.audio.playMusic('battle');
+    playGameSound(this, 'encounter');
+    if (typeof this.startTransition === 'function') this.startTransition('encounter');
+    if (this.audio && typeof this.audio.playMusic === 'function') this.audio.playMusic('battle');
     console.log('→ BATTLE');
 };
 
@@ -1445,6 +1523,46 @@ Game.prototype.render = function () {
             this.renderDebugMenu(ctx);
             break;
     }
+
+    this.renderTransitionOverlay(ctx);
+};
+
+Game.prototype.renderTransitionOverlay = function (ctx) {
+    if (!this.transitionEffect || !ctx) return;
+    const effect = this.transitionEffect;
+    const canvas = (ctx && ctx.canvas) || this.canvas;
+    const w = canvas ? canvas.width : CONSTANTS.CANVAS_WIDTH;
+    const h = canvas ? canvas.height : CONSTANTS.CANVAS_HEIGHT;
+    const progress = effect.duration > 0 ? Math.min(1, Math.max(0, effect.timer / effect.duration)) : 1;
+    const reduced = !!(effect.reducedMotion || isReducedMotionActive());
+
+    ctx.save();
+    if (effect.type === 'encounter') {
+        if (reduced) {
+            const alpha = 0.35 * (1 - progress);
+            ctx.fillStyle = `rgba(24, 24, 24, ${alpha.toFixed(3)})`;
+            ctx.fillRect(0, 0, w, h);
+        } else {
+            const halfH = Math.ceil((h / 2) * (1 - progress));
+            ctx.fillStyle = CONSTANTS.COLORS.BLACK || '#181818';
+            if (halfH > 0) {
+                ctx.fillRect(0, 0, w, halfH);
+                ctx.fillRect(0, h - halfH, w, halfH);
+            }
+            const seamAlpha = 0.28 * (1 - progress);
+            if (seamAlpha > 0.01) {
+                ctx.fillStyle = `rgba(212, 168, 87, ${seamAlpha.toFixed(3)})`;
+                ctx.fillRect(0, Math.max(0, halfH - 2), w, 4);
+                ctx.fillRect(0, Math.min(h - 4, h - halfH - 2), w, 4);
+            }
+        }
+    } else {
+        const maxAlpha = reduced ? 0.35 : 0.85;
+        const alpha = maxAlpha * (1 - progress);
+        ctx.fillStyle = `rgba(24, 24, 24, ${alpha.toFixed(3)})`;
+        ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
 };
 
 Game.prototype.renderLoading = function (ctx) {
@@ -1838,6 +1956,37 @@ Game.prototype.renderOverworld = function (ctx) {
         ctx.fillText(`Pos: (${this.player.x}, ${this.player.y})`, 12, 37);
     }
 
+    if (this.locationBanner && this.locationBanner.text) {
+        const banner = this.locationBanner;
+        const progress = banner.duration > 0 ? Math.min(1, Math.max(0, banner.timer / banner.duration)) : 1;
+        const reduced = isReducedMotionActive();
+        let alpha = 1;
+        if (!reduced) {
+            if (progress < 0.12) alpha = progress / 0.12;
+            else if (progress > 0.8) alpha = Math.max(0, (1 - progress) / 0.2);
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.font = 'bold 16px monospace';
+        const text = banner.text;
+        const boxW = Math.min(canvas.width - 32, Math.max(160, ctx.measureText(text).width + 48));
+        const boxH = 34;
+        const boxX = Math.floor((canvas.width - boxW) / 2);
+        const boxY = 12;
+        ctx.fillStyle = CONSTANTS.COLORS.PANEL_BORDER || '#2C2416';
+        ctx.fillRect(boxX - 2, boxY - 2, boxW + 4, boxH + 4);
+        ctx.fillStyle = CONSTANTS.COLORS.PANEL_FILL || '#F8F4E8';
+        ctx.fillRect(boxX, boxY, boxW, boxH);
+        ctx.strokeStyle = CONSTANTS.COLORS.PANEL_ACCENT || '#B8924E';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(boxX + 2, boxY + 2, boxW - 4, boxH - 4);
+        ctx.fillStyle = CONSTANTS.COLORS.UI_TEXT || '#181818';
+        ctx.textAlign = 'center';
+        ctx.fillText(text, canvas.width / 2, boxY + 22);
+        ctx.textAlign = 'left';
+        ctx.restore();
+    }
+
     if (this.techniqueNoticeTime > 0) {
         const notice = this.techniqueNotice;
         ctx.font = '14px monospace';
@@ -2171,10 +2320,14 @@ Game.prototype.updateMenu = function () {
 Game.prototype.updateMainMenu = function () {
     // Navigation
     if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
+        const prev = this.menuSelection;
         this.menuSelection = (this.menuSelection - 1 + this.menuOptions.length) % this.menuOptions.length;
+        if (this.menuSelection !== prev) playGameSound(this, 'cursor');
         this.announce(this.menuOptions[this.menuSelection]);
     } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
+        const prev = this.menuSelection;
         this.menuSelection = (this.menuSelection + 1) % this.menuOptions.length;
+        if (this.menuSelection !== prev) playGameSound(this, 'cursor');
         this.announce(this.menuOptions[this.menuSelection]);
     }
 
@@ -2236,11 +2389,15 @@ Game.prototype.updateMenuBag = function () {
     if (this.bagMode === 'use_on_train') {
         const party = (this.player && Array.isArray(this.player.party)) ? this.player.party : [];
         if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
+            const prev = this.trainSelection;
             this.trainSelection = Math.max(0, this.trainSelection - 1);
+            if (this.trainSelection !== prev) playGameSound(this, 'cursor');
             const t = party[this.trainSelection];
             if (t) this.announce(t.nickname || (t.species && t.species.name) || '');
         } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
+            const prev = this.trainSelection;
             this.trainSelection = Math.min(Math.max(0, party.length - 1), this.trainSelection + 1);
+            if (this.trainSelection !== prev) playGameSound(this, 'cursor');
             const t = party[this.trainSelection];
             if (t) this.announce(t.nickname || (t.species && t.species.name) || '');
         }
@@ -2259,14 +2416,18 @@ Game.prototype.updateMenuBag = function () {
     this.bagSelection = Math.min(this.bagSelection, Math.max(0, items.length - 1));
     if (items.length > 0) {
         if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
+            const prev = this.bagSelection;
             this.bagSelection = Math.max(0, this.bagSelection - 1);
+            if (this.bagSelection !== prev) playGameSound(this, 'cursor');
             const itemId = items[this.bagSelection];
             if (itemId) {
                 const def = (typeof Items !== 'undefined' && typeof Items.get === 'function') ? Items.get(itemId) : null;
                 this.announce(`${(def && def.name) || itemId} x${itemMap[itemId]}`);
             }
         } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
+            const prev = this.bagSelection;
             this.bagSelection = Math.min(items.length - 1, this.bagSelection + 1);
+            if (this.bagSelection !== prev) playGameSound(this, 'cursor');
             const itemId = items[this.bagSelection];
             if (itemId) {
                 const def = (typeof Items !== 'undefined' && typeof Items.get === 'function') ? Items.get(itemId) : null;
@@ -2337,9 +2498,13 @@ Game.prototype.updateMenuTrains = function () {
     const party = this.player.party || [];
     if (party.length > 0) {
         if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
+            const prev = this.trainSelection;
             this.trainSelection = (this.trainSelection - 1 + party.length) % party.length;
+            if (this.trainSelection !== prev) playGameSound(this, 'cursor');
         } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
+            const prev = this.trainSelection;
             this.trainSelection = (this.trainSelection + 1) % party.length;
+            if (this.trainSelection !== prev) playGameSound(this, 'cursor');
         }
     }
 
@@ -2400,10 +2565,13 @@ Game.prototype.cycleTraindexFilter = function (key, values, direction) {
 Game.prototype.updateTraindexFilterInput = function () {
     if (this.input.isKeyJustPressed('ArrowLeft') || this.input.isVirtualKeyJustPressed('left')) {
         this.cycleTraindexFilter('status', this.TRAINDEX_STATUSES, -1);
+        playGameSound(this, 'cursor');
     } else if (this.input.isKeyJustPressed('ArrowRight') || this.input.isVirtualKeyJustPressed('right')) {
         this.cycleTraindexFilter('status', this.TRAINDEX_STATUSES, 1);
+        playGameSound(this, 'cursor');
     } else if (this.input.isKeyJustPressed('a') || this.input.isVirtualKeyJustPressed('a')) {
         this.cycleTraindexFilter('letter', this.TRAINDEX_LETTERS, 1);
+        playGameSound(this, 'cursor');
     }
 };
 
@@ -2414,9 +2582,13 @@ Game.prototype.updateMenuTraindex = function () {
     this.traindexSelection = Math.min(Math.max(0, this.traindexSelection || 0), max);
 
     if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
+        const prev = this.traindexSelection;
         this.traindexSelection = Math.max(0, this.traindexSelection - 1);
+        if (this.traindexSelection !== prev) playGameSound(this, 'cursor');
     } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
+        const prev = this.traindexSelection;
         this.traindexSelection = Math.min(max, this.traindexSelection + 1);
+        if (this.traindexSelection !== prev) playGameSound(this, 'cursor');
     }
 
     const isCancel = this.input.isKeyJustPressed('Backspace') ||
@@ -2454,6 +2626,7 @@ Game.prototype.updateMenuSave = function () {
 
     if (toggle) {
         this.saveSelection = this.saveSelection === 0 ? 1 : 0;
+        playGameSound(this, 'cursor');
     }
 
     if (isConfirm) {
@@ -2483,11 +2656,13 @@ Game.prototype.updateMenuOptions = function () {
 
     if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
         this.optionsSelection = (this.optionsSelection - 1 + 2) % 2;
+        playGameSound(this, 'cursor');
         this.announce(this.optionsSelection === 0
             ? `Audio ${(this.audio && this.audio.muted) ? 'OFF' : 'ON'}`
             : `Text speed ${this.textSpeedSetting || 'MID'}`);
     } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
         this.optionsSelection = (this.optionsSelection + 1) % 2;
+        playGameSound(this, 'cursor');
         this.announce(this.optionsSelection === 0
             ? `Audio ${(this.audio && this.audio.muted) ? 'OFF' : 'ON'}`
             : `Text speed ${this.textSpeedSetting || 'MID'}`);
@@ -2501,11 +2676,16 @@ Game.prototype.updateMenuOptions = function () {
     if (toggle) {
         if (this.optionsSelection === 0) {
             if (!this.audio) return;
-            this.audio.muted = !this.audio.muted;
-            if (this.audio.muted) {
-                if (typeof this.audio.stopMusic === 'function') this.audio.stopMusic();
+            if (typeof this.audio.toggleMute === 'function') {
+                this.audio.toggleMute();
             } else {
-                if (typeof this.audio.playMusic === 'function') this.audio.playMusic('overworld');
+                this.audio.muted = !this.audio.muted;
+                if (this.audio.muted && typeof this.audio.stopMusic === 'function') {
+                    this.audio.stopMusic();
+                }
+            }
+            if (!this.audio.muted && typeof this.audio.unlock === 'function') {
+                this.audio.unlock();
             }
             if (typeof this.onMuteChange === 'function') this.onMuteChange(this.audio.muted);
             this.announce(this.audio.muted ? 'Audio muted' : 'Audio unmuted', { force: true });
@@ -2533,9 +2713,13 @@ Game.prototype.updateMenuOptions = function () {
 Game.prototype.updateDepotMenu = function () {
     const total = this.player.party.length + this.player.storage.length;
     if (this.input.isKeyJustPressed('ArrowUp') || this.input.isVirtualKeyJustPressed('up')) {
+        const prev = this.trainSelection;
         this.trainSelection = Math.max(0, this.trainSelection - 1);
+        if (this.trainSelection !== prev) playGameSound(this, 'cursor');
     } else if (this.input.isKeyJustPressed('ArrowDown') || this.input.isVirtualKeyJustPressed('down')) {
+        const prev = this.trainSelection;
         this.trainSelection = Math.min(Math.max(0, total - 1), this.trainSelection + 1);
+        if (this.trainSelection !== prev) playGameSound(this, 'cursor');
     } else if (this.input.isKeyJustPressed('Enter') || this.input.isKeyJustPressed('z') || this.input.isVirtualKeyJustPressed('a')) {
         if (this.trainSelection < this.player.party.length) {
             this.player.menuMessage = this.player.depositTrain(this.trainSelection);
