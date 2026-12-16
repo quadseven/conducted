@@ -38,6 +38,20 @@
     return drawBadge(s, x, y, entry.label, entry, { w: 18, h: 9, padX: 2 });
   }
 
+  const STATUS_LABELS = { brn: 'overheating', par: 'shorted out', psn: 'corroding', slp: 'idling' };
+
+  function safeTrainName(tr, fallback) {
+    if (!tr || typeof tr !== 'object') return fallback || 'Unknown train';
+    if (typeof tr.nick === 'string' && tr.nick.trim()) return tr.nick.trim();
+    const sp = CD.species && typeof CD.species.get === 'function' ? CD.species.get(tr.id) : null;
+    if (sp && typeof sp.name === 'string' && sp.name.trim()) return sp.name.trim();
+    return fallback || 'Unknown train';
+  }
+  function statusLabel(st) {
+    if (!st || typeof st !== 'string') return '';
+    return STATUS_LABELS[st] || st;
+  }
+
   // ---------- party list ----------
   class PartyList {
     constructor(opts) {
@@ -48,7 +62,47 @@
       this.cursor = new U.CursorTrack(0);
     }
     get opaque() { return this.motion.settled(this.bornAt); }
-    enter() { this.motion.start(this.bornAt); }
+    enter() { this.motion.start(this.bornAt); this.announceCurrent(true); }
+    announceCurrent(isEntry) {
+      const party = (CD.state && Array.isArray(CD.state.party)) ? CD.state.party : [];
+      const title = (typeof this.opts.title === 'string' && this.opts.title.trim()) ? this.opts.title.trim() : 'Choose a train.';
+      if (party.length === 0) {
+        if (this.opts.cancel !== false) U.announcePolite(isEntry ? 'Party is empty. CANCEL' : 'CANCEL');
+        else if (isEntry) U.announcePolite('Party is empty.');
+        return;
+      }
+      if (this.i >= party.length) {
+        U.announcePolite(isEntry ? `${title} CANCEL` : 'CANCEL');
+        return;
+      }
+      const tr = party[this.i];
+      const parts = [safeTrainName(tr, 'Unknown train')];
+      if (tr && Number.isFinite(tr.level)) parts.push('Level ' + tr.level);
+      if (tr && Number.isFinite(tr.hp)) {
+        const maxHp = tr.stats && Number.isFinite(tr.stats.hp) ? tr.stats.hp : null;
+        parts.push(maxHp !== null ? `HP ${tr.hp} of ${maxHp}` : `HP ${tr.hp}`);
+      }
+      if (tr && Number.isFinite(tr.hp) && tr.hp <= 0) {
+        parts.push('fainted');
+      } else if (tr && tr.status) {
+        const st = statusLabel(tr.status);
+        if (st) parts.push(st);
+      }
+      if (typeof this.opts.note === 'function' && tr) {
+        try {
+          const note = this.opts.note(tr);
+          if (typeof note === 'string' && note.trim()) parts.push(note.trim());
+        } catch (_) {
+          // Defensive: ignore throwing note callbacks.
+        }
+      }
+      if (this.swapFrom >= 0 && this.swapFrom < party.length) {
+        if (this.i === this.swapFrom) parts.push('selected to move');
+        else parts.push('swap with ' + safeTrainName(party[this.swapFrom], 'train'));
+      }
+      const body = parts.join(', ');
+      U.announcePolite(isEntry ? `${title} ${body}` : body);
+    }
     tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
       if (this.motion.closing) {
@@ -57,12 +111,16 @@
       }
       if (!a) return;
       this.cursor.update();
-      const n = CD.state.party.length + (this.opts.cancel !== false ? 1 : 0);
+      const party = (CD.state && Array.isArray(CD.state.party)) ? CD.state.party : [];
+      const n = party.length + (this.opts.cancel !== false ? 1 : 0);
+      if (n <= 0) return;
+      const prev = this.i;
       if (I.repeat.up) { this.i = (this.i + n - 1) % n; this.cursor.aim(this.i); CD.audio.sfx('cursor'); }
       if (I.repeat.down) { this.i = (this.i + 1) % n; this.cursor.aim(this.i); CD.audio.sfx('cursor'); }
+      if (this.i !== prev) this.announceCurrent(false);
       if (I.pressed.a) {
         CD.audio.sfx('select');
-        this.result = this.i >= CD.state.party.length ? -1 : this.i;
+        this.result = this.i >= party.length ? -1 : this.i;
         if (this.opts.keepOpen && (this.result >= 0 || this.swapFrom >= 0)) this.done = true;
         else this.motion.close();
       } else if (I.pressed.b && this.opts.cancel !== false) {
@@ -108,18 +166,76 @@
   function* summary(idx) {
     let i = idx, page = 0;
     const motion = new U.WindowMotion({ mode: 'fadeSlide' });
+    function announcePage() {
+      const party = (CD.state && Array.isArray(CD.state.party)) ? CD.state.party : [];
+      const t = party[i];
+      if (!t || typeof t !== 'object') return;
+      const sp = (CD.species && typeof CD.species.get === 'function') ? CD.species.get(t.id) : null;
+      const name = safeTrainName(t, 'Unknown train');
+      if (page === 0) {
+        const parts = [`${name} Stats`];
+        if (Number.isFinite(t.level)) parts.push('Level ' + t.level);
+        const types = (sp && Array.isArray(sp.types)) ? sp.types.filter(Boolean) : [];
+        if (types.length) parts.push(types.join('/') + ' type');
+        if (Number.isFinite(t.hp)) {
+          const maxHp = t.stats && Number.isFinite(t.stats.hp) ? t.stats.hp : null;
+          parts.push(maxHp !== null ? `HP ${t.hp} of ${maxHp}` : `HP ${t.hp}`);
+        }
+        if (t.stats && typeof t.stats === 'object') {
+          [['Attack', 'atk'], ['Defense', 'def'], ['Speed', 'spd'], ['Special', 'spc']].forEach(([label, k]) => {
+            if (Number.isFinite(t.stats[k])) parts.push(`${label} ${t.stats[k]}`);
+          });
+        }
+        if (Number.isFinite(t.exp)) {
+          parts.push('EXP ' + t.exp);
+          if (Number.isFinite(t.level) && t.level < 100 && sp && sp.growth && typeof T.expAt === 'function') {
+            const toNext = T.expAt(sp.growth, t.level + 1) - t.exp;
+            if (Number.isFinite(toNext)) parts.push('To next ' + toNext);
+          }
+        }
+        if (t.status) {
+          const st = statusLabel(t.status);
+          if (st) parts.push('Status ' + st);
+        }
+        U.announcePolite(parts.join(', '));
+      } else {
+        const moves = Array.isArray(t.moves) ? t.moves : [];
+        const items = [];
+        for (let j = 0; j < moves.length; j++) {
+          const m = moves[j];
+          if (!m || typeof m.name !== 'string' || !m.name.trim()) continue;
+          const mName = m.name.trim();
+          const mv = (CD.moves && typeof CD.moves.get === 'function') ? CD.moves.get(mName) : null;
+          const details = [];
+          if (mv && typeof mv.type === 'string' && mv.type.trim()) details.push(mv.type.trim() + ' type');
+          if (Number.isFinite(m.pp)) {
+            details.push(Number.isFinite(m.max) ? `PP ${m.pp} of ${m.max}` : `PP ${m.pp}`);
+          }
+          items.push(details.length ? `${mName} (${details.join(', ')})` : mName);
+        }
+        U.announcePolite(items.length ? `${name} Moves: ${items.join('; ')}` : `${name} Moves: None`);
+      }
+    }
+    function cryTrain(tr) {
+      if (!tr || typeof tr !== 'object') return;
+      const sp = (CD.species && typeof CD.species.get === 'function') ? CD.species.get(tr.id) : null;
+      if (sp && Array.isArray(sp.types) && sp.types[0]) CD.audio.cry(tr.id, sp.types[0]);
+    }
     const sc = {
       motion,
       get opaque() { return motion.settled(this.bornAt); },
-      enter() { motion.start(this.bornAt); },
+      enter() { motion.start(this.bornAt); announcePage(); },
       tick() { if (motion.closing && motion.stepClose()) this.done = true; },
       update(a) {
         if (motion.closing) { if (motion.stepClose()) this.done = true; return; }
         if (!a) return;
-        const n = CD.state.party.length;
-        if (I.repeat.up && n > 1) { i = (i + n - 1) % n; CD.audio.cry(CD.state.party[i].id, T.types(CD.state.party[i])[0]); }
-        if (I.repeat.down && n > 1) { i = (i + 1) % n; CD.audio.cry(CD.state.party[i].id, T.types(CD.state.party[i])[0]); }
+        const party = (CD.state && Array.isArray(CD.state.party)) ? CD.state.party : [];
+        const n = party.length;
+        const prevI = i, prevPage = page;
+        if (I.repeat.up && n > 1) { i = (i + n - 1) % n; cryTrain(party[i]); }
+        if (I.repeat.down && n > 1) { i = (i + 1) % n; cryTrain(party[i]); }
         if (I.repeat.left || I.repeat.right) { page ^= 1; CD.audio.sfx('cursor'); }
+        if (i !== prevI || page !== prevPage) announcePage();
         if (I.pressed.b || I.pressed.a) { CD.audio.sfx('cancel'); motion.close(); }
       },
       draw(s) {
@@ -156,7 +272,8 @@
         }, this.bornAt);
       },
     };
-    CD.audio.cry(CD.state.party[i].id, T.types(CD.state.party[i])[0]);
+    const initParty = (CD.state && Array.isArray(CD.state.party)) ? CD.state.party : [];
+    cryTrain(initParty[i]);
     yield* E.run(sc);
   }
 
@@ -175,11 +292,13 @@
         if (r === 0) yield* summary(i);
         else if (r === 1) {
           list.swapFrom = i; list.opts.title = 'Move to where?';
+          list.announceCurrent(true);
           list.done = false;
           while (!list.done) yield;
           const j = list.result;
           if (j >= 0 && j !== i) { const p = CD.state.party; [p[i], p[j]] = [p[j], p[i]]; CD.audio.sfx('select'); }
           list.swapFrom = -1; list.opts.title = 'Choose a train.';
+          list.announceCurrent(true);
         }
       }
     } finally { E.remove(list); }
@@ -189,14 +308,31 @@
   function owned(filter) { return Object.keys(CD.state.bag).filter(k => CD.state.bag[k] > 0 && CD.items.get(k) && (!filter || filter(CD.items.get(k)))); }
   class BagList {
     constructor(ids, title) {
-      this.ids = ids;
+      this.ids = Array.isArray(ids) ? ids : [];
       this.title = title;
       this.i = 0;
       this.top = 0;
       this.motion = new U.WindowMotion({ mode: 'fadeSlide' });
       this.cursor = new U.CursorTrack(0);
     }
-    enter() { this.motion.start(this.bornAt); }
+    enter() { this.motion.start(this.bornAt); this.announceCurrent(true); }
+    announceCurrent(isEntry) {
+      const ids = Array.isArray(this.ids) ? this.ids : [];
+      if (this.i >= ids.length) {
+        if (ids.length === 0) U.announcePolite(isEntry ? 'Bag is empty. Close bag.' : 'Close bag.');
+        else U.announcePolite(isEntry ? 'Bag. Close bag.' : 'Close bag.');
+        return;
+      }
+      const k = ids[this.i];
+      const item = (CD.items && typeof CD.items.get === 'function') ? CD.items.get(k) : null;
+      const rawName = (typeof k === 'string' && CD.items && typeof CD.items.name === 'function') ? CD.items.name(k) : (item && item.name);
+      const name = (typeof rawName === 'string' && rawName.trim()) ? rawName.trim() : (typeof k === 'string' && k.trim() ? k.trim() : 'Item');
+      const rawQty = (CD.state && CD.state.bag) ? CD.state.bag[k] : undefined;
+      const head = Number.isFinite(rawQty) ? `${name}, x${rawQty}` : name;
+      const desc = (item && typeof item.desc === 'string' && item.desc.trim()) ? item.desc.trim() : '';
+      const body = desc ? `${head}. ${desc}` : head;
+      U.announcePolite(isEntry ? `Bag: ${body}` : body);
+    }
     tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
       if (this.motion.closing) {
@@ -214,6 +350,7 @@
         if (this.i > this.top + 5) this.top = this.i - 5;
         if (Math.abs(this.i - prev) > 1) this.cursor.snap(this.i - this.top);
         else this.cursor.aim(this.i - this.top);
+        this.announceCurrent(false);
       }
       if (I.pressed.a) { CD.audio.sfx('select'); this.result = this.i < this.ids.length ? this.ids[this.i] : null; this.motion.close(); }
       else if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = null; this.motion.close(); }
