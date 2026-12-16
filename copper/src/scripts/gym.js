@@ -224,6 +224,70 @@
     return CD.gyms.LIST.every(g => owned.includes(g.badge));
   }
 
+  function* hallShow(entry, playerName) {
+    const roster = Array.isArray(entry && entry.party) ? entry.party : [];
+    const clearCount = (entry && entry.clearCount) || 1;
+    const label = String(playerName || 'ALEX').toUpperCase();
+    const motion = new U.WindowMotion({ mode: 'fadeSlide' });
+    const hold = Math.max(motion.openFrames + 24, Math.round(CD.audio.jingleSeconds('champion') * 60));
+    const bodyFrames = Math.max(1, hold - motion.openFrames);
+    const perTrain = Math.max(1, Math.floor(bodyFrames / Math.max(1, roster.length)));
+    const sc = {
+      motion,
+      roster,
+      currentIndex: 0,
+      enter() { motion.start(this.bornAt); },
+      tick() { if (motion.closing && motion.stepClose()) this.done = true; },
+      update() { if (motion.closing && motion.stepClose()) this.done = true; },
+      draw(s) {
+        motion.draw(s, 8, 8, 224, 144, (t, ox, oy) => {
+          U.frame(t, ox, oy, 224, 144, { paper: '#1e1c36' });
+          CD.font.drawCenter(t, 'HALL OF CONDUCTORS', ox + 112, oy + 9, CD.pal.brassL);
+          CD.font.drawCenter(t, `${label} - CLEAR #${clearCount}`, ox + 112, oy + 21, CD.pal.cream);
+          const age = Math.max(0, CD.frame - (this.bornAt || 0) - motion.openFrames);
+          const idx = roster.length ? Math.min(roster.length - 1, Math.floor(age / perTrain)) : 0;
+          this.currentIndex = idx;
+          const tr = roster[idx];
+          const reduced = U.prefersReducedMotion();
+          if (tr) {
+            CD.gfx.shadow(t, ox + 112, oy + 98, 26, 4, 0.25);
+            const spr = CD.trainArt && CD.trainArt.sprite ? CD.trainArt.sprite(tr.id, 'front') : null;
+            if (spr) t.blit(spr, ox + 80, oy + 34);
+            if (!reduced && !motion.closing) {
+              const slotAge = age - idx * perTrain;
+              if (slotAge >= 0 && slotAge < 20) {
+                const band = -30 + (slotAge / 19) * 60;
+                for (let dy = -28; dy <= 28; dy++) {
+                  for (let dx = -28; dx <= 28; dx++) {
+                    if (dx * dx + dy * dy > 784) continue;
+                    const d = Math.abs((dx + dy * 0.6) - band);
+                    if (d < 4) t.blend(ox + 112 + dx, oy + 66 + dy, '#fff8d8', (1 - d / 4) * 0.55);
+                  }
+                }
+              }
+              for (let i = 0; i < 6; i++) {
+                const a = i * (Math.PI / 3) + CD.frame * 0.04;
+                t.px(Math.round(ox + 112 + Math.cos(a) * 38), Math.round(oy + 66 + Math.sin(a) * 28), '#fff8d0');
+              }
+            }
+            CD.font.drawCenter(t, `${tr.name}  Lv${tr.level}`, ox + 112, oy + 108, CD.pal.cream);
+            CD.font.drawCenter(t, `TRAIN ${idx + 1}/${roster.length}`, ox + 112, oy + 122, CD.pal.brassL);
+          } else {
+            CD.font.drawCenter(t, 'CHAMPION INDUCTED', ox + 112, oy + 72, CD.pal.cream);
+          }
+        }, this.bornAt);
+      },
+    };
+    E.push(sc);
+    try {
+      yield* E.wait(hold);
+      motion.close();
+      while (!sc.done) yield;
+    } finally {
+      E.remove(sc);
+    }
+  }
+
   function* inductHallOfConductors() {
     const st = CD.state || (CD.state = CD.freshState());
     const flags = safeFlags(st);
@@ -237,7 +301,8 @@
     };
     hall.push(entry);
     flags.champion = true;
-    CD.audio.jingle('badge');
+    CD.audio.jingle('champion');
+    yield* hallShow(entry, st.name || 'ALEX');
     yield* say('Welcome to the HALL OF CONDUCTORS!', 'CHAMPION ROSA');
     const roster = entry.party.length
       ? entry.party.map(t => `${t.name} Lv${t.level}`).join(', ')
@@ -245,7 +310,9 @@
     yield* say(`{PLAYER} and ${roster} have been recorded in the Hall of Conductors (Clear #${clearCount})!`, 'HALL OF CONDUCTORS');
     healAllTrains(st);
     st.lastHeal = { map: 'GrandTerminusLobby', x: 6, y: 3 };
+    yield* U.fadeOut(16);
     O.enterMap('GrandTerminusLobby', 6, 3, 'up', { quiet: true });
+    yield* U.fadeIn(16);
     yield* say('Your trains have been restored to full steam. Challenge the Grand Terminus Gauntlet again anytime!', 'CHAMPIONSHIP STEWARD');
     return entry;
   }
@@ -337,6 +404,7 @@
     TERMINUS_MART_STOCK,
     hasAllBadges,
     runGauntlet,
+    hallShow,
     inductHallOfConductors,
     getActiveRun: () => activeRun,
   };

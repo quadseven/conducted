@@ -420,4 +420,86 @@ function resetOverworld(h, mapId, x, y, dir) {
   assert(h.settle(), 'Conductor Pass settles cleanly after malformed-state render');
 }
 
+// 7. Hall of Conductors ceremony: champion fanfare, hallShow roster, fadeOut/fadeIn, and reduced motion
+{
+  const runInductionCheck = reducedMotion => {
+    const h = H.load({ seed: reducedMotion ? 108 : 107 });
+    const C = h.CD;
+    C.newState();
+    C.state.name = 'ROBIN';
+    C.state.flags.gotStarter = true;
+    C.state.badges = ALL_BADGES.slice();
+    const p1 = C.train.make(3, 70);
+    const p2 = C.train.make(6, 68);
+    C.state.party.push(p1, p2);
+    resetOverworld(h, 'GrandTerminusLobby', 6, 3, 'up');
+    h.ctx.matchMedia = q => ({ matches: !!reducedMotion && q === '(prefers-reduced-motion: reduce)', media: q });
+
+    const jingles = [];
+    const origJingle = C.audio.jingle;
+    C.audio.jingle = (id, resume) => { jingles.push(id); return origJingle(id, resume); };
+
+    const drawnFrontIds = new Set();
+    const origSprite = C.trainArt.sprite;
+    C.trainArt.sprite = (id, kind) => {
+      if (kind === 'front') drawnFrontIds.add(id);
+      return origSprite(id, kind);
+    };
+
+    const enterMapFadeValues = [];
+    const origEnterMap = C.overworld.enterMap;
+    C.overworld.enterMap = (...args) => {
+      enterMapFadeValues.push(C.fx.a);
+      return origEnterMap(...args);
+    };
+
+    let sawHallMotion = false;
+    let maxFlash = 0;
+    const hallFrames = [];
+    const task = C.engine.spawn(C.terminus.inductHallOfConductors(), 'test-induction');
+    try {
+      assert(h.until(() => {
+        maxFlash = Math.max(maxFlash, C.fx.flash);
+        const top = h.top();
+        if (top && top.motion instanceof C.ui.WindowMotion && Array.isArray(top.roster)) {
+          sawHallMotion = true;
+          const surf = h.draw();
+          if (top.motion.settled(top.bornAt) && !top.motion.closing && top.currentIndex === 0 && hallFrames.length < 2) {
+            hallFrames.push(new Uint32Array(surf.data));
+          }
+        }
+        return task.done;
+      }, 2000, 'a'), `inductHallOfConductors completes (reducedMotion=${reducedMotion})`);
+    } finally {
+      C.audio.jingle = origJingle;
+      C.trainArt.sprite = origSprite;
+      C.overworld.enterMap = origEnterMap;
+      delete h.ctx.matchMedia;
+    }
+
+    assert(jingles.includes('champion'), 'inductHallOfConductors plays champion fanfare');
+    assert(!jingles.includes('badge'), 'inductHallOfConductors does not reuse badge jingle');
+    assert(sawHallMotion, 'hallShow presents ceremony via U.WindowMotion');
+    assert(drawnFrontIds.has(p1.id) && drawnFrontIds.has(p2.id), 'hallShow renders every inducted party train sprite');
+    assert.strictEqual(enterMapFadeValues.length, 1, 'enterMap runs once on lobby return');
+    assert.strictEqual(enterMapFadeValues[0], 1, 'U.fadeOut(16) reaches full fade before enterMap');
+    assert.strictEqual(C.fx.a, 0, 'U.fadeIn(16) restores full visibility after enterMap');
+    assert.strictEqual(maxFlash, 0, 'hallShow never raises CD.fx.flash');
+    assert.strictEqual(hallFrames.length, 2, 'captured consecutive settled hallShow frames');
+
+    let diffPx = 0;
+    for (let i = 0; i < hallFrames[0].length; i++) {
+      if (hallFrames[0][i] !== hallFrames[1][i]) diffPx++;
+    }
+    if (reducedMotion) {
+      assert.strictEqual(diffPx, 0, 'reduced motion suppresses hallShow shimmer and orbiting accents');
+    } else {
+      assert(diffPx > 0, 'normal motion animates hallShow reveal shimmer and accents');
+    }
+  };
+
+  runInductionCheck(false);
+  runInductionCheck(true);
+}
+
 console.log('grand-terminus.test: ok');

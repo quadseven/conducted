@@ -27,9 +27,10 @@ for (const map of maps) {
   assert(map.music, `${map.id} has location music`);
   assert(songs[map.music], `${map.id} references a defined song: ${map.music}`);
 }
-for (const id of ['title', 'lab', 'piston', 'route1', 'harbor', 'depot', 'gym', 'wild', 'trainer', 'leader', 'victoryWild', 'victoryTrainer', 'heal', 'levelup', 'caught']) {
+for (const id of ['title', 'lab', 'piston', 'route1', 'harbor', 'depot', 'gym', 'wild', 'trainer', 'leader', 'victoryWild', 'victoryTrainer', 'heal', 'levelup', 'caught', 'champion']) {
   assert(songs[id], `required music or event cue exists: ${id}`);
 }
+assert.strictEqual(songs.champion.loop, false, 'champion fanfare is non-looping');
 const fs = require('fs');
 const path = require('path');
 const assetMap = fs.readFileSync(path.join(__dirname, '..', 'AUDIO_ASSET_MAP.md'), 'utf8');
@@ -245,6 +246,154 @@ assert.strictEqual(c.ev[c.ev.length - 1].midi, 61, 'd- is c#');
   const healDuration = lazy.CD.audio.jingleSeconds('heal');
   const expectedHealDuration = Math.max(...lazySongs.heal.chans.map(ch => ch.len)) * 60 / lazySongs.heal.bpm;
   assert(healDuration > 0 && Math.abs(healDuration - expectedHealDuration) <= 1e-12, 'jingleSeconds matches compiled length for built-in jingle');
+}
+
+// Sequencer transition envelopes: outgoing fades linearly to 0 before incoming starts,
+// outgoing gain disconnects after fade, resumeAfterJingle ramps linearly 0 -> 1, and minimal mocks stay safe.
+{
+  const makeSequencerHarness = minimalParam => {
+    const audio = H.load();
+    let pumpFn = null;
+    const timeouts = [];
+    audio.ctx.setInterval = fn => { pumpFn = fn; return 0; };
+    audio.ctx.setTimeout = (fn, ms) => { timeouts.push({ fn, ms }); return timeouts.length; };
+
+    const makeParam = val => {
+      if (minimalParam) return { value: val };
+      const calls = [];
+      return {
+        value: val,
+        calls,
+        cancelScheduledValues(t) { calls.push({ fn: 'cancelScheduledValues', time: t }); },
+        setValueAtTime(value, time) { calls.push({ fn: 'setValueAtTime', value, time }); },
+        linearRampToValueAtTime(value, time) { calls.push({ fn: 'linearRampToValueAtTime', value, time }); },
+        exponentialRampToValueAtTime(value, time) { calls.push({ fn: 'exponentialRampToValueAtTime', value, time }); },
+        setTargetAtTime(value, time, tc) { calls.push({ fn: 'setTargetAtTime', value, time, timeConstant: tc }); },
+      };
+    };
+
+    let mockCtx = null;
+    const gains = [];
+    const oscillators = [];
+    audio.ctx.AudioContext = class {
+      constructor() {
+        mockCtx = this;
+        this.currentTime = 5;
+        this.destination = { kind: 'destination' };
+        this.sampleRate = 32;
+        this.state = 'running';
+      }
+      createGain() {
+        const g = {
+          kind: 'gain',
+          gain: makeParam(1.0),
+          connectedTo: [],
+          disconnected: false,
+          connect(dest) { this.connectedTo.push(dest); },
+          disconnect() { this.disconnected = true; },
+        };
+        gains.push(g);
+        return g;
+      }
+      createBiquadFilter() { return { kind: 'filter', type: '', frequency: makeParam(350), connect() {} }; }
+      createPeriodicWave() { return {}; }
+      createBuffer(ch, len) { return { getChannelData: () => new Float32Array(len) }; }
+      createBufferSource() { return { kind: 'buffer', buffer: null, loop: false, connect() {}, start() {}, stop() {} }; }
+      createOscillator() {
+        const osc = {
+          kind: 'oscillator',
+          type: '',
+          frequency: makeParam(440),
+          connectedTo: [],
+          startTime: null,
+          stopTime: null,
+          setPeriodicWave() {},
+          connect(dest) { this.connectedTo.push(dest); },
+          start(t) { this.startTime = t; },
+          stop(t) { this.stopTime = t; },
+        };
+        oscillators.push(osc);
+        return osc;
+      }
+    };
+
+    audio.CD.audio.unlock();
+    return { audio, mockCtx, gains, oscillators, timeouts, pump: () => pumpFn() };
+  };
+
+  // 1. Switching songs: outgoing ramps linearly to 0 before incoming starts, then disconnects.
+  {
+    const env = makeSequencerHarness(false);
+    // gains[0]=master, gains[1]=musicBus, gains[2]=sfxBus
+    const musicBus = env.gains[1];
+    const songGains = () => env.gains.filter(g => g.connectedTo.includes(musicBus));
+
+    env.audio.CD.audio.music('piston');
+    env.pump();
+    const outGain = songGains()[0];
+    assert(outGain, 'first song allocates a song gain node');
+
+    const oscBeforeSwitch = env.oscillators.length;
+    env.timeouts.length = 0;
+    env.audio.CD.audio.music('route1');
+    env.pump();
+
+    const rampOut = outGain.gain.calls.find(c => c.fn === 'linearRampToValueAtTime' && c.value === 0);
+    assert(rampOut, 'outgoing song gain schedules linearRampToValueAtTime to 0');
+    assert(!outGain.gain.calls.some(c => c.fn === 'setTargetAtTime'), 'outgoing song gain does not use exponential setTargetAtTime');
+    const incomingOscs = env.oscillators.slice(oscBeforeSwitch);
+    assert(incomingOscs.length > 0, 'incoming song schedules notes on pump');
+    const earliestIncoming = Math.min(...incomingOscs.map(o => o.startTime));
+    assert(earliestIncoming >= rampOut.time, `incoming song starts (${earliestIncoming}) after outgoing reaches 0 (${rampOut.time})`);
+
+    const disconnectTimer = env.timeouts.find(t => t.ms >= Math.ceil((rampOut.time - env.mockCtx.currentTime) * 1000));
+    assert(disconnectTimer, 'outgoing gain disconnect timeout is scheduled after fade');
+    assert.strictEqual(outGain.disconnected, false, 'outgoing gain stays connected until disconnect timer fires');
+    disconnectTimer.fn();
+    assert.strictEqual(outGain.disconnected, true, 'outgoing gain disconnects after fade finishes');
+  }
+
+  // 2. resumeAfterJingle schedules a linear fade-in ramp 0 -> 1 on the resumed song gain node.
+  {
+    const env = makeSequencerHarness(false);
+    const musicBus = env.gains[1];
+    const songGains = () => env.gains.filter(g => g.connectedTo.includes(musicBus));
+
+    env.audio.CD.audio.define('short_resume_jingle', { bpm: 240, loop: false, ch: ['o5 l8 c e g', 'o4 l8 g b >d'] });
+    env.audio.CD.audio.music('depot');
+    env.timeouts.length = 0;
+    env.audio.CD.audio.jingle('short_resume_jingle', 'depot');
+
+    for (let step = 0; step < 6; step++) {
+      env.mockCtx.currentTime += 0.1;
+      env.pump();
+    }
+    const resumeTimer = env.timeouts.find(t => t.ms !== 800);
+    assert(resumeTimer, 'non-looping jingle schedules resumeAfterJingle timeout');
+    const beforeCount = songGains().length;
+    resumeTimer.fn();
+    assert.strictEqual(env.audio.CD.audio.current, 'depot', 'resumeAfterJingle restores previous song');
+    const resumedGain = songGains()[beforeCount];
+    assert(resumedGain, 'resumed song creates a fresh gain node');
+    const setZero = resumedGain.gain.calls.find(c => c.fn === 'setValueAtTime' && c.value === 0);
+    const rampOne = resumedGain.gain.calls.find(c => c.fn === 'linearRampToValueAtTime' && c.value === 1);
+    assert(setZero && rampOne, 'resumed song schedules linear fade-in from 0 to 1');
+    assert(rampOne.time > setZero.time, `fade-in end (${rampOne.time}) is strictly after start (${setZero.time})`);
+  }
+
+  // 3. Minimal headless mock without ramp methods stays compatible and falls back to .value.
+  {
+    const env = makeSequencerHarness(true);
+    const musicBus = env.gains[1];
+    const songGains = () => env.gains.filter(g => g.connectedTo.includes(musicBus));
+
+    assert.doesNotThrow(() => {
+      env.audio.CD.audio.music('piston');
+      env.audio.CD.audio.music('route1');
+      env.audio.CD.audio.stopMusic();
+    }, 'song switching and stopping work on minimal AudioParam mocks');
+    assert.strictEqual(songGains()[0].gain.value, 0, 'minimal mock falls back to setting gain.value = 0 on fade-out');
+  }
 }
 
 console.log('audio.test: ok (' + ids.length + ' songs)');

@@ -491,5 +491,88 @@ function runGeneratorAndCaptureText(gen) {
   assert(h.settle(800), 'HarborMart QUIT settles cleanly');
 }
 
+// ---- 6. Depot nurse timing (steam before heal, exact jingleSeconds wait) and bay ceremony ----
+{
+  const runNurseCheck = (reducedMotion, mapId, startX, startY) => {
+    const t1 = C.train.make(1, 10);
+    const t2 = C.train.make(4, 10);
+    t1.hp = 2;
+    t2.hp = 1;
+    enterClean(mapId, startX, startY, 'up', { party: [t1, t2] });
+    h.ctx.matchMedia = q => ({ matches: !!reducedMotion && q === '(prefers-reduced-motion: reduce)', media: q });
+
+    const origSfx = C.audio.sfx;
+    const origJingle = C.audio.jingle;
+    const steamFrames = [];
+    let healJingleFrame = null;
+    let turnedDownFrame = null;
+    let sawBay = null;
+    let maxParticles = 0;
+    let maxFlash = 0;
+    const healSnapshots = [];
+    const nurseNpc = C.ow.npcs.find(n => n.sprite === 'nurse');
+
+    C.audio.sfx = (name, arg) => {
+      if (name === 'steam') steamFrames.push(C.frame);
+      return origSfx(name, arg);
+    };
+    C.audio.jingle = (id, resume) => {
+      if (id === 'heal') healJingleFrame = C.frame;
+      return origJingle(id, resume);
+    };
+
+    try {
+      h.press('a', 4);
+      assert(h.until(() => h.top() instanceof C.ui.Choice, 400, 'a'), `${mapId} nurse prompts YES/NO`);
+      h.press('a', 4); // YES
+      assert(h.until(() => {
+        maxFlash = Math.max(maxFlash, C.fx.flash);
+        const top = h.top();
+        if (top instanceof C.town.BayCeremony) {
+          sawBay = top;
+          maxParticles = Math.max(maxParticles, top.particles.length);
+          if (top.phase === 'heal' && ((healSnapshots.length === 0 && top.healFrame >= 4) || (healSnapshots.length === 1 && top.healFrame >= 14))) {
+            healSnapshots.push(new Uint32Array(h.draw().data));
+          }
+        }
+        if (healJingleFrame !== null && turnedDownFrame === null && nurseNpc.dir === 'down') {
+          turnedDownFrame = C.frame;
+        }
+        return C.ow.locked === 0 && h.top() === C.overworld.scene;
+      }, 1500, 'a'), `${mapId} nurse ceremony settles cleanly`);
+    } finally {
+      C.audio.sfx = origSfx;
+      C.audio.jingle = origJingle;
+      delete h.ctx.matchMedia;
+    }
+
+    assert.strictEqual(steamFrames.length, 2, `${mapId} emits one steam SFX per party train`);
+    assert(healJingleFrame !== null, `${mapId} plays heal jingle`);
+    assert(steamFrames.every(f => f < healJingleFrame), `${mapId} finishes all steam SFX before heal jingle starts`);
+    const expectedWait = Math.max(1, Math.round(C.audio.jingleSeconds('heal') * 60));
+    const actualWait = turnedDownFrame - healJingleFrame;
+    assert(Math.abs(actualWait - expectedWait) <= 2, `${mapId} post-jingle wait (${actualWait}) matches jingleSeconds('heal') (${expectedWait})`);
+    assert(sawBay instanceof C.town.BayCeremony, `${mapId} pushes BayCeremony overlay`);
+    assert.strictEqual(sawBay.litCount, 2, `${mapId} lights one bay lamp per party train`);
+    assert.strictEqual(maxFlash, 0, `${mapId} never raises CD.fx.flash`);
+    assert.strictEqual(healSnapshots.length, 2, `${mapId} captured two heal-phase frames`);
+    let diffPx = 0;
+    for (let i = 0; i < healSnapshots[0].length; i++) {
+      if (healSnapshots[0][i] !== healSnapshots[1][i]) diffPx++;
+    }
+    if (reducedMotion) {
+      assert.strictEqual(maxParticles, 0, `${mapId} reduced motion emits zero steam particles`);
+      assert.strictEqual(diffPx, 0, `${mapId} reduced motion keeps bay lamps static during heal`);
+    } else {
+      assert(maxParticles > 0, `${mapId} normal motion emits steam particles`);
+      assert(diffPx > 0, `${mapId} normal motion animates bay lamps during heal`);
+    }
+  };
+
+  runNurseCheck(false, 'HarborDepot', 5, 3);
+  runNurseCheck(true, 'HarborDepot', 5, 3);
+  runNurseCheck(false, 'GrandTerminusLobby', 2, 3);
+}
+
 assert.strictEqual(h.errors.length, 0, `unexpected runtime errors: ${h.errors.join('; ')}`);
 console.log('services.test: ok');

@@ -187,7 +187,7 @@ const plain = v => JSON.parse(JSON.stringify(v));
 {
   const fresh = H.load();
   const ids = Object.keys(fresh.CD.audio.songs);
-  assert.strictEqual(ids.length, 21, 'all 21 built-in songs are registered');
+  assert.strictEqual(ids.length, 22, 'all 22 built-in songs are registered');
   for (const id of ids) {
     const s = fresh.CD.audio.songs[id];
     const chans = s.chans;
