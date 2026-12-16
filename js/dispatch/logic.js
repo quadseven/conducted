@@ -64,10 +64,14 @@
     // ------------------------------------------------------------------
     // Layout
 
+    // Default pond used by Copper Junction Yard and any custom layout that omits `ponds`.
+    const DEFAULT_PONDS = [{ x: 11, y: 8, w: 2, h: 2 }];
+
     // The default yard. A clockwise loop, a shortcut down the middle, a sand
     // drag siding, and a double-track passenger line that cuts straight
     // across all three at level crossings guarded by gates A, B and C.
     const YARD = {
+        id: 'copper-junction',
         name: 'Copper Junction Yard',
         width: 20,
         height: 12,
@@ -99,9 +103,96 @@
             { id: 'copper', name: 'COPPER JCT', line: 'east', stop: [13, 5], platform: { x: 11, y: 4, w: 5 }, building: { x: 11, y: 3, w: 5 } },
             { id: 'harbor', name: 'HARBOR', line: 'west', stop: [6, 6], platform: { x: 5, y: 7, w: 3 }, building: { x: 5, y: 8, w: 3 } }
         ],
+        ponds: [{ x: 11, y: 8, w: 2, h: 2 }],
         playerStart: { x: 2, y: 8, dir: N },
         runawayStart: { x: 12, y: 1, dir: E }
     };
+
+    // Twin sand-drag sidings (north and south) plus a central crossover:
+    // four sets of points (P1-P4) and three passenger crossings (A-C).
+    const IRONBRIDGE_YARD = {
+        id: 'ironbridge-crossing',
+        name: 'Ironbridge Freight Crossing',
+        width: 20,
+        height: 12,
+        lines: [
+            [[2, 1], [17, 1], [17, 10], [2, 10], [2, 1]],
+            [[10, 1], [10, 10]],
+            [[6, 1], [6, 4]],
+            [[14, 10], [14, 7]],
+            [[0, 5], [19, 5]],
+            [[0, 6], [19, 6]]
+        ],
+        switches: [
+            { x: 6, y: 1, trunk: W, id: 'P1' },
+            { x: 10, y: 1, trunk: W, id: 'P2' },
+            { x: 10, y: 10, trunk: W, id: 'P3' },
+            { x: 14, y: 10, trunk: E, id: 'P4' }
+        ],
+        drag: [[6, 2], [6, 3], [6, 4], [14, 9], [14, 8], [14, 7]],
+        portals: [
+            { x: 0, y: 5, side: W, line: 'east', role: 'in' },
+            { x: 19, y: 5, side: E, line: 'east', role: 'out' },
+            { x: 19, y: 6, side: E, line: 'west', role: 'in' },
+            { x: 0, y: 6, side: W, line: 'west', role: 'out' }
+        ],
+        gates: [
+            { id: 'A', tiles: [[2, 5], [2, 6]], signals: [{ x: 1, y: 4, faces: E }, { x: 3, y: 7, faces: W }] },
+            { id: 'B', tiles: [[10, 5], [10, 6]], signals: [{ x: 9, y: 4, faces: E }, { x: 11, y: 7, faces: W }] },
+            { id: 'C', tiles: [[17, 5], [17, 6]], signals: [{ x: 16, y: 4, faces: E }, { x: 18, y: 7, faces: W }] }
+        ],
+        stations: [
+            { id: 'ironbridge', name: 'IRONBRIDGE', line: 'east', stop: [14, 5], platform: { x: 12, y: 4, w: 4 }, building: { x: 12, y: 3, w: 4 } },
+            { id: 'foundry', name: 'FOUNDRY ROW', line: 'west', stop: [6, 6], platform: { x: 5, y: 7, w: 3 }, building: { x: 5, y: 8, w: 3 } }
+        ],
+        ponds: [{ x: 3, y: 2, w: 2, h: 2 }],
+        playerStart: { x: 2, y: 8, dir: N },
+        runawayStart: { x: 13, y: 1, dir: E }
+    };
+
+    // Causeway yard with twin harbor basins and a long sand-drag spur that
+    // crosses the passenger double-track: three sets of points (P1-P3) and
+    // four level-crossing gates (A-D).
+    const HARBOR_CAUSEWAY_YARD = {
+        id: 'harbor-causeway',
+        name: 'Harbor Causeway Depot',
+        width: 20,
+        height: 12,
+        lines: [
+            [[2, 1], [17, 1], [17, 10], [2, 10], [2, 1]],
+            [[7, 1], [7, 10]],
+            [[13, 1], [13, 9]],
+            [[0, 5], [19, 5]],
+            [[0, 6], [19, 6]]
+        ],
+        switches: [
+            { x: 7, y: 1, trunk: W, id: 'P1' },
+            { x: 7, y: 10, trunk: W, id: 'P2' },
+            { x: 13, y: 1, trunk: W, id: 'P3' }
+        ],
+        drag: [[13, 7], [13, 8], [13, 9]],
+        portals: [
+            { x: 0, y: 5, side: W, line: 'east', role: 'in' },
+            { x: 19, y: 5, side: E, line: 'east', role: 'out' },
+            { x: 19, y: 6, side: E, line: 'west', role: 'in' },
+            { x: 0, y: 6, side: W, line: 'west', role: 'out' }
+        ],
+        gates: [
+            { id: 'A', tiles: [[2, 5], [2, 6]], signals: [{ x: 1, y: 4, faces: E }, { x: 3, y: 7, faces: W }] },
+            { id: 'B', tiles: [[7, 5], [7, 6]], signals: [{ x: 6, y: 4, faces: E }, { x: 8, y: 7, faces: W }] },
+            { id: 'C', tiles: [[13, 5], [13, 6]], signals: [{ x: 12, y: 4, faces: E }, { x: 14, y: 7, faces: W }] },
+            { id: 'D', tiles: [[17, 5], [17, 6]], signals: [{ x: 16, y: 4, faces: E }, { x: 18, y: 7, faces: W }] }
+        ],
+        stations: [
+            { id: 'causeway', name: 'CAUSEWAY', line: 'east', stop: [10, 5], platform: { x: 8, y: 4, w: 4 }, building: { x: 8, y: 3, w: 4 } },
+            { id: 'quay', name: 'QUAY DEPOT', line: 'west', stop: [10, 6], platform: { x: 9, y: 7, w: 3 }, building: { x: 9, y: 8, w: 3 } }
+        ],
+        ponds: [{ x: 4, y: 2, w: 2, h: 2 }, { x: 4, y: 8, w: 2, h: 2 }],
+        playerStart: { x: 2, y: 8, dir: N },
+        runawayStart: { x: 10, y: 1, dir: E }
+    };
+
+    const YARDS = [YARD, IRONBRIDGE_YARD, HARBOR_CAUSEWAY_YARD];
 
     function buildLayout(def) {
         const tiles = new Map();
@@ -150,10 +241,12 @@
         const gateByTile = new Map();
         for (const g of gates) for (const k of g.tiles) gateByTile.set(k, g);
         return {
+            id: def.id || null,
             name: def.name, width: def.width, height: def.height,
             tiles, switches, gates, gateByTile,
             stations: def.stations || [],
             portals: def.portals || [],
+            ponds: def.ponds !== undefined ? def.ponds : DEFAULT_PONDS,
             playerStart: def.playerStart, runawayStart: def.runawayStart
         };
     }
@@ -737,7 +830,7 @@
 
     return {
         N, E, S, W, DX, DY, opp, key,
-        TUNING, YARD, rng,
+        TUNING, YARD, YARDS, rng,
         buildLayout, validateLayout, exitFor, switchLegs,
         segmentPoint, pointBack, trainPoints, carPoses,
         placeTrain, addTrain, nextTile,

@@ -531,10 +531,16 @@
             for (let i = 0; i < pl.w; i++) { blocked.add(key(pl.x + i, pl.y)); blocked.add(key(st.building.x + i, st.building.y)); }
         }
         for (const g of layout.gates) for (const sg of g.signals) blocked.add(key(sg.x, sg.y));
-        // pond in the quiet corner of the loop
-        const pond = { x: 11, y: 8, w: 2, h: 2 };
-        for (let j = 0; j < pond.h; j++) for (let i = 0; i < pond.w; i++) blocked.add(key(pond.x + i, pond.y + j));
-        deco.pond = paintPond(s, (pond.x + 1) * T, (pond.y + 1) * T - 2, 13, 10);
+        // water features from layout metadata (defaulting to Copper Junction's pond when omitted)
+        const ponds = Array.isArray(layout.ponds) ? layout.ponds : [{ x: 11, y: 8, w: 2, h: 2 }];
+        for (const pond of ponds) {
+            const pw = pond.w || 2, ph = pond.h || 2;
+            for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) blocked.add(key(pond.x + i, pond.y + j));
+            const rx = pond.rx != null ? pond.rx : Math.round(13 * pw / 2);
+            const ry = pond.ry != null ? pond.ry : Math.round(10 * ph / 2);
+            const cells = paintPond(s, (pond.x + pw / 2) * T, (pond.y + ph / 2) * T - 2, rx, ry);
+            for (let i = 0; i < cells.length; i++) deco.pond.push(cells[i]);
+        }
         for (const t of layout.tiles.values()) paintTrack(s, t);
         for (const st of layout.stations) {
             const trackBelow = st.platform.y < st.stop[1];
@@ -723,11 +729,13 @@
         }
     }
 
-    function paintTrain(s, train, time, reduced) {
+    function paintTrain(s, train, time, reduced, layout) {
         const poses = L.carPoses(train);
+        const maxX = (layout ? layout.width : s.w / T) + 1;
+        const maxY = (layout ? layout.height : s.h / T) + 1;
         for (let i = poses.length - 1; i >= 0; i--) {
             const pose = poses[i];
-            if (pose.x < -1 || pose.y < -1 || pose.x > 21 || pose.y > 13) continue;
+            if (pose.x < -1 || pose.y < -1 || pose.x > maxX || pose.y > maxY) continue;
             if (train.kind === 'player') paintCar(s, pose, locoShader, { livery: LIVERY.player });
             // Technique G19: <= 1.5 Hz beacon under default motion; steady gold under reduced motion.
             else if (train.kind === 'runaway') paintCar(s, pose, wagonShader, { livery: LIVERY.runaway, beacon: !train.coupled && !train.stopped, flash: reduced ? true : Math.floor(time * 3 + i) % 2 === 0 });
@@ -859,7 +867,7 @@
         }
         if (view.hint) this.bracket(view.hint.x, view.hint.y, P.gold, time, !reduced);
         if (view.cursor) this.bracket(view.cursor.x, view.cursor.y, P.white, time, false);
-        for (const tr of view.trains || []) paintTrain(s, tr, time, reduced);
+        for (const tr of view.trains || []) paintTrain(s, tr, time, reduced, layout);
         this.particles.draw(s);
         paintSparks(s, view.sparks);
         paintFlash(s, view.flash);
