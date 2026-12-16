@@ -340,3 +340,124 @@ test('delivery streak propagates to sound.fx("arrive", { onTime, streak }) and r
     juice.onEvent({ type: 'arrive', line: 'west', onTime: true }, { sound: spy });
     assert.deepEqual(spy.calls[spy.calls.length - 1], { name: 'arrive', arg: { onTime: true, streak: 1 } });
 });
+
+test('roundTonic cycles through the 5-key sequence consistently', () => {
+    assert.equal(typeof M.roundTonic, 'function');
+    assert.deepEqual(
+        [1, 2, 3, 4, 5, 6, 7].map(r => M.roundTonic(r)),
+        [57, 60, 55, 62, 59, 57, 60]
+    );
+});
+
+test('emergency brake onset plays brake SFX once per cooldown and keeps sound optional', () => {
+    const juice = M.createJuice({ rng: makeRng(70) });
+    const spy = makeSoundSpy();
+    const w = L.createWorld({ autoServices: false, runaway: false });
+
+    // Omitting sound remains backward compatible.
+    w.player.speed = 2.4;
+    w.player.throttle = -1;
+    assert.doesNotThrow(() => juice.onStepTrains(w));
+    juice.reset();
+
+    // Below emergency threshold (1.8) does not fire brake SFX.
+    w.player.speed = 1.5;
+    w.player.throttle = -1;
+    juice.onStepTrains(w, spy);
+    assert.equal(spy.calls.filter(c => c.name === 'brake').length, 0);
+    juice.reset();
+
+    // At or above 1.8 fires brake SFX once per onset/cooldown window.
+    w.player.speed = 2.2;
+    w.player.throttle = -1;
+    juice.onStepTrains(w, spy);
+    assert.equal(spy.calls.filter(c => c.name === 'brake').length, 1);
+
+    // Continued braking or re-braking during cooldown does not re-fire.
+    juice.onStepTrains(w, spy);
+    w.player.throttle = 0;
+    juice.onStepTrains(w, spy);
+    w.player.throttle = -1;
+    juice.onStepTrains(w, spy);
+    assert.equal(spy.calls.filter(c => c.name === 'brake').length, 1);
+
+    // After cooldown expires and braking restarts, brake SFX fires again (even under reduced motion).
+    stepJuice(juice, 0.4);
+    juice.setReducedMotion(true);
+    w.player.throttle = 0;
+    juice.onStepTrains(w, spy);
+    w.player.throttle = -1;
+    juice.onStepTrains(w, spy);
+    assert.equal(spy.calls.filter(c => c.name === 'brake').length, 2);
+});
+
+test('gate pulses, clear sparks, and round transition render visibly and respect reduced motion', () => {
+    const juice = M.createJuice({ rng: makeRng(80) });
+    const w = L.createWorld({ autoServices: false });
+    const renderer = new A.Renderer(w.layout, 5);
+
+    // Gate toggle triggers a gate pulse that paints visible pixels around the gate.
+    assert.equal(L.toggleGate(w, 'A'), true);
+    for (const ev of L.takeEvents(w)) juice.onEvent(ev, { world: w });
+    const fx0 = juice.getRenderState();
+    assert.equal(fx0.gatePulses.length, 1);
+    assert.equal(fx0.gatePulses[0].id, 'A');
+    assert.equal(fx0.gatePulses[0].red, true);
+
+    const plain = renderer.draw({ time: 0, trains: [], reducedMotion: false }).data.slice();
+    const withPulse = renderer.draw({ time: 0, trains: [], reducedMotion: false, gatePulses: fx0.gatePulses }).data;
+    let pulseDiff = 0;
+    for (let i = 0; i < plain.length; i++) if (plain[i] !== withPulse[i]) pulseDiff++;
+    assert.ok(pulseDiff >= 10, `gate pulse paints visible pixels (changed=${pulseDiff})`);
+
+    // Under reducedMotion, Renderer.draw paints zero gate pulse pixels.
+    const reducedPlain = renderer.draw({ time: 0, trains: [], reducedMotion: true }).data.slice();
+    const reducedPulse = renderer.draw({ time: 0, trains: [], reducedMotion: true, gatePulses: fx0.gatePulses }).data;
+    assert.deepEqual(Array.from(reducedPulse), Array.from(reducedPlain));
+
+    // Gate pulse expires cleanly.
+    stepJuice(juice, 0.4);
+    assert.equal(juice.getRenderState().gatePulses.length, 0);
+
+    // Caught and secured emit celebratory gold sparks around world.runaway.
+    juice.onEvent({ type: 'caught' }, { world: w });
+    assert.ok(juice.sparks.length >= 8, 'caught emits celebratory sparks around runaway');
+    juice.reset();
+    juice.onEvent({ type: 'secured' }, { world: w });
+    assert.ok(juice.sparks.length >= 8, 'secured emits celebratory sparks around runaway');
+
+    // Round transition fades in over a brief duration and alters frame pixels in normal motion.
+    juice.triggerTransition();
+    const tr0 = juice.getRenderState().transition;
+    assert.ok(tr0 && tr0.alpha > 0, 'transition starts with positive alpha');
+    const withTransition = renderer.draw({ time: 0, trains: [], reducedMotion: false, transition: tr0 }).data;
+    let transDiff = 0;
+    for (let i = 0; i < plain.length; i++) if (plain[i] !== withTransition[i]) transDiff++;
+    assert.ok(transDiff > 0, 'round transition alters frame pixels in normal motion');
+
+    // Under reducedMotion, transition paints zero overlay pixels.
+    const reducedTrans = renderer.draw({ time: 0, trains: [], reducedMotion: true, transition: tr0 }).data;
+    assert.deepEqual(Array.from(reducedTrans), Array.from(reducedPlain));
+
+    // Malformed gatePulses and transition inputs are ignored without mutating pixels.
+    const malformed = renderer.draw({
+        time: 0,
+        trains: [],
+        reducedMotion: false,
+        gatePulses: [null, { id: 'A', cells: [], t: 0.2 }, { id: 'A', cells: [[NaN, 1]], t: 0.2 }, { id: 'A', cells: [[1, 1]], t: NaN }],
+        transition: { alpha: Infinity }
+    }).data;
+    assert.deepEqual(Array.from(malformed), Array.from(plain));
+
+    // setReducedMotion(true) immediately clears active gatePulses and transition.
+    juice.triggerGatePulse('A', w.layout.gates[0].cells, true);
+    juice.triggerTransition();
+    assert.ok(juice.gatePulses.length > 0 && juice.transition != null);
+    juice.setReducedMotion(true);
+    assert.equal(juice.gatePulses.length, 0);
+    assert.equal(juice.transition, null);
+    juice.onEvent({ type: 'caught' }, { world: w });
+    assert.equal(juice.sparks.length, 0, 'caught emits zero sparks under reduced motion');
+    juice.triggerTransition();
+    assert.equal(juice.transition, null, 'triggerTransition is suppressed under reduced motion');
+});

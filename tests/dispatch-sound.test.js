@@ -557,6 +557,26 @@ test('gameplay SFX have distinct, expressive behavioral characteristics', () => 
         // Level-clear fanfare schedules a multi-voice celebratory sequence.
         const clear = capture('clear');
         assert.ok(clear.oscs.length >= 10, 'clear plays a multi-voice fanfare');
+
+        // Pause descends in pitch while resume ascends symmetrically.
+        const pauseFx = capture('pause');
+        const resumeFx = capture('resume');
+        assert.ok(pauseFx.oscs.length >= 2, 'pause schedules a two-tone cue');
+        assert.ok(resumeFx.oscs.length >= 2, 'resume schedules a two-tone cue');
+        assert.ok(
+            pauseFx.oscs[0].frequency.calls[0].value > pauseFx.oscs[1].frequency.calls[0].value,
+            'pause cue descends in frequency'
+        );
+        assert.ok(
+            resumeFx.oscs[0].frequency.calls[0].value < resumeFx.oscs[1].frequency.calls[0].value,
+            'resume cue ascends in frequency'
+        );
+
+        // Emergency brake combines filtered friction noise with high-pitched wheel squeal.
+        const brakeFx = capture('brake');
+        assert.ok(brakeFx.bufs.length >= 1, 'brake schedules filtered friction noise');
+        assert.ok(brakeFx.oscs.length >= 1, 'brake schedules tonal wheel squeal');
+        assert.ok(maxFreq(brakeFx) >= 1500, 'brake squeal occupies upper metallic frequency range');
     });
 });
 

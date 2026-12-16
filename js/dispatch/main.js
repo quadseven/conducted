@@ -45,12 +45,21 @@
             junctionMinSpeed: 1.5,
             collisionCount: 24,
             arriveCount: 8,
+            clearCount: 16,
             lifeMin: 0.16,
             lifeMax: 0.42
         },
         SWITCH_PULSE_DURATION: 0.24,
+        GATE_PULSE_DURATION: 0.28,
+        TRANSITION_DURATION: 0.35,
         BRAKE_COOLDOWN: 0.35
     };
+
+    const ROUND_TONICS = [57, 60, 55, 62, 59];
+    function roundTonic(r) {
+        const n = typeof r === 'number' && Number.isFinite(r) && r >= 1 ? Math.floor(r) : 1;
+        return ROUND_TONICS[(n - 1) % ROUND_TONICS.length];
+    }
 
     function warn(msg, err) {
         if (typeof console !== 'undefined' && typeof console.warn === 'function') {
@@ -93,7 +102,9 @@
             shakeAmp: 0,
             flash: null,
             switchPulses: [],
+            gatePulses: [],
             sparks: [],
+            transition: null,
             streak: 0,
             brakeCooldown: 0,
             wasBraking: false,
@@ -108,7 +119,9 @@
             juice.shakeAmp = 0;
             juice.flash = null;
             juice.switchPulses = [];
+            juice.gatePulses = [];
             juice.sparks = [];
+            juice.transition = null;
             juice.brakeCooldown = 0;
             juice.wasBraking = false;
             juice.trainHeadTiles.clear();
@@ -123,7 +136,9 @@
                 juice.shakeAmp = 0;
                 juice.flash = null;
                 juice.switchPulses = [];
+                juice.gatePulses = [];
                 juice.sparks = [];
+                juice.transition = null;
             }
         };
 
@@ -166,6 +181,31 @@
             });
         };
 
+        juice.triggerGatePulse = function (id, cells, red) {
+            if (juice.reducedMotion) return;
+            if (!Array.isArray(cells) || cells.length === 0) return;
+            for (let i = juice.gatePulses.length - 1; i >= 0; i--) {
+                if (juice.gatePulses[i].id === id) {
+                    juice.gatePulses.splice(i, 1);
+                }
+            }
+            juice.gatePulses.push({
+                id,
+                cells,
+                red: Boolean(red),
+                age: 0,
+                duration: JUICE_CONFIG.GATE_PULSE_DURATION
+            });
+        };
+
+        juice.triggerTransition = function (duration) {
+            if (juice.reducedMotion) return;
+            const dur = typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+                ? duration
+                : JUICE_CONFIG.TRANSITION_DURATION;
+            juice.transition = { age: 0, duration: dur };
+        };
+
         juice.emitSparks = function (x, y, count, speedScale, dirAngle) {
             if (juice.reducedMotion || !(count > 0)) return 0;
             const room = Math.max(0, JUICE_CONFIG.SPARK.maxSparks - juice.sparks.length);
@@ -203,6 +243,12 @@
                     if (sound) sound.fx('locked');
                     juice.triggerSwitchPulse(ev.x, ev.y, false, true);
                     break;
+                case 'gate':
+                    if (world && world.layout && Array.isArray(world.layout.gates)) {
+                        const g = world.layout.gates.find(gg => gg.id === ev.id);
+                        if (g) juice.triggerGatePulse(ev.id, g.cells, ev.red);
+                    }
+                    break;
                 case 'arrive':
                     if (ev.onTime) {
                         juice.streak += 1;
@@ -231,6 +277,12 @@
                 case 'secured':
                     juice.triggerShake(JUICE_CONFIG.SHAKE.caught.duration, JUICE_CONFIG.SHAKE.caught.amp);
                     juice.triggerFlash(A.P.gold, JUICE_CONFIG.FLASH.caught.duration, JUICE_CONFIG.FLASH.caught.alpha);
+                    if (world && world.runaway) {
+                        const pt = L.pointBack(world.runaway, 0.5);
+                        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+                            juice.emitSparks(pt.x * T, pt.y * T, JUICE_CONFIG.SPARK.clearCount, 1.1);
+                        }
+                    }
                     break;
                 case 'crash':
                     juice.streak = 0;
@@ -245,12 +297,13 @@
             return { streak: juice.streak };
         };
 
-        juice.onStepTrains = function (world) {
+        juice.onStepTrains = function (world, sound) {
             if (!world) return;
             const p = world.player;
             const isBraking = Boolean(p && p.throttle < 0 && p.speed >= JUICE_CONFIG.SPARK.brakeMinSpeed);
             if (isBraking) {
                 if (!juice.wasBraking && juice.brakeCooldown <= 0 && p.speed >= JUICE_CONFIG.SPARK.emergencyBrakeMinSpeed) {
+                    if (sound && typeof sound.fx === 'function') sound.fx('brake');
                     juice.triggerHitstop(JUICE_CONFIG.HITSTOP.emergencyBrake);
                     juice.triggerShake(JUICE_CONFIG.SHAKE.emergencyBrake.duration, JUICE_CONFIG.SHAKE.emergencyBrake.amp);
                     juice.brakeCooldown = JUICE_CONFIG.BRAKE_COOLDOWN;
@@ -308,6 +361,12 @@
             }
             for (const pulse of juice.switchPulses) pulse.age += dt;
             juice.switchPulses = juice.switchPulses.filter(pulse => pulse.age < pulse.duration);
+            for (const pulse of juice.gatePulses) pulse.age += dt;
+            juice.gatePulses = juice.gatePulses.filter(pulse => pulse.age < pulse.duration);
+            if (juice.transition) {
+                juice.transition.age += dt;
+                if (juice.transition.age >= juice.transition.duration) juice.transition = null;
+            }
             for (const sp of juice.sparks) {
                 sp.age += dt;
                 sp.x += sp.vx * dt;
@@ -336,7 +395,7 @@
 
         juice.getRenderState = function () {
             if (juice.reducedMotion) {
-                return { flash: null, switchPulses: [], sparks: [] };
+                return { flash: null, switchPulses: [], gatePulses: [], sparks: [], transition: null };
             }
             const flash = juice.flash
                 ? {
@@ -351,7 +410,16 @@
                 diverge: pulse.diverge,
                 locked: pulse.locked
             }));
-            return { flash, switchPulses, sparks: juice.sparks };
+            const gatePulses = juice.gatePulses.map(pulse => ({
+                id: pulse.id,
+                cells: pulse.cells,
+                red: pulse.red,
+                t: pulse.duration > 0 ? pulse.age / pulse.duration : 1
+            }));
+            const transition = juice.transition
+                ? { alpha: Math.max(0, 1 - juice.transition.age / juice.transition.duration) }
+                : null;
+            return { flash, switchPulses, gatePulses, sparks: juice.sparks, transition };
         };
 
         return juice;
@@ -421,6 +489,7 @@
     const api = {
         JUICE_CONFIG,
         YARD_BEST_KEY,
+        roundTonic,
         loadYardBests,
         saveYardBest,
         detectReducedMotion,
@@ -462,6 +531,14 @@
     let banner = null;            // { title, sub, color, until }
     let modeTimer = 0;
     let chuffPhase = 0;
+    let clearFanfareTimer = null;
+
+    function cancelClearFanfare() {
+        if (clearFanfareTimer != null) {
+            if (typeof clearTimeout === 'function') clearTimeout(clearFanfareTimer);
+            clearFanfareTimer = null;
+        }
+    }
     const held = { power: false, brake: false };
     const panelEl = $('rj-panel');
     const dynamicPanel = Boolean(
@@ -580,6 +657,7 @@
     }
 
     function attract() {
+        cancelClearFanfare();
         releaseAllHolds();
         mode = 'title';
         juice.reset();
@@ -594,16 +672,22 @@
     }
 
     function startGame() {
+        cancelClearFanfare();
         sound.unlock();
+        sound.fx('start');
         round = 1;
         juice.reset();
         newRound(0, false);
     }
 
     function newRound(score, keepStreak) {
+        cancelClearFanfare();
         releaseAllHolds();
         const seed = 1 + Math.floor(Math.random() * 99999);
+        const reduced = juice.reducedMotion || prefersReducedMotion(window);
+        if (reduced && !juice.reducedMotion) juice.setReducedMotion(true);
         juice.reset({ keepStreak: Boolean(keepStreak) });
+        if (!reduced) juice.triggerTransition();
         popups.length = 0;
         chuffPhase = 0;
         world = L.createWorld({ layout: selectedYard, round, seed, score });
@@ -616,7 +700,7 @@
         syncPauseButton();
         banner = { title: 'ROUND ' + round, sub: 'CATCH THE RUNAWAY!', until: 2.6 };
         setMessage('Chase the red wagons. Match speed to couple, then brake to a stop.');
-        sound.play(seed, [57, 60, 55, 62, 59][(round - 1) % 5]);
+        sound.play(seed, roundTonic(round));
         sound.fx('horn');
     }
 
@@ -649,13 +733,15 @@
             mode = 'pause';
             banner = { title: 'PAUSED', sub: 'PRESS P OR TAP TO RESUME' };
             sound.stop();
+            sound.fx('pause');
             syncPauseButton();
             setMessage('Game paused.');
         } else if (mode === 'pause') {
             releaseAllHolds();
             mode = 'play';
             banner = null;
-            sound.play(world.seed, 57);
+            sound.fx('resume');
+            sound.play(world.seed, roundTonic(round));
             syncPauseButton();
             setMessage('Game resumed.');
         }
@@ -1029,8 +1115,17 @@
                 case 'caught':
                 case 'secured':
                     releaseAllHolds();
+                    sound.stop();
                     sound.fx('whistle');
-                    setTimeout(() => sound.fx('clear'), 500);
+                    cancelClearFanfare();
+                    clearFanfareTimer = setTimeout(() => {
+                        clearFanfareTimer = null;
+                        try {
+                            sound.fx('clear');
+                        } catch (err) {
+                            warn('clear fanfare failed:', err);
+                        }
+                    }, 500);
                     mode = 'clear';
                     modeTimer = 3.2;
                     banner = { title: ev.type === 'caught' ? 'CAUGHT!' : 'SECURED!', sub: 'SCORE ' + world.score + '  -  NEXT ROUND', color: A.P.gold };
@@ -1053,7 +1148,29 @@
                     setMessage(ev.why === 'buffer' ? 'Hit the buffers too fast.' : 'Collision on the line.');
                     setTimeout(() => sound.fx('over'), 900);
                     break;
-                case 'reverse': sound.fx('reverse'); break;
+                case 'reverse':
+                    sound.fx('reverse');
+                    if (!reduced && world && world.player) {
+                        const poses = L.carPoses(world.player);
+                        const pose = poses && poses[0];
+                        if (pose && Number.isFinite(pose.x) && Number.isFinite(pose.y)) {
+                            const px = pose.x * T, py = pose.y * T;
+                            for (let i = 0; i < 6; i++) {
+                                const a = pose.angle + (i % 2 === 0 ? Math.PI / 2 : -Math.PI / 2) + (Math.random() - 0.5) * 0.6;
+                                const v = 10 + Math.random() * 14;
+                                renderer.particles.emit({
+                                    kind: 'smoke',
+                                    x: px,
+                                    y: py,
+                                    vx: Math.cos(a) * v,
+                                    vy: Math.sin(a) * v - 6,
+                                    life: 0.45 + Math.random() * 0.25,
+                                    size: 2 + Math.random()
+                                });
+                            }
+                        }
+                    }
+                    break;
                 default: break;
             }
         }
@@ -1083,7 +1200,7 @@
             p.throttle = mode === 'clear' ? -1 : held.power && !held.brake ? 1 : held.brake ? -1 : 0;
             L.step(world, STEP);
             handleEvents();
-            juice.onStepTrains(world);
+            juice.onStepTrains(world, sound);
             // engine smoke and chuffs follow the driving wheels
             chuffPhase += p.speed * STEP * 2.2;
             if (chuffPhase >= 1) {
@@ -1126,7 +1243,7 @@
         const reduced = juice.reducedMotion || prefersReducedMotion(window);
         const hint = mode === 'play' && p ? L.nextFacingSwitch(world, p) : null;
         const warn = mode === 'play' ? L.gatesAtRisk(world, world.runaway, 7) : null;
-        const fx = reduced ? { flash: null, switchPulses: [], sparks: [] } : juice.getRenderState();
+        const fx = reduced ? { flash: null, switchPulses: [], gatePulses: [], sparks: [], transition: null } : juice.getRenderState();
         const frame = renderer.draw({
             time: clock,
             reducedMotion: reduced,
@@ -1136,8 +1253,10 @@
             dim: mode === 'pause' || (mode === 'over' && banner),
             banner: banner && banner.title, sub: banner && banner.sub, bannerColor: banner && banner.color,
             switchPulses: fx.switchPulses,
+            gatePulses: fx.gatePulses,
             sparks: fx.sparks,
-            flash: fx.flash
+            flash: fx.flash,
+            transition: fx.transition
         });
         for (const pp of popups) A.text(frame, pp.str, Math.round(pp.x - A.textWidth(pp.str, 1) / 2), Math.round(pp.y), pp.color, 1, A.P.outline);
         image.data.set(new Uint8ClampedArray(frame.data.buffer));

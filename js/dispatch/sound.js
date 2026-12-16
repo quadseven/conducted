@@ -563,6 +563,25 @@
                 s.voice(at, hz, 0.11, { duty: 0.25, vol: 0.17, attack: 0.004, sustain: 0.6, release: 0.05, bus });
                 s.voice(at, hz * 2, 0.07, { wave: 'sine', vol: 0.04, attack: 0.004, sustain: 0.3, release: 0.04, bus });
             });
+        },
+        // Crisp descending two-tone gameplay pause cue.
+        pause(s, t) {
+            const bus = s.sfxBus;
+            s.voice(t, 659.25, 0.07, { wave: 'sine', vol: 0.15, attack: 0.004, sustain: 0.55, release: 0.045, bus });
+            s.voice(t + 0.075, 440, 0.09, { wave: 'tri', vol: 0.14, attack: 0.004, sustain: 0.5, release: 0.05, bus });
+        },
+        // Crisp ascending two-tone gameplay resume cue.
+        resume(s, t) {
+            const bus = s.sfxBus;
+            s.voice(t, 440, 0.07, { wave: 'tri', vol: 0.14, attack: 0.004, sustain: 0.55, release: 0.045, bus });
+            s.voice(t + 0.075, 659.25, 0.095, { wave: 'sine', vol: 0.16, attack: 0.004, sustain: 0.6, release: 0.055, bus });
+        },
+        // Metallic emergency brake screech with filtered friction hiss and wheel squeal.
+        brake(s, t) {
+            const bus = s.sfxBus;
+            s.hiss(t, 0.22, { type: 'bandpass', freq: 2900, sweep: 1700, q: 4.5, vol: 0.28, attack: 0.008, bus });
+            s.voice(t, 2350, 0.19, { wave: 'tri', vol: 0.1, slide: 0.86, attack: 0.01, sustain: 0.65, release: 0.06, bus });
+            s.voice(t + 0.01, 3120, 0.16, { wave: 'sine', vol: 0.06, slide: 0.88, attack: 0.012, sustain: 0.5, release: 0.05, bus });
         }
     };
 
