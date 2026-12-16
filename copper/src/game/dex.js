@@ -6,13 +6,38 @@
   const P = CD.pal;
   const TOTAL = 151;
 
-  function counts() { const d = CD.state.dex; return { seen: Object.keys(d.seen).length, caught: Object.keys(d.caught).length }; }
+  function counts() {
+    const d = (CD.state && CD.state.dex) ? CD.state.dex : {};
+    return {
+      seen: d.seen ? Object.keys(d.seen).length : 0,
+      caught: d.caught ? Object.keys(d.caught).length : 0,
+    };
+  }
 
   function* entry(id) {
-    const sp = CD.species.get(id);
-    const caught = !!CD.state.dex.caught[id];
-    CD.audio.cry(id, sp.types[0]);
-    const sc = { opaque: true, update(a) { if (a && (I.pressed.a || I.pressed.b)) { CD.audio.sfx('cancel'); this.done = true; } }, draw(s) {
+    const sp = (CD.species && typeof CD.species.get === 'function') ? CD.species.get(id) : null;
+    const caught = !!(CD.state && CD.state.dex && CD.state.dex.caught && CD.state.dex.caught[id]);
+    if (sp && Array.isArray(sp.types) && sp.types[0]) CD.audio.cry(id, sp.types[0]);
+    const sc = {
+      opaque: true,
+      enter() {
+        const parts = [];
+        if (Number.isFinite(id)) parts.push('No. ' + String(id).padStart(3, '0'));
+        const name = (sp && typeof sp.name === 'string' && sp.name.trim()) ? sp.name.trim() : 'Unknown train';
+        parts.push(name);
+        if (sp && sp.dex && typeof sp.dex.cls === 'string' && sp.dex.cls.trim()) parts.push(sp.dex.cls.trim());
+        const types = (sp && Array.isArray(sp.types)) ? sp.types.filter(Boolean) : [];
+        if (types.length) parts.push(types.join('/') + ' type');
+        parts.push(caught ? 'caught' : 'seen');
+        if (caught && sp && sp.dex && Number.isFinite(sp.dex.ht)) parts.push('Height ' + sp.dex.ht.toFixed(1) + ' m');
+        if (caught && sp && sp.dex && Number.isFinite(sp.dex.wt)) parts.push('Weight ' + sp.dex.wt + ' kg');
+        const desc = (caught && sp && sp.dex && typeof sp.dex.text === 'string' && sp.dex.text.trim())
+          ? sp.dex.text.trim()
+          : 'Catch this train to learn more about it.';
+        U.announcePolite(`${parts.join(', ')}. ${desc}`);
+      },
+      update(a) { if (a && (I.pressed.a || I.pressed.b)) { CD.audio.sfx('cancel'); this.done = true; } },
+      draw(s) {
       s.clear('#b8584a');
       for (let y = 0; y < 160; y += 3) s.hline(0, y, 240, '#a84e42');
       U.frame(s, 4, 4, 88, 84, { paper: '#eef2f6' });
@@ -35,12 +60,36 @@
 
   class DexList {
     constructor() { this.i = DexList.last || 0; this.opaque = true; }
+    enter() { this.announceCurrent(true); }
+    announceCurrent(isEntry) {
+      const id = this.i + 1;
+      const num = 'No. ' + String(id).padStart(3, '0');
+      const d = (CD.state && CD.state.dex) ? CD.state.dex : {};
+      const seen = !!(d.seen && d.seen[id]);
+      const caught = !!(d.caught && d.caught[id]);
+      let row;
+      if (seen) {
+        const sp = (CD.species && typeof CD.species.get === 'function') ? CD.species.get(id) : null;
+        const name = (sp && typeof sp.name === 'string' && sp.name.trim()) ? sp.name.trim() : 'Unknown train';
+        row = `${num}, ${name}, ${caught ? 'caught' : 'seen'}`;
+      } else {
+        row = `${num}, Unseen`;
+      }
+      if (isEntry) {
+        const c = counts();
+        U.announcePolite(`Traindex, ${c.seen} seen, ${c.caught} owned: ${row}`);
+      } else {
+        U.announcePolite(row);
+      }
+    }
     update(a) {
       if (!a) return;
+      const prev = this.i;
       if (I.repeat.up) { this.i = (this.i + TOTAL - 1) % TOTAL; CD.audio.sfx('cursor'); }
       if (I.repeat.down) { this.i = (this.i + 1) % TOTAL; CD.audio.sfx('cursor'); }
       if (I.repeat.left) { this.i = Math.max(0, this.i - 8); CD.audio.sfx('cursor'); }
       if (I.repeat.right) { this.i = Math.min(TOTAL - 1, this.i + 8); CD.audio.sfx('cursor'); }
+      if (this.i !== prev) this.announceCurrent(false);
       if (I.pressed.a) { const id = this.i + 1; if (CD.state.dex.seen[id]) { DexList.last = this.i; this.result = id; this.done = true; } else CD.audio.sfx('bump'); }
       if (I.pressed.b) { CD.audio.sfx('cancel'); DexList.last = this.i; this.result = 0; this.done = true; }
     }

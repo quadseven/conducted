@@ -265,12 +265,44 @@
     const champText = championLabel(st);
     const summary = stampSummary(st);
     const motion = new U.WindowMotion({ mode: 'fadeSlide' });
+    const badgeNames = badges.filter(b => typeof b === 'string' && b.trim());
+    const badgeCount = countUniqueBadges(badges);
     const sc = {
       opaque: false,
       motion,
       page: 0,
       stampIdx: 0,
-      enter() { motion.start(this.bornAt); },
+      announceCurrent(isEntry) {
+        if (this.page === 0) {
+          const badgePart = badgeCount > 0
+            ? `${badgeCount} of 8 Rail Badges (${badgeNames.join(', ')})`
+            : '0 of 8 Rail Badges';
+          const parts = [
+            `Conductor Pass: ${name}`,
+            `Money ${money}`,
+            `Traindex ${caught} caught`,
+            `Time ${fmtTime(frames)}`,
+            badgePart,
+          ];
+          if (champText) parts.push(champText);
+          if (summary && Number.isFinite(summary.earned) && Number.isFinite(summary.total)) {
+            parts.push(`Stamps ${summary.earned} of ${summary.total}`);
+          }
+          U.announcePolite(parts.join(', '));
+          return;
+        }
+        const stamps = summary && Array.isArray(summary.stamps) ? summary.stamps : [];
+        const sel = stamps[this.stampIdx] || stamps[0];
+        if (!sel) return;
+        const status = sel.earned ? 'earned' : 'locked';
+        const detail = sel.hint ? `${sel.name}, ${status}. ${sel.hint}` : `${sel.name}, ${status}`;
+        U.announcePolite(
+          isEntry
+            ? `Conductor Pass Stamps (${summary.earned} of ${summary.total}): ${detail}`
+            : detail
+        );
+      },
+      enter() { motion.start(this.bornAt); this.announceCurrent(true); },
       tick() { if (motion.closing && motion.stepClose()) this.done = true; },
       update(a) {
         if (motion.closing) { if (motion.stepClose()) this.done = true; return; }
@@ -278,17 +310,20 @@
         if (I.pressed.left || I.pressed.right) {
           this.page = 1 - this.page;
           CD.audio.sfx('cursor');
+          this.announceCurrent(true);
           return;
         }
         if (this.page === 1) {
-          if (I.pressed.up) {
+          if (I.pressed.up && summary.total > 0) {
             this.stampIdx = (this.stampIdx + summary.total - 1) % summary.total;
             CD.audio.sfx('cursor');
+            this.announceCurrent(false);
             return;
           }
-          if (I.pressed.down) {
+          if (I.pressed.down && summary.total > 0) {
             this.stampIdx = (this.stampIdx + 1) % summary.total;
             CD.audio.sfx('cursor');
+            this.announceCurrent(false);
             return;
           }
           if (I.pressed.b) { CD.audio.sfx('cancel'); motion.close(); }
