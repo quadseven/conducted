@@ -322,4 +322,163 @@ function runGen(gen, onFrame) {
   assert.equal(maxShake, 0, 'reduced-motion shake event suppresses screen shake');
 }
 
+// 6. title.js pauses backdrop/train/smoke, centers boot train, and steadies PRESS START and NameEntry cursor under reduced motion
+{
+  const h = H.load({ seed: 107 });
+  const { CD, ctx } = h;
+  const { Surface, W, H: SH, hex } = CD.gfx;
+  CD.newState();
+
+  const countColor = (s, x0, y0, x1, y1, color) => {
+    const target = hex(color);
+    let n = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) if (s.get(x, y) === target) n++;
+    }
+    return n;
+  };
+  const drawTitle = () => { const s = new Surface(W, SH); CD.title.scene.draw(s); return s; };
+
+  // Boot at t === 0 under reduced motion: static frame, visible centered train, steady PRESS START
+  ctx.ConductedMotionSafety.setMode('reduce');
+  CD.title.scene.enter();
+  assert.equal(CD.title.scene.t, 0, 'title starts at t=0');
+  const boot0 = drawTitle();
+  CD.title.scene.update(true);
+  CD.title.scene.tick();
+  assert.equal(CD.title.scene.t, 0, 'reduced-motion title.update/tick keep t paused at 0');
+  const boot1 = drawTitle();
+  assert.deepEqual(boot0.data, boot1.data, 'reduced-motion title screen is pixel-static at boot');
+  assert.ok(countColor(boot0, 70, 148, 170, 159, CD.pal.cream) > 20, 'PRESS START is visible at boot under reduced motion');
+
+  // Compare center band against full-motion t=0 (where train is off-screen at tx=-70) to confirm boot train is centered
+  ctx.ConductedMotionSafety.setMode('full');
+  const fullBoot = drawTitle();
+  let centerDiff = 0;
+  for (let y = 83; y < 140; y++) {
+    for (let x = 80; x < 160; x++) if (boot0.get(x, y) !== fullBoot.get(x, y)) centerDiff++;
+  }
+  assert.ok(centerDiff > 100, 'reduced-motion boot renders steamini on-screen in the center band');
+
+  // Mid-animation pause and resume via ConductedMotionSafety.setMode(), including hidden PRESS START blink phase
+  for (let i = 0; i < 40; i++) CD.title.scene.update(false);
+  assert.equal(CD.title.scene.t, 40, 'full-motion title advances t');
+  const hiddenPhaseFull = drawTitle();
+  assert.equal(countColor(hiddenPhaseFull, 70, 148, 170, 159, CD.pal.cream), 0, 'full-motion PRESS START blinks off at t=40');
+
+  ctx.ConductedMotionSafety.setMode('reduce');
+  const paused0 = drawTitle();
+  CD.title.scene.update(false);
+  CD.title.scene.tick();
+  assert.equal(CD.title.scene.t, 40, 'reduced-motion pauses title at current frame t=40');
+  const paused1 = drawTitle();
+  assert.deepEqual(paused0.data, paused1.data, 'paused title screen does not scroll, bob, or emit moving smoke');
+  assert.ok(countColor(paused0, 70, 148, 170, 159, CD.pal.cream) > 20, 'PRESS START stays steadily visible when paused in hidden phase');
+
+  ctx.ConductedMotionSafety.setMode('full');
+  CD.title.scene.update(false);
+  assert.equal(CD.title.scene.t, 41, 'toggling back to full motion resumes title from paused frame');
+
+  // NameEntry underscore cursor: blinks under full motion, stays steady under reduced motion
+  const ne = new CD.title.NameEntry('YOUR NAME?', 'ALEX', { animate: false });
+  const drawNameBox = frame => {
+    CD.frame = frame;
+    const s = new Surface(W, SH);
+    ne.draw(s);
+    return countColor(s, 18, 25, 30, 34, CD.pal.copperD);
+  };
+  ctx.ConductedMotionSafety.setMode('full');
+  assert.equal(drawNameBox(0), 0, 'full-motion NameEntry cursor hides on blink-off phase');
+  assert.ok(drawNameBox(16) > 0, 'full-motion NameEntry cursor shows on blink-on phase');
+  ctx.ConductedMotionSafety.setMode('reduce');
+  assert.ok(drawNameBox(0) > 0 && drawNameBox(16) > 0, 'reduced-motion NameEntry underscore cursor stays steadily visible');
+}
+
+// 7. ui.js cursor(), TextBox, WindowMotion, and CursorTrack respect reduced motion including live toggles
+{
+  const h = H.load({ seed: 108 });
+  const { CD, ctx } = h;
+  const { Surface, W, H: SH, hex } = CD.gfx;
+  CD.newState();
+
+  // cursor(s, x, y, true): blinks under full motion, steady under reduced motion
+  const drawCursorPx = frame => {
+    CD.frame = frame;
+    const s = new Surface(20, 20);
+    CD.ui.cursor(s, 4, 4, true);
+    let n = 0;
+    const ink = hex(CD.pal.ink);
+    for (let i = 0; i < s.data.length; i++) if (s.data[i] === ink) n++;
+    return n;
+  };
+  ctx.ConductedMotionSafety.setMode('full');
+  assert.ok(drawCursorPx(0) > 0, 'full-motion blinking cursor shows on even phase');
+  assert.equal(drawCursorPx(16), 0, 'full-motion blinking cursor hides on odd phase');
+  ctx.ConductedMotionSafety.setMode('reduce');
+  assert.ok(drawCursorPx(0) > 0 && drawCursorPx(16) > 0, 'reduced-motion cursor stays steadily visible');
+
+  // TextBox: instant offset=0, immediate opened completion, steady continue triangle under reduced motion
+  const tb = new CD.ui.TextBox('Hello world.');
+  assert.equal(tb.offset(), 0, 'reduced-motion TextBox has 0 slide offset immediately');
+  assert.equal(new CD.ui.TextBox('Top box.', { top: true }).offset(), 0, 'reduced-motion top TextBox has 0 slide offset');
+  tb.update(false);
+  assert.equal(tb.opened, CD.ui.DIALOG.openFrames, 'reduced-motion TextBox completes opened immediately on update');
+  assert.ok(tb.shown > 0, 'reduced-motion TextBox begins typing immediately without slide delay');
+  for (let i = 0; i < 100 && !tb.typed(); i++) tb.update(false);
+  assert.ok(tb.typed(), 'reduced-motion TextBox finishes typing');
+  CD.frame = 0;
+  const tb0 = new Surface(W, SH); tb.draw(tb0);
+  CD.frame = 8;
+  const tb8 = new Surface(W, SH); tb.draw(tb8);
+  assert.deepEqual(tb0.data, tb8.data, 'reduced-motion TextBox continue indicator does not bob');
+
+  ctx.ConductedMotionSafety.setMode('full');
+  const fullTb = new CD.ui.TextBox('Hello.');
+  assert.ok(fullTb.offset() > 0, 'full-motion TextBox still slides in');
+
+  // WindowMotion: instant open/close under reduced motion and immediate settlement on mid-transition toggle
+  CD.frame = 100;
+  ctx.ConductedMotionSafety.setMode('reduce');
+  const wmRed = new CD.ui.WindowMotion({ mode: 'fadeSlide' });
+  assert.equal(wmRed.arrived(), 1, 'reduced-motion WindowMotion arrives immediately');
+  assert.equal(wmRed.settled(), true, 'reduced-motion WindowMotion is settled immediately');
+  wmRed.close();
+  assert.equal(wmRed.done, true, 'reduced-motion WindowMotion close completes immediately');
+  assert.equal(wmRed.closeProgress(), 1, 'reduced-motion WindowMotion closeProgress is 1');
+  assert.equal(wmRed.stepClose(), true, 'reduced-motion WindowMotion stepClose returns true');
+
+  ctx.ConductedMotionSafety.setMode('full');
+  const wmLive = new CD.ui.WindowMotion({ mode: 'slideRight' });
+  CD.frame = 102;
+  assert.ok(wmLive.arrived() < 1, 'full-motion WindowMotion is mid-open at frame +2');
+  ctx.ConductedMotionSafety.setMode('reduce');
+  assert.equal(wmLive.arrived(), 1, 'toggling reduced motion mid-open settles WindowMotion immediately');
+  ctx.ConductedMotionSafety.setMode('full');
+  wmLive.close();
+  CD.frame = 104;
+  assert.ok(wmLive.closeProgress() < 1 && !wmLive.stepClose(), 'full-motion WindowMotion is mid-close');
+  ctx.ConductedMotionSafety.setMode('reduce');
+  assert.equal(wmLive.closeProgress(), 1, 'toggling reduced motion mid-close sets closeProgress to 1');
+  assert.equal(wmLive.stepClose(), true, 'toggling reduced motion mid-close finishes stepClose immediately');
+  assert.equal(wmLive.done, true, 'WindowMotion done is true after mid-close reduced-motion toggle');
+
+  // CursorTrack: instant snap under reduced motion and mid-travel snap on live toggle
+  const ctRed = new CD.ui.CursorTrack(0, 0);
+  ctRed.aim(1, 0);
+  assert.equal(ctRed.x, 1, 'reduced-motion CursorTrack.aim snaps x immediately');
+  assert.equal(ctRed.t, 1, 'reduced-motion CursorTrack.aim sets t=1 immediately');
+
+  ctx.ConductedMotionSafety.setMode('full');
+  const ctLive = new CD.ui.CursorTrack(0, 0);
+  ctLive.aim(1, 1);
+  assert.equal(ctLive.t, 0, 'full-motion CursorTrack.aim starts easing');
+  ctLive.update();
+  assert.ok(ctLive.t > 0 && ctLive.t < 1, 'full-motion CursorTrack eases across frames');
+  ctx.ConductedMotionSafety.setMode('reduce');
+  ctLive.update();
+  assert.equal(ctLive.x, 1, 'toggling reduced motion mid-travel snaps CursorTrack x');
+  assert.equal(ctLive.y, 1, 'toggling reduced motion mid-travel snaps CursorTrack y');
+  assert.equal(ctLive.t, 1, 'toggling reduced motion mid-travel finishes CursorTrack t=1');
+}
+
 console.log('copper-motion-safety.test: ok');

@@ -64,29 +64,34 @@
     opaque: true,
     t: 0,
     enter() { CD.audio.music('title'); this.t = 0; this.state = 'press'; },
-    tick() { this.t++; },
+    tick() { if (!U.prefersReducedMotion()) this.t++; },
     update(active) {
-      this.t++;
+      if (!U.prefersReducedMotion()) this.t++;
       if (!active) return;
       if (this.state === 'press' && (I.pressed.start || I.pressed.a)) { CD.audio.sfx('select'); this.result = true; this.done = true; }
     },
     draw(s) {
       if (!backdrop) backdrop = paintBackdrop();
       if (!steamini) steamini = CD.trainArt.sprite(1, 'back');
+      const reduced = U.prefersReducedMotion();
       const off = Math.floor(this.t * 0.35) % (SW * 2);
       s.blit(backdrop, -off, 0); s.blit(backdrop, SW * 2 - off, 0);
       // the train crosses the screen, then comes round again
-      const tx = ((this.t * 0.9) % (SW + 140)) - 70;
-      const bob = Math.round(Math.sin(this.t * 0.4));
+      const rawTx = ((this.t * 0.9) % (SW + 140)) - 70;
+      const offScreen = rawTx + steamini.w <= 0 || rawTx >= SW;
+      const tx = reduced && (this.t === 0 || offScreen) ? Math.round((SW - steamini.w) / 2) : rawTx;
+      const bob = reduced ? 0 : Math.round(Math.sin(this.t * 0.4));
       s.blit(steamini, Math.round(tx), 83 + bob);
-      for (let i = 0; i < 6; i++) {
-        const age = (this.t + i * 11) % 66;
-        const px = tx + 22 - age * 1.2, py = 86 - age * 0.6;
-        s.ellipseA(px, py, 2.5 + age * 0.12, 2 + age * 0.08, '#fff8f0', Math.max(0, 0.8 - age / 70));
+      if (!reduced) {
+        for (let i = 0; i < 6; i++) {
+          const age = (this.t + i * 11) % 66;
+          const px = tx + 22 - age * 1.2, py = 86 - age * 0.6;
+          s.ellipseA(px, py, 2.5 + age * 0.12, 2 + age * 0.08, '#fff8f0', Math.max(0, 0.8 - age / 70));
+        }
       }
       logo(s, SW / 2, 16);
       F.drawCenter(s, 'COPPER VERSION', SW / 2, 44, P.brassL, P.ink);
-      if ((this.t >> 5) % 2 === 0) F.drawCenter(s, 'PRESS START', SW / 2, 150, P.cream, P.ink);
+      if (reduced || (this.t >> 5) % 2 === 0) F.drawCenter(s, 'PRESS START', SW / 2, 150, P.cream, P.ink);
       F.draw(s, 'v1', 3, 151, '#b89878');
     },
   };
@@ -147,7 +152,7 @@
         t.clear(P.paper2);
         U.frame(t, 8, 6, 224, 34);
         F.draw(t, this.prompt, 18, 12, P.ink);
-        const shown = this.name + ((CD.frame >> 4) % 2 ? '_' : ' ');
+        const shown = this.name + (U.prefersReducedMotion() || (CD.frame >> 4) % 2 ? '_' : ' ');
         F.draw(t, shown, 18, 25, P.copperD);
         U.frame(t, 8, 44, 224, 110);
         this.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) F.draw(t, r[x], 30 + x * 22, 54 + y * 14, P.ink); });
