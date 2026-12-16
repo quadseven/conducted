@@ -143,7 +143,14 @@
       post: 'Monorail Mountaintop stands just beyond the snowline. Give the final Stationmaster everything you have.' } });
 
   // ---------- Optional branch zones and landmarks (guides, healing, errands, and scaled trainers) ----------
+  function isValidSpecialErrand(errand) {
+    return !!(errand && typeof errand === 'object' && errand.flag && errand.dialogue && errand.doneDialogue);
+  }
+
   function makeSpecialErrandTalk(errand) {
+    if (!isValidSpecialErrand(errand)) {
+      return function* () {};
+    }
     return function* () {
       const st = CD.state || (CD.state = CD.freshState());
       if (!st.flags || typeof st.flags !== 'object') st.flags = {};
@@ -154,6 +161,13 @@
       }
       yield* CD.story.runDialogue(errand.dialogue, 'start');
     };
+  }
+  CD.story.makeSpecialErrandTalk = makeSpecialErrandTalk;
+
+  function addSpecialErrandNpc(mapId, npc) {
+    const errand = SPECIAL_ERRANDS[mapId];
+    if (!isValidSpecialErrand(errand)) return;
+    add(mapId, Object.assign({}, npc, { talk: makeSpecialErrandTalk(errand) }));
   }
 
   const SPECIAL_ERRANDS = {
@@ -656,8 +670,7 @@
 
   add('VoltageValley', { id: 'vvGuide', sprite: 'worker', look: { hatCol: '#e8c040', shirt: '#3a78c8' }, x: 5, y: 7, dir: 'down', move: 'look',
     text: 'Voltage Valley sits off Route 3 where the old overhead feeders hum. Electric trains gather in the tall grass along the plaza.' });
-  add('VoltageValley', { id: 'vvLinekeeper', sprite: 'aide', look: { shirt2: '#e8c040' }, x: 14, y: 7, dir: 'down', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.VoltageValley) });
+  addSpecialErrandNpc('VoltageValley', { id: 'vvLinekeeper', sprite: 'aide', look: { shirt2: '#e8c040' }, x: 14, y: 7, dir: 'down', move: 'still' });
   add('VoltageValley', { id: 'vvTech', sprite: 'clerk', x: 13, y: 12, dir: 'left', move: 'still',
     trainer: { id: 'vvTech', cls: 'LINE TECH', name: 'DARIUS', sight: 4, prize: 34, party: [[125, 20], [134, 21], [136, 22]],
       intro: 'Voltage check! Nobody inspects the valley feeders without testing their circuit first.',
@@ -666,8 +679,7 @@
 
   add('WhistlestopForest', { id: 'wfGuide', sprite: 'bugkid', look: { shirt: '#4a8a4a' }, x: 14, y: 7, dir: 'down', move: 'look',
     text: 'Whistlestop Forest hides old timber sidings west of Route 4. Listen for whistles in the pines.' });
-  add('WhistlestopForest', { id: 'wfForester', sprite: 'worker', look: { hatCol: '#4a8a4a', shirt: '#5a7a4a' }, x: 5, y: 7, dir: 'down', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.WhistlestopForest) });
+  addSpecialErrandNpc('WhistlestopForest', { id: 'wfForester', sprite: 'worker', look: { hatCol: '#4a8a4a', shirt: '#5a7a4a' }, x: 5, y: 7, dir: 'down', move: 'still' });
   add('WhistlestopForest', { id: 'wfRanger', sprite: 'lass', look: { hair: '#4a6a3a', shirt: '#5a8a4a' }, x: 6, y: 12, dir: 'right', move: 'still',
     trainer: { id: 'wfRanger', cls: 'TIMBER RANGER', name: 'CLARA', sight: 4, prize: 38, party: [[81, 23], [19, 24], [101, 25]],
       intro: 'Pine needles make the forest rails slick! Let us see how your engines grip the grade.',
@@ -676,8 +688,7 @@
 
   add('HotSprings', { id: 'hsAttendant', sprite: 'nurse', x: 9, y: 6, dir: 'down', move: 'still',
     talk: function* (n) { yield* CD.town.nurse(n, { map: 'HotSprings', x: 9, y: 7 }); } });
-  add('HotSprings', { id: 'hsStoker', sprite: 'conductor', look: { hatCol: '#8a4a3a', shirt: '#7a4a3a' }, x: 14, y: 7, dir: 'down', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.HotSprings) });
+  addSpecialErrandNpc('HotSprings', { id: 'hsStoker', sprite: 'conductor', look: { hatCol: '#8a4a3a', shirt: '#7a4a3a' }, x: 14, y: 7, dir: 'down', move: 'still' });
   add('HotSprings', { id: 'hsBather', sprite: 'fisher', look: { shirt: '#6a8aa8' }, x: 6, y: 12, dir: 'right', move: 'still',
     trainer: { id: 'hsBather', cls: 'SPRING KEEPER', name: 'KENJI', sight: 4, prize: 40, party: [[123, 25], [88, 26], [78, 27]],
       intro: 'Nothing tunes a boiler like mineral steam! Care for a warm-up match by the pools?',
@@ -686,8 +697,7 @@
 
   add('IronMountainRange', { id: 'imGuide', sprite: 'worker', look: { hatCol: '#c8603a', shirt: '#6a5a4a' }, x: 5, y: 7, dir: 'down', move: 'look',
     text: 'Iron Mountain Range branches east off Route 5. Heavy ore haulers still patrol these switchback spurs.' });
-  add('IronMountainRange', { id: 'imSurveyor', sprite: 'aide', look: { shirt2: '#c8603a' }, x: 14, y: 7, dir: 'down', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.IronMountainRange) });
+  addSpecialErrandNpc('IronMountainRange', { id: 'imSurveyor', sprite: 'aide', look: { shirt2: '#c8603a' }, x: 14, y: 7, dir: 'down', move: 'still' });
   add('IronMountainRange', { id: 'imMiner', sprite: 'conductor', look: { hatCol: '#5a5a6a', shirt: '#6a5a4a' }, x: 13, y: 12, dir: 'left', move: 'still',
     trainer: { id: 'imMiner', cls: 'ORE HAULER', name: 'BRUNO', sight: 4, prize: 44, party: [[44, 30], [82, 31], [114, 32]],
       intro: 'Granite grades separate workhorses from commuters! Show me your pulling power.',
@@ -696,8 +706,7 @@
 
   add('OrbitalRailport', { id: 'orGuide', sprite: 'aide', look: { shirt2: '#4a7ab0' }, x: 5, y: 13, dir: 'right', move: 'look',
     text: 'Welcome to Orbital Railport above Maglev Heights. High-speed maglev prototypes test along these elevated pads.' });
-  add('OrbitalRailport', { id: 'orController', sprite: 'clerk', look: { shirt: '#4a7ab0' }, x: 14, y: 13, dir: 'left', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.OrbitalRailport) });
+  addSpecialErrandNpc('OrbitalRailport', { id: 'orController', sprite: 'clerk', look: { shirt: '#4a7ab0' }, x: 14, y: 13, dir: 'left', move: 'still' });
   add('OrbitalRailport', { id: 'orPilot', sprite: 'lass', look: { hair: '#3a6ab0', shirt: '#7aa8d8' }, x: 13, y: 6, dir: 'left', move: 'still',
     trainer: { id: 'orPilot', cls: 'SKY PILOT', name: 'LYRA', sight: 4, prize: 48, party: [[116, 34], [32, 35], [103, 36]],
       intro: 'Launch clearance granted! Let us race at full maglev velocity on the railport deck.',
@@ -706,8 +715,7 @@
 
   add('SignalSpire', { id: 'ssSpireGuide', sprite: 'oldman', look: { shirt: '#4a3a5a' }, x: 5, y: 13, dir: 'right', move: 'look',
     text: 'Signal Spire overlooks Ghost Rail Graveyard. Lanterns up here still blink for long-retired midnight expresses.' });
-  add('SignalSpire', { id: 'ssLampman', sprite: 'worker', look: { hatCol: '#6a5a8a', shirt: '#4a3a5a' }, x: 14, y: 13, dir: 'left', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.SignalSpire) });
+  addSpecialErrandNpc('SignalSpire', { id: 'ssLampman', sprite: 'worker', look: { hatCol: '#6a5a8a', shirt: '#4a3a5a' }, x: 14, y: 13, dir: 'left', move: 'still' });
   add('SignalSpire', { id: 'ssWatcher', sprite: 'granny', look: { shirt: '#5a4a7a' }, x: 6, y: 6, dir: 'right', move: 'still',
     trainer: { id: 'ssWatcher', cls: 'SIGNAL KEEPER', name: 'MORGAN', sight: 4, prize: 50, party: [[41, 38], [50, 39], [42, 40]],
       intro: 'A phantom semaphore just dropped! Answer its challenge before you climb any higher.',
@@ -716,8 +724,7 @@
 
   add('SunsetDesert', { id: 'sdGuide', sprite: 'sailor', look: { hatCol: '#c88040', stripes: '#c88040' }, x: 5, y: 7, dir: 'down', move: 'look',
     text: 'Sunset Desert stretches east from Route 7. The red dunes hide wild late-game trains built for dry heat.' });
-  add('SunsetDesert', { id: 'sdProspector', sprite: 'fisher', look: { shirt: '#a86a3a' }, x: 14, y: 7, dir: 'down', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.SunsetDesert) });
+  addSpecialErrandNpc('SunsetDesert', { id: 'sdProspector', sprite: 'fisher', look: { shirt: '#a86a3a' }, x: 14, y: 7, dir: 'down', move: 'still' });
   add('SunsetDesert', { id: 'sdScout', sprite: 'grunt', look: { shirt: '#8a5a3a', shirt2: '#e8c040' }, x: 13, y: 12, dir: 'left', move: 'still',
     trainer: { id: 'sdScout', cls: 'SAND SCOUT', name: 'ZARA', sight: 4, prize: 54, party: [[20, 42], [84, 43], [26, 45]],
       intro: 'No shade out on the dune spur! Let us see if your engines overheat.',
@@ -726,8 +733,7 @@
 
   add('TurbinePowerhouse', { id: 'tpGuide', sprite: 'aide', look: { shirt2: '#5a8a3a' }, x: 5, y: 12, dir: 'right', move: 'look',
     text: 'Turbine Powerhouse backs up Nuclear Station. Every coil in here hums at peak load.' });
-  add('TurbinePowerhouse', { id: 'tpTechnician', sprite: 'clerk', look: { shirt: '#5a8a4a' }, x: 14, y: 12, dir: 'left', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.TurbinePowerhouse) });
+  addSpecialErrandNpc('TurbinePowerhouse', { id: 'tpTechnician', sprite: 'clerk', look: { shirt: '#5a8a4a' }, x: 14, y: 12, dir: 'left', move: 'still' });
   add('TurbinePowerhouse', { id: 'tpEngineer', sprite: 'worker', look: { hatCol: '#e8c040', shirt: '#4a7a4a' }, x: 13, y: 6, dir: 'left', move: 'still',
     trainer: { id: 'tpEngineer', cls: 'GRID ENGINEER', name: 'VICTOR', sight: 4, prize: 56, party: [[106, 45], [79, 46], [47, 47]],
       intro: 'Safety drill on the turbine floor! Show me a team that can withstand full output.',
@@ -736,8 +742,7 @@
 
   add('RadioactiveCaves', { id: 'rcGuide', sprite: 'worker', look: { hatCol: '#7aaa4a', shirt: '#4a5a4a' }, x: 5, y: 10, dir: 'right', move: 'look',
     text: 'Radioactive Caves wind beneath Nuclear Station. Rare cavern trains like Goldrusher and Bellringer dwell in the brush.' });
-  add('RadioactiveCaves', { id: 'rcGeologist', sprite: 'aide', look: { shirt2: '#7aaa4a' }, x: 14, y: 10, dir: 'left', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.RadioactiveCaves) });
+  addSpecialErrandNpc('RadioactiveCaves', { id: 'rcGeologist', sprite: 'aide', look: { shirt2: '#7aaa4a' }, x: 14, y: 10, dir: 'left', move: 'still' });
   add('RadioactiveCaves', { id: 'rcDelver', sprite: 'fisher', look: { shirt: '#5a7a5a' }, x: 6, y: 6, dir: 'right', move: 'still',
     trainer: { id: 'rcDelver', cls: 'CAVERN SCOUT', name: 'ELENA', sight: 4, prize: 58, party: [[83, 46], [133, 47], [47, 48]],
       intro: 'Hear that chime echoing off the ore walls? My cavern team is ready to roll!',
@@ -746,8 +751,7 @@
 
   add('FrozenTundra', { id: 'ftGuide', sprite: 'granny', look: { shirt: '#5a7aa8' }, x: 14, y: 6, dir: 'down', move: 'look',
     text: 'Frozen Tundra lies west of Route 8. Bitter crosswinds test every axle bound for the summit.' });
-  add('FrozenTundra', { id: 'ftSpotter', sprite: 'sailor', look: { hatCol: '#4a7ab0', stripes: '#4a7ab0' }, x: 5, y: 6, dir: 'down', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.FrozenTundra) });
+  addSpecialErrandNpc('FrozenTundra', { id: 'ftSpotter', sprite: 'sailor', look: { hatCol: '#4a7ab0', stripes: '#4a7ab0' }, x: 5, y: 6, dir: 'down', move: 'still' });
   add('FrozenTundra', { id: 'ftTracker', sprite: 'conductor', look: { hatCol: '#3a5a8a', shirt: '#4a6a9a' }, x: 6, y: 12, dir: 'right', move: 'still',
     trainer: { id: 'ftTracker', cls: 'FROST TRACKER', name: 'OLAF', sight: 4, prize: 60, party: [[74, 48], [38, 49], [90, 51]],
       intro: 'Tracks stay frozen solid out here! Prove your consist can cut through the drift.',
@@ -756,8 +760,7 @@
 
   add('SummitSwitchbacks', { id: 'swGuide', sprite: 'conductor', look: { hatCol: '#4a7ab0', shirt: '#3a5a8a' }, x: 5, y: 10, dir: 'right', move: 'look',
     text: 'Summit Switchbacks carve through the ridge beside Monorail Mountaintop. Toughest cave trains train right here.' });
-  add('SummitSwitchbacks', { id: 'swPathfinder', sprite: 'worker', look: { hatCol: '#4a7ab0', shirt: '#5a7aa8' }, x: 14, y: 10, dir: 'left', move: 'still',
-    talk: makeSpecialErrandTalk(SPECIAL_ERRANDS.SummitSwitchbacks) });
+  addSpecialErrandNpc('SummitSwitchbacks', { id: 'swPathfinder', sprite: 'worker', look: { hatCol: '#4a7ab0', shirt: '#5a7aa8' }, x: 14, y: 10, dir: 'left', move: 'still' });
   add('SummitSwitchbacks', { id: 'swAce', sprite: 'sailor', look: { hatCol: '#4a7ab0', stripes: '#4a7ab0' }, x: 13, y: 6, dir: 'left', move: 'still',
     trainer: { id: 'swAce', cls: 'SWITCHBACK ACE', name: 'REN', sight: 4, prize: 68, party: [[83, 52], [133, 53], [39, 55]],
       intro: 'Every champion tests their brakes on the Summit Switchbacks first! Show me your best.',

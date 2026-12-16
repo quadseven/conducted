@@ -397,6 +397,15 @@ assert.strictEqual(W.get('MaglevInstitute').name, 'SKYLINE OBSERVATORY');
     assert(!commercialRe.test(label), 'special errand choice label uses original IP: ' + label);
     assert(C.font.measure(label) <= 180, `special errand choice label "${label}" fits within 180px`);
   }
+
+  // Defensive guard: makeSpecialErrandTalk with missing or malformed errand config must not throw
+  assert.strictEqual(typeof C.story.makeSpecialErrandTalk, 'function', 'CD.story.makeSpecialErrandTalk is exposed');
+  for (const badErrand of [undefined, null, {}, { flag: 'onlyFlag' }]) {
+    const noopTalk = C.story.makeSpecialErrandTalk(badErrand);
+    assert.strictEqual(typeof noopTalk, 'function', 'makeSpecialErrandTalk returns a generator for invalid input');
+    const res = noopTalk().next();
+    assert.strictEqual(res.done, true, 'invalid errand talk generator exits cleanly without throwing');
+  }
 }
 
 console.log('special-areas.test: ok');

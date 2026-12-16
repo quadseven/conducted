@@ -60,12 +60,16 @@ function resetOverworld(h, mapId, x, y, dir) {
   const compiled = W.compile(tunnel);
   assert(compiled.cells.some(c => c.grass), 'TerminusTunnel has walkable tall-grass encounter tiles');
 
-  // TerminusTunnel endgame gauntlet: >= 3 reachable trainers (Lv 54-58, clear sightlines), 1 briefing scout, >= 2 pickups
+  // TerminusTunnel endgame gauntlet: 4 reachable trainers (Lv 54-58, clear sightlines), 1 briefing scout near south entrance, >= 2 pickups
   const npcs = tunnel.npcs || [];
   const trainers = npcs.filter(n => n.trainer);
   const scouts = npcs.filter(n => !n.trainer);
-  assert(trainers.length >= 3, 'TerminusTunnel has at least 3 endgame gauntlet trainers');
-  assert(scouts.length >= 1, 'TerminusTunnel has at least 1 non-trainer briefing scout NPC');
+  assert.strictEqual(trainers.length, 4, 'TerminusTunnel has 4 endgame gauntlet trainers');
+  assert.strictEqual(scouts.length, 1, 'TerminusTunnel has 1 non-trainer briefing scout NPC');
+  assert(
+    Math.abs(scouts[0].x - 9) + Math.abs(scouts[0].y - 17) <= 4 && scouts[0].y >= 14,
+    `TerminusTunnel briefing scout ${scouts[0].id} stands near the south entrance (9,17), got (${scouts[0].x},${scouts[0].y})`
+  );
   assert((tunnel.pickups || []).length >= 2, 'TerminusTunnel has at least 2 supply pickups');
 
   const reachSeen = new Set(['9,17']);
