@@ -145,7 +145,7 @@ assert.strictEqual(P.red, '#c8513f', 'CD.pal.red must remain unchanged for overw
 assert.strictEqual(P.copperD, '#8b5230', 'CD.pal.copperD must remain unchanged for panel rims and art');
 assert.strictEqual(P.paper, '#f7f0dc', 'CD.pal.paper must remain unchanged');
 
-for (const [token, surfaces] of [
+const semanticInkSurfaces = [
   ['inkMuted', [
     ['P.paper', P.paper],
     ['P.cream', P.cream],
@@ -162,9 +162,16 @@ for (const [token, surfaces] of [
   ['inkCopper', [
     ['recessed strip #dfd0b4', '#dfd0b4'],
     ['P.paper', P.paper],
+    ['P.cream', P.cream],
   ]],
-]) {
-  assert.ok(P[token], 'CD.pal.' + token + ' must be defined');
+];
+const seenSemanticHex = new Set();
+for (const [token, surfaces] of semanticInkSurfaces) {
+  assert.strictEqual(typeof P[token], 'string', 'CD.pal.' + token + ' must be a hex color string');
+  assert.match(P[token], /^#[0-9a-fA-F]{6}$/, 'CD.pal.' + token + ' must be a valid 6-digit hex string (got ' + P[token] + ')');
+  const norm = P[token].toLowerCase();
+  assert.ok(!seenSemanticHex.has(norm), 'CD.pal.' + token + ' (' + P[token] + ') must be distinct from other semantic ink tokens');
+  seenSemanticHex.add(norm);
   for (const [label, bg] of surfaces) {
     const ratio = contrastRatio(P[token], bg);
     assert.ok(
