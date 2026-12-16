@@ -702,6 +702,38 @@ async function testNodeTestWorkerPathValidationAndAttribution() {
                     assert.doesNotMatch(batchRes.results[ntPassB].output, /intentional-batch-mismatch/, 'passing sibling B does not receive failure output');
                 }
             );
+
+            const aliasLogFile = path.join(ROOT_TESTS_DIR, '_tmp-alias-count-' + process.pid + '-' + Date.now() + '.log');
+            try {
+                await withTempRootSuites(
+                    {
+                        ntAlias: [
+                            'const fs = require("node:fs");',
+                            'const test = require("node:test");',
+                            'const assert = require("node:assert/strict");',
+                            'test("aliased suite", t => {',
+                            '  fs.appendFileSync(' + JSON.stringify(aliasLogFile) + ', "ran\\n");',
+                            '  t.diagnostic("diag-from-aliased-suite");',
+                            '  assert.equal(2 * 3, 6);',
+                            '});',
+                        ].join('\n') + '\n',
+                    },
+                    async ({ ntAlias }) => {
+                        const basenameAlias = ntAlias.slice('tests/'.length);
+                        const aliasRes = await sendBatch([ntAlias, basenameAlias]);
+                        assert.ok(aliasRes.results[ntAlias], 'primary alias key is present in batch results');
+                        assert.ok(aliasRes.results[basenameAlias], 'duplicate alias key is present in batch results');
+                        assert.equal(aliasRes.results[ntAlias].ok, true, 'primary alias passes');
+                        assert.equal(aliasRes.results[basenameAlias].ok, true, 'duplicate alias passes');
+                        assert.match(aliasRes.results[ntAlias].output, /diag-from-aliased-suite/, 'primary alias captures diagnostic output');
+                        assert.match(aliasRes.results[basenameAlias].output, /diag-from-aliased-suite/, 'duplicate alias shares diagnostic output');
+                        const runs = fs.readFileSync(aliasLogFile, 'utf8').trim().split('\n');
+                        assert.equal(runs.length, 1, 'aliased suite paths execute the test file only once');
+                    }
+                );
+            } finally {
+                fs.rmSync(aliasLogFile, { force: true });
+            }
         }
     } finally {
         await w.terminate();

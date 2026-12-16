@@ -85,6 +85,9 @@ if (require.main === module && parentPort) {
         fileToSuite.set(resolved, suite);
         files.push(resolved);
         stateBySuite.set(suite, { ok: true, lines: [] });
+      } else {
+        const primarySuite = fileToSuite.get(resolved);
+        stateBySuite.set(suite, stateBySuite.get(primarySuite));
       }
     }
 

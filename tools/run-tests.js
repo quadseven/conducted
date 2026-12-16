@@ -386,7 +386,8 @@ async function runAll(suites, options = {}) {
       if (job.kind === 'node-test-batch') {
         const outcomes = await runNodeTestBatch(job.items.map(item => item.suite), timeoutMs);
         for (const item of job.items) {
-          results[item.index] = { suite: item.suite, outcome: outcomes.get(item.suite) };
+          const outcome = outcomes.get(item.suite) || { ok: false, output: 'missing batch result\n' };
+          results[item.index] = { suite: item.suite, outcome };
         }
         continue;
       }
