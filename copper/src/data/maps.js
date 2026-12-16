@@ -1209,7 +1209,7 @@
     ],
   };
 
-  function addSpecial(id, name, theme, link) {
+  function addSpecial(id, name, theme, link, pickups) {
     const preset = (link && link.preset) || theme;
     const rows = (SPECIAL_LAYOUTS[preset] || makeOutdoorRows(theme)).slice();
     const def = {
@@ -1218,6 +1218,7 @@
       base: theme === 'snow' ? 'snow' : (theme === 'desert' ? 'sand' : 'grass'),
       rows,
       signs: [{ x: 7, y: 10, text: name + '\nWild trains gather near the old tracks.' }],
+      pickups: pickups || [],
     };
     if (link && link.kind === 'edge') {
       const opp = { east: 'west', west: 'east' };
@@ -1258,26 +1259,41 @@
     { x: 3, y: 10, item: 'repel', qty: 1 },
     { x: 16, y: 15, item: 'awakening', qty: 1 },
   ]);
-  addSpecial('VoltageValley', 'VOLTAGE VALLEY', 'city', { kind: 'edge', parent: 'Route3', side: 'east', y: 8, preset: 'voltage' });
+  addSpecial('VoltageValley', 'VOLTAGE VALLEY', 'city', { kind: 'edge', parent: 'Route3', side: 'east', y: 8, preset: 'voltage' }, [
+    { x: 2, y: 1, item: 'parlyzheal', qty: 2 },
+    { x: 17, y: 14, item: 'greatball', qty: 1 },
+  ]);
   addTown('SteamspringVillage', 'STEAMSPRING VILLAGE', 'historic', 'Route4', 'south', 'DieselDen', GYMS.SteamspringVillage);
   addRoute('Route4', 'ROUTE 4 - WHISTLESTOP WAY', 'Route3', 'SteamspringVillage', 'forest', [
     { x: 2, y: 1, item: 'burnheal', qty: 1 },
     { x: 16, y: 15, item: 'boilertonic', qty: 1 },
   ]);
-  addSpecial('WhistlestopForest', 'WHISTLESTOP FOREST', 'forest', { kind: 'edge', parent: 'Route4', side: 'west', y: 8, preset: 'forest' });
-  addSpecial('HotSprings', 'HOT SPRINGS', 'historic', { kind: 'edge', parent: 'SteamspringVillage', side: 'west', y: 9, preset: 'springs' });
+  addSpecial('WhistlestopForest', 'WHISTLESTOP FOREST', 'forest', { kind: 'edge', parent: 'Route4', side: 'west', y: 8, preset: 'forest' }, [
+    { x: 2, y: 2, item: 'superpotion', qty: 1 },
+    { x: 17, y: 13, item: 'burnheal', qty: 2 },
+  ]);
+  addSpecial('HotSprings', 'HOT SPRINGS', 'historic', { kind: 'edge', parent: 'SteamspringVillage', side: 'west', y: 9, preset: 'springs' }, [
+    { x: 2, y: 5, item: 'boilertonic', qty: 1 },
+    { x: 17, y: 14, item: 'fullheal', qty: 1 },
+  ]);
   addTown('DieselDen', 'DIESEL DEN', 'industrial', 'SteamspringVillage', 'south', 'Route5', GYMS.DieselDen);
   addRoute('Route5', 'ROUTE 5 - IRON MOUNTAIN', 'DieselDen', 'MaglevHeights', 'mountain', [
     { x: 17, y: 1, item: 'boilertonic', qty: 1 },
     { x: 3, y: 10, item: 'superhorn', qty: 1 },
     { x: 16, y: 15, item: 'ultraball', qty: 1 },
   ]);
-  addSpecial('IronMountainRange', 'IRON MOUNTAIN RANGE', 'mountain', { kind: 'edge', parent: 'Route5', side: 'east', y: 8, preset: 'mountain' });
+  addSpecial('IronMountainRange', 'IRON MOUNTAIN RANGE', 'mountain', { kind: 'edge', parent: 'Route5', side: 'east', y: 8, preset: 'mountain' }, [
+    { x: 2, y: 2, item: 'boilertonic', qty: 1 },
+    { x: 17, y: 13, item: 'ultraball', qty: 1 },
+  ]);
   addTown('MaglevHeights', 'MAGLEV HEIGHTS', 'city', 'Route5', 'south', 'Route6', GYMS.MaglevHeights);
   addSpecial('OrbitalRailport', 'ORBITAL RAILPORT', 'city', {
     kind: 'warp', parent: 'MaglevHeights', x: 6, y: 1, signX: 5, signY: 1, preset: 'railport',
     signText: 'ORBITAL RAILPORT\nShuttle pad to the high-altitude test track.',
-  });
+  }, [
+    { x: 2, y: 3, item: 'heavycouple', qty: 1 },
+    { x: 17, y: 11, item: 'boilertonic', qty: 1 },
+  ]);
   addRoute('Route6', 'ROUTE 6 - THE OLD SIDING', 'MaglevHeights', 'GhostRailGraveyard', 'haunted', [
     { x: 2, y: 1, item: 'fullheal', qty: 1 },
     { x: 16, y: 10, item: 'escape', qty: 1 },
@@ -1286,32 +1302,53 @@
   addSpecial('SignalSpire', 'SIGNAL SPIRE', 'haunted', {
     kind: 'warp', parent: 'GhostRailGraveyard', x: 6, y: 1, signX: 5, signY: 1, preset: 'spire',
     signText: 'SIGNAL SPIRE\nAn old relay tower overlooking the ghost yards.',
-  });
+  }, [
+    { x: 2, y: 4, item: 'fullheal', qty: 2 },
+    { x: 17, y: 11, item: 'ultraball', qty: 1 },
+  ]);
   addRoute('Route7', 'ROUTE 7 - SUNSET DESERT', 'GhostRailGraveyard', 'NuclearStation', 'desert', [
     { x: 17, y: 1, item: 'steamelixir', qty: 1 },
     { x: 3, y: 15, item: 'revive', qty: 1 },
   ]);
-  addSpecial('SunsetDesert', 'SUNSET DESERT', 'desert', { kind: 'edge', parent: 'Route7', side: 'east', y: 8, preset: 'desert' });
+  addSpecial('SunsetDesert', 'SUNSET DESERT', 'desert', { kind: 'edge', parent: 'Route7', side: 'east', y: 8, preset: 'desert' }, [
+    { x: 2, y: 2, item: 'steamelixir', qty: 1 },
+    { x: 17, y: 15, item: 'revive', qty: 1 },
+  ]);
   addTown('NuclearStation', 'NUCLEAR STATION', 'facility', 'Route7', 'south', 'Route8', GYMS.NuclearStation);
   addSpecial('TurbinePowerhouse', 'TURBINE POWERHOUSE', 'facility', {
     kind: 'warp', parent: 'NuclearStation', x: 6, y: 1, signX: 5, signY: 1, preset: 'powerhouse',
     signText: 'TURBINE POWERHOUSE\nAuxiliary generator hall for the northern grid.',
-  });
+  }, [
+    { x: 2, y: 4, item: 'steamelixir', qty: 1 },
+    { x: 17, y: 15, item: 'heavycouple', qty: 1 },
+  ]);
   addSpecial('RadioactiveCaves', 'RADIOACTIVE CAVES', 'facility', {
     kind: 'warp', parent: 'NuclearStation', x: 16, y: 8, signX: 15, signY: 8, preset: 'caves',
     signText: 'RADIOACTIVE CAVES\nDeep ore tunnels beneath the station.',
-  });
+  }, [
+    { x: 2, y: 4, item: 'fulloverhaul', qty: 1 },
+    { x: 17, y: 4, item: 'revive', qty: 1 },
+    { x: 17, y: 13, item: 'heavycouple', qty: 1 },
+  ]);
   addRoute('Route8', 'ROUTE 8 - FROZEN TUNDRA', 'NuclearStation', 'MonorailMountaintop', 'snow', [
     { x: 2, y: 1, item: 'maxhorn', qty: 1 },
     { x: 16, y: 10, item: 'fulloverhaul', qty: 1 },
     { x: 16, y: 15, item: 'maxjumpstart', qty: 1 },
   ]);
-  addSpecial('FrozenTundra', 'FROZEN TUNDRA', 'snow', { kind: 'edge', parent: 'Route8', side: 'west', y: 8, preset: 'tundra' });
+  addSpecial('FrozenTundra', 'FROZEN TUNDRA', 'snow', { kind: 'edge', parent: 'Route8', side: 'west', y: 8, preset: 'tundra' }, [
+    { x: 2, y: 4, item: 'fulloverhaul', qty: 1 },
+    { x: 17, y: 13, item: 'maxjumpstart', qty: 1 },
+    { x: 2, y: 15, item: 'turbocouple', qty: 1 },
+  ]);
   addTown('MonorailMountaintop', 'MONORAIL MOUNTAINTOP', 'snow', 'Route8', 'south', 'TerminusTunnel', GYMS.MonorailMountaintop);
   addSpecial('SummitSwitchbacks', 'SUMMIT SWITCHBACKS', 'mountain', {
     kind: 'warp', parent: 'MonorailMountaintop', x: 6, y: 1, signX: 5, signY: 1, preset: 'switchbacks',
     signText: 'SUMMIT SWITCHBACKS\nHigh-altitude switchback caverns along the ridge.',
-  });
+  }, [
+    { x: 2, y: 4, item: 'fulloverhaul', qty: 1 },
+    { x: 17, y: 4, item: 'maxjumpstart', qty: 1 },
+    { x: 17, y: 13, item: 'turbocouple', qty: 1 },
+  ]);
   D('TerminusTunnel', {
     name: 'TERMINUS TUNNEL', music: 'route1', base: 'grass',
     rows: [
@@ -1340,6 +1377,11 @@
     signs: [
       { x: 6, y: 4, text: 'GRAND TERMINUS\nHome of the Elite Conductors and the Champion.' },
       { x: 7, y: 10, text: 'TERMINUS TUNNEL\nWild endgame trains ahead. North to the Grand Terminus.' },
+    ],
+    pickups: [
+      { x: 2, y: 15, item: 'fulloverhaul', qty: 1 },
+      { x: 17, y: 9, item: 'maxjumpstart', qty: 1 },
+      { x: 17, y: 2, item: 'turbocouple', qty: 1 },
     ],
   });
   D('GrandTerminusLobby', {
