@@ -457,13 +457,23 @@
   }
   // In battle: returns an action or null
   function* battleUse(b) {
-    const ids = owned(it => it.kind === 'ball' || it.kind === 'heal' || it.kind === 'status' || it.kind === 'revive');
+    const ids = owned(it => it.kind === 'ball' || it.kind === 'heal' || it.kind === 'status' || it.kind === 'revive' || it.kind === 'battle');
     const id = yield* E.run(new BagList(ids));
     if (!id) return null;
     const item = CD.items.get(id);
     if (item.kind === 'ball') {
       if (b.kind !== 'wild') { yield* U.say("The trainer blocked the TRAINBALL! Don't be a thief!"); return null; }
       if (CD.state.party.length >= 6 && CD.state.box.length >= 240) { yield* U.say('There is no room left for another train!'); return null; }
+      take(id);
+      return { kind: 'item', id };
+    }
+    if (item.kind === 'battle') {
+      const stat = item.fx && item.fx.stat;
+      const stages = b && b.sides && b.sides[0] && b.sides[0].stages;
+      if (!stat || !stages || stages[stat] >= 6) {
+        yield* U.say("It won't have any effect.");
+        return null;
+      }
       take(id);
       return { kind: 'item', id };
     }

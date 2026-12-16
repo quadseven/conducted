@@ -136,6 +136,7 @@
     'ultraball', 'heavycouple', 'turbocouple',
     'boilertonic', 'steamelixir', 'fulloverhaul',
     'fullheal', 'revive', 'maxjumpstart', 'maxhorn', 'escape',
+    'torqueboost', 'armorplate', 'turbovalve', 'boilerboost', 'signalscope',
   ];
 
   const GAUNTLET = [

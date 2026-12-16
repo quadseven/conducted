@@ -1,11 +1,11 @@
-// Focused tests for the 24-item catalog, obtainability, ESCAPE TICKET warp
-// guards, SPARK COIL evolution, FULL OVERHAUL, MAX JUMP START, tonics, horns,
-// coupling spheres, and RAIL MAP field use.
+// Focused tests for the 33-item catalog, obtainability, ESCAPE TICKET warp
+// guards, 5 railway evolution items, 5 battle boosters, FULL OVERHAUL,
+// MAX JUMP START, tonics, horns, coupling spheres, and RAIL MAP field use.
 'use strict';
 const assert = require('assert');
 const H = require('./harness.js');
 
-const ALLOWED_KINDS = new Set(['ball', 'heal', 'status', 'revive', 'field', 'evo', 'key']);
+const ALLOWED_KINDS = new Set(['ball', 'heal', 'status', 'revive', 'field', 'battle', 'evo', 'key']);
 const LEGACY_IDS = [
   'trainball', 'greatball', 'ultraball', 'potion', 'superpotion',
   'antidote', 'burnheal', 'parlyzheal', 'awakening', 'fullheal',
@@ -14,6 +14,12 @@ const LEGACY_IDS = [
 const NEW_IDS = [
   'heavycouple', 'turbocouple', 'boilertonic', 'steamelixir',
   'fulloverhaul', 'maxjumpstart', 'superhorn', 'maxhorn',
+];
+const BATTLE_IDS = [
+  'torqueboost', 'armorplate', 'turbovalve', 'boilerboost', 'signalscope',
+];
+const NEW_EVO_IDS = [
+  'boilercore', 'fluxmagnet', 'turbocell', 'beamprism',
 ];
 const ALL_MARTS = [
   'HarborMart', 'VoltageMart', 'SteamspringMart', 'DieselMart',
@@ -75,15 +81,17 @@ function readMartStock(h, martId) {
   return stock;
 }
 
-// 1. Catalog defines 24 valid, original railway-themed items and preserves all 16 legacy IDs
+// 1. Catalog defines 33 valid, original railway-themed items and preserves all 24 existing IDs
 {
   const h = resetVm(shared, 11);
   const I = h.CD.items.I;
   const ids = Object.keys(I);
-  assert.strictEqual(ids.length, 24, 'item catalog has 24 items');
+  assert.strictEqual(ids.length, 33, 'item catalog has 33 items');
 
   for (const id of LEGACY_IDS) assert(I[id], 'legacy item id preserved: ' + id);
-  for (const id of NEW_IDS) assert(I[id], 'new item id present: ' + id);
+  for (const id of NEW_IDS) assert(I[id], 'existing item id preserved: ' + id);
+  for (const id of BATTLE_IDS) assert(I[id], 'battle item id present: ' + id);
+  for (const id of NEW_EVO_IDS) assert(I[id], 'new evo item id present: ' + id);
 
   const EXPECTED_NAMES = {
     trainball: 'TRAINBALL', greatball: 'EXPRESSBALL', ultraball: 'FREIGHTBALL',
@@ -94,7 +102,11 @@ function readMartStock(h, martId) {
     awakening: 'WAKE BELL', fullheal: 'FULL SERVICE',
     revive: 'JUMP START', maxjumpstart: 'MAX JUMP START',
     repel: 'TRACK HORN', superhorn: 'SUPER HORN', maxhorn: 'MAX HORN',
-    escape: 'ESCAPE TICKET', thunderstone: 'SPARK COIL',
+    escape: 'ESCAPE TICKET',
+    torqueboost: 'TORQUE BOOST', armorplate: 'ARMOR PLATE', turbovalve: 'TURBO VALVE',
+    boilerboost: 'BOILER BOOST', signalscope: 'SIGNAL SCOPE',
+    thunderstone: 'SPARK COIL', boilercore: 'BOILER CORE', fluxmagnet: 'FLUX MAGNET',
+    turbocell: 'TURBO CELL', beamprism: 'BEAM PRISM',
     mapcase: 'RAIL MAP', pass: 'CONDUCTOR PASS',
   };
   const ASCII = /^[\x20-\x7e]+$/;
@@ -108,6 +120,15 @@ function readMartStock(h, martId) {
     assert(it.desc.length > 0 && ASCII.test(it.desc), id + ' has non-empty ASCII description');
   }
   assert.strictEqual(I.escape.fx.escape, true, 'ESCAPE TICKET has fx.escape = true');
+  const expectedBattleStats = {
+    torqueboost: 'atk', armorplate: 'def', turbovalve: 'spd',
+    boilerboost: 'spc', signalscope: 'acc',
+  };
+  for (const [id, stat] of Object.entries(expectedBattleStats)) {
+    assert.strictEqual(I[id].kind, 'battle', id + ' has kind battle');
+    assert.strictEqual(I[id].fx.stat, stat, id + ' boosts ' + stat);
+    assert.strictEqual(I[id].fx.stages, 1, id + ' boosts by +1 stage');
+  }
 }
 
 // 2. All 24 items are obtainable through town marts or starter registration
@@ -213,7 +234,7 @@ function readMartStock(h, martId) {
   assert.strictEqual(C.state.bag.escape, 1);
 }
 
-// 4. SPARK COIL is stocked in MaglevMart and NuclearMart and evolves AMPEROAD into MEGAWATTAGE
+// 4. All 5 railway evolution items show ABLE/NOT ABLE, evolve target species, and consume the item
 {
   const h = resetVm(shared, 14);
   const C = h.CD;
@@ -223,19 +244,34 @@ function readMartStock(h, martId) {
     assert(stock.includes('thunderstone'), martId + ' stocks thunderstone (SPARK COIL)');
   }
 
-  resetOverworld(h, 'MaglevHeights', 9, 9, 'down');
-  const amp = C.train.make(29, 25);
-  assert.strictEqual(C.species.get(amp.id).name, 'AMPEROAD');
-  assert.strictEqual(C.train.evolveTarget(amp, 'thunderstone'), 30, 'thunderstone targets MEGAWATTAGE');
-  C.state.party.push(amp);
-  C.state.bag = { thunderstone: 1 };
+  const EVO_CASES = [
+    { item: 'thunderstone', fromId: 29, toId: 30, fromName: 'AMPEROAD', toName: 'MEGAWATTAGE' },
+    { item: 'boilercore', fromId: 20, toId: 21, fromName: 'BLAZELINE', toName: 'INFERNOTRAIN' },
+    { item: 'fluxmagnet', fromId: 32, toId: 33, fromName: 'MAGLINE', toName: 'TELEPORTH' },
+    { item: 'turbocell', fromId: 35, toId: 36, fromName: 'COMBATTERY', toName: 'CHAMPIONTRAK' },
+    { item: 'beamprism', fromId: 56, toId: 57, fromName: 'STARLINE', toName: 'CELESTRAIN' },
+  ];
 
-  C.overworld.script(C.bagScreen.useOn('thunderstone'), 'evo-use');
-  assert(h.until(() => h.top() instanceof C.partyScreen.PartyList, 300), 'PartyList opens for SPARK COIL');
-  h.press('a', 6); // choose AMPEROAD
-  assert(h.until(() => C.state.party[0].id === 30 && !C.ow.locked && h.top() === C.overworld.scene, 2500, 'a'), 'AMPEROAD evolves into MEGAWATTAGE');
-  assert.strictEqual(C.species.get(C.state.party[0].id).name, 'MEGAWATTAGE');
-  assert(!C.state.bag.thunderstone, 'SPARK COIL is consumed on evolution');
+  for (const ec of EVO_CASES) {
+    resetOverworld(h, 'MaglevHeights', 9, 9, 'down');
+    const target = C.train.make(ec.fromId, 25);
+    const other = C.train.make(1, 10);
+    assert.strictEqual(C.species.get(target.id).name, ec.fromName);
+    assert.strictEqual(C.train.evolveTarget(target, ec.item), ec.toId, ec.item + ' targets ' + ec.toName);
+    assert.strictEqual(C.train.evolveTarget(other, ec.item), null, ec.item + ' does not evolve STEAMINI');
+    C.state.party.push(target, other);
+    C.state.bag = { [ec.item]: 1 };
+
+    C.overworld.script(C.bagScreen.useOn(ec.item), 'evo-use-' + ec.item);
+    assert(h.until(() => h.top() instanceof C.partyScreen.PartyList, 300), 'PartyList opens for ' + ec.item);
+    const list = h.top();
+    assert.strictEqual(list.opts.note(target), 'ABLE', ec.item + ' marks ' + ec.fromName + ' as ABLE');
+    assert.strictEqual(list.opts.note(other), 'NOT ABLE', ec.item + ' marks STEAMINI as NOT ABLE');
+    h.press('a', 6); // choose target train
+    assert(h.until(() => C.state.party[0].id === ec.toId && !C.ow.locked && h.top() === C.overworld.scene, 2500, 'a'), ec.fromName + ' evolves into ' + ec.toName);
+    assert.strictEqual(C.species.get(C.state.party[0].id).name, ec.toName);
+    assert(!C.state.bag[ec.item], ec.item + ' is consumed on evolution');
+  }
 }
 
 // 5. FULL OVERHAUL heals full HP and clears status in one action in both field and battle
@@ -425,6 +461,30 @@ function readMartStock(h, martId) {
   assert.strictEqual(turboA, expectedA(3.5), 'TURBO COUPLE uses 3.5x catch multiplier');
   assert(heavyA > ultraA, 'HEAVY COUPLE yields higher catch value than FREIGHTBALL');
   assert(turboA > heavyA, 'TURBO COUPLE yields higher catch value than HEAVY COUPLE');
+}
+
+// 8. Battle boosters are unusable in overworld fieldBag and preserve bag count
+{
+  const h = resetVm(shared, 18);
+  const C = h.CD;
+  resetOverworld(h, 'Route1', 9, 20, 'up');
+  C.state.party.push(C.train.make(1, 15));
+
+  for (const id of BATTLE_IDS) {
+    C.state.bag = { [id]: 2 };
+    C.overworld.script(C.bagScreen.fieldBag(), 'bag-battle-' + id);
+    assert(h.until(() => h.top() instanceof C.bagScreen.BagList, 300), id + ' BagList opens');
+    h.press('a', 6); // select battle item
+    assert(h.until(() => h.top() instanceof C.ui.Choice, 300), id + ' USE/TOSS/CANCEL opens');
+    h.press('a', 6); // USE
+    assert(h.until(() => h.top() instanceof C.ui.TextBox, 300), id + ' shows rejection message');
+    assert.strictEqual(h.topText(), "This isn't the time to use that!", id + ' rejected in overworld bag');
+    h.press('a', 6);
+    assert(h.until(() => h.top() instanceof C.bagScreen.BagList, 300, 'a'), id + ' returns to BagList');
+    h.press('b', 6);
+    assert(h.settle(), id + ' closes bag cleanly');
+    assert.strictEqual(C.state.bag[id], 2, id + ' count preserved after fieldBag rejection');
+  }
 }
 
 console.log('items-mechanics.test: ok');

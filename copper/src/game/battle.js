@@ -447,6 +447,13 @@
       return;
     }
     if (item.kind === 'ball') { ev.push({ t: 'ball', result: a.result }); if (a.result && a.result.caught) { b.over = true; b.outcome = 'caught'; } return; }
+    if (item.kind === 'battle') {
+      const target = act(s);
+      if (!target) return;
+      ev.push({ t: 'text', s: `{PLAYER} used a ${item.name}!` });
+      if (item.fx && item.fx.stat) applyStage(ev, b, 0, item.fx.stat, item.fx.stages || 1);
+      return;
+    }
     const target = s.party[a.target === undefined ? s.active : a.target];
     if (!target) return;
     ev.push({ t: 'text', s: `{PLAYER} used a ${item.name}!` });

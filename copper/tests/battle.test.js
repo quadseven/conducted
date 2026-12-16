@@ -284,4 +284,65 @@ const topName = g => (g.top() ? g.top().constructor.name : null);
   assert(C.state.dex.caught[58], 'registered as caught');
   assert.strictEqual(C.state.bag.trainball, 1, 'one ball used');
 }
+
+// ---- battle items: stat stages in runTurn, direct apply in battleUse, and +6 cap rejection ----
+{
+  const BOOSTERS = [
+    ['torqueboost', 'atk'],
+    ['armorplate', 'def'],
+    ['turbovalve', 'spd'],
+    ['boilerboost', 'spc'],
+    ['signalscope', 'acc'],
+  ];
+  for (const [itemId, stat] of BOOSTERS) {
+    const me = mk(1, 20, ['Ram']), foe = mk(58, 10, ['Emergency Brake']);
+    const b = B.create([me], [foe]);
+    const ev = B.runTurn(b, { kind: 'item', id: itemId }, { kind: 'move', i: 0 });
+    assert.strictEqual(b.sides[0].stages[stat], 1, itemId + ' raises ' + stat + ' stage by +1');
+    assert(ev.some(e => e.t === 'stat' && e.side === 0 && e.stat === stat && e.n === 1), itemId + ' emits stat event');
+    assert(ev.some(e => e.t === 'text' && e.s.includes(CD.items.get(itemId).name)), itemId + ' emits item text');
+  }
+
+  // Scene test: battleUse skips PartyList, consumes 1 booster, raises stage, and +6 rejects without consumption
+  const g = H.load({ seed: 41 });
+  const C = g.CD;
+  C.newState();
+  C.state.party.push(C.train.make(1, 20, { moves: ['Ram'] }), C.train.make(4, 20, { moves: ['Spark'] }));
+  C.state.bag = { torqueboost: 2 };
+  C.overworld.enterMap('Route1', 4, 3, 'down', { quiet: true });
+  C.engine.push(C.overworld.scene);
+  g.step(2);
+
+  const b = C.battle.create(C.state.party, [C.train.make(58, 10, { moves: ['Emergency Brake'] })]);
+  let act1 = undefined;
+  let sawPartyList = false;
+  C.overworld.script(function* () { act1 = yield* C.bagScreen.battleUse(b); }(), 'battle-boost-ok');
+  assert(g.until(() => topName(g) === 'BagList', 300), 'battleUse opens BagList for battle booster');
+  g.press('a', 6); // select TORQUE BOOST
+  assert(g.until(() => {
+    if (topName(g) === 'PartyList') sawPartyList = true;
+    return !C.ow.locked;
+  }, 600, 'a'), 'battleUse resolves battle booster without PartyList');
+  assert.strictEqual(sawPartyList, false, 'battle booster skips PartyList');
+  assert(act1 && act1.kind === 'item' && act1.id === 'torqueboost' && act1.target === undefined, 'battleUse returns direct item action');
+  assert.strictEqual(C.state.bag.torqueboost, 1, 'battle booster consumes 1 item');
+
+  const ev1 = C.battle.runTurn(b, act1, { kind: 'move', i: 0 });
+  assert.strictEqual(b.sides[0].stages.atk, 1, 'active train atk stage increased to +1');
+  assert(ev1.some(e => e.t === 'stat' && e.side === 0 && e.stat === 'atk' && e.n === 1), 'stat event emitted');
+
+  // At +6 stage, battleUse shows "It won't have any effect.", keeps item, and returns null (no turn spent)
+  b.sides[0].stages.atk = 6;
+  let actCapped = undefined;
+  C.overworld.script(function* () { actCapped = yield* C.bagScreen.battleUse(b); }(), 'battle-boost-cap');
+  assert(g.until(() => topName(g) === 'BagList', 300), 'battleUse opens BagList at +6');
+  g.press('a', 6); // select TORQUE BOOST
+  assert(g.until(() => topName(g) === 'TextBox', 300), 'capped battle booster shows TextBox');
+  assert.strictEqual(g.topText(), "It won't have any effect.", 'capped battle booster displays rejection text');
+  g.press('a', 6);
+  assert(g.until(() => !C.ow.locked, 600, 'a'), 'capped battleUse finishes cleanly');
+  assert.strictEqual(actCapped, null, 'capped battle booster returns null without spending turn');
+  assert.strictEqual(C.state.bag.torqueboost, 1, 'capped battle booster does not consume item');
+}
+
 console.log('battle.test: ok');
