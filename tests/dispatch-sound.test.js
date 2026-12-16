@@ -572,11 +572,15 @@ test('gameplay SFX have distinct, expressive behavioral characteristics', () => 
             'resume cue ascends in frequency'
         );
 
-        // Emergency brake combines filtered friction noise with high-pitched wheel squeal.
+        // Emergency brake combines filtered friction noise with a pitch-sweeping wheel squeal.
         const brakeFx = capture('brake');
         assert.ok(brakeFx.bufs.length >= 1, 'brake schedules filtered friction noise');
         assert.ok(brakeFx.oscs.length >= 1, 'brake schedules tonal wheel squeal');
-        assert.ok(maxFreq(brakeFx) >= 1500, 'brake squeal occupies upper metallic frequency range');
+        assert.ok(
+            brakeFx.oscs.some(o => o.frequency.calls.length >= 2 &&
+                o.frequency.calls[1].value < o.frequency.calls[0].value),
+            'brake squeal sweeps pitch downward during deceleration'
+        );
     });
 });
 
