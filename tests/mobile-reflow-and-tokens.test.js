@@ -145,4 +145,81 @@ const navStart = traindexHtml.indexOf('<nav aria-label="Breadcrumb">'), navEnd =
 assert.ok(navStart !== -1 && navEnd !== -1 && traindexHtml.slice(navStart, navEnd).includes('class="back-button"'), '.back-button must live inside <nav aria-label="Breadcrumb">');
 assert.ok(navEnd < traindexHtml.indexOf('<header class="header">'), 'breadcrumb nav must precede <header class="header">');
 assert.equal(ruleDecls(traindexCss, '.evolution-chain').color, 'var(--evo-chain-ink)', '.evolution-chain must use var(--evo-chain-ink)');
+
+// 5. Narrow-viewport reflow & navigation accessibility (SC 1.4.10, 2.4.6, 4.1.2, 2.5.8)
+// 5a. focus-tokens.css includes summary in :focus-visible, legacy :focus fallback, and forced-colors
+assert.ok(focusCss.includes('summary:focus-visible'), 'focus-tokens.css must include summary:focus-visible');
+assert.ok(braceBlock(focusCss, '@supports not selector(:focus-visible)').includes('summary:focus'), 'focus-tokens.css legacy fallback must include summary:focus');
+assert.ok(braceBlock(focusCss, '@media (forced-colors: active)').includes('summary:focus-visible'), 'focus-tokens.css forced-colors must include summary:focus-visible');
+
+// 5b. styles.css body removes min-width: 320px and overflow-x: hidden; <=840px reflows save-load controls and keeps info/nav visible
+const bodyDecls = ruleDecls(stylesCss, 'body');
+assert.notEqual(bodyDecls['overflow-x'], 'hidden', 'styles.css body must not set overflow-x: hidden (SC 1.4.10)');
+assert.notEqual(bodyDecls['min-width'], '320px', 'styles.css body must not set min-width: 320px (SC 1.4.10)');
+
+const saveGrid840 = ruleDecls(bp840, '#save-load-controls');
+assert.match(saveGrid840['grid-template-columns'] || '', /repeat\(\s*2\s*,/, 'styles.css <=840px #save-load-controls must use a 2-column grid');
+const saveBtn840 = ruleDecls(bp840, '.save-load-btn');
+assert.notEqual(saveBtn840['font-size'], '0', 'styles.css <=840px .save-load-btn must not set font-size: 0');
+assert.ok(px(saveBtn840['min-height'], '840px .save-load-btn min-height') >= 44, 'styles.css <=840px .save-load-btn must be >= 44px tall');
+const saveLabel840 = ruleDecls(bp840, '.save-load-btn span:last-child');
+assert.notEqual(saveLabel840.display, 'none', 'styles.css <=840px must not hide .save-load-btn span:last-child');
+assert.ok(!bp840.includes('#controls-info') && !bp840.includes('#game-info'), 'styles.css <=840px must not hide #controls-info or #game-info');
+
+// 5c. grand-transit.html save/load buttons have type="button" and aria-hidden="true" on .button-code
+for (const [id, expectedLabel] of [
+  ['btn-save', 'Save journey'],
+  ['btn-load', 'Load journey'],
+  ['btn-export', 'Export token'],
+  ['btn-import', 'Import token'],
+]) {
+  const lower = grandHtml.toLowerCase();
+  const idIdx = lower.indexOf('id="' + id + '"');
+  assert.ok(idIdx !== -1, 'grand-transit.html must contain #' + id);
+  const openStart = lower.lastIndexOf('<button', idIdx);
+  const openEnd = grandHtml.indexOf('>', idIdx);
+  const closeStart = lower.indexOf('</button', openEnd + 1);
+  assert.ok(openStart !== -1 && openEnd !== -1 && closeStart !== -1, 'grand-transit.html must have valid <button> for #' + id);
+  const openTag = grandHtml.slice(openStart, openEnd + 1);
+  const inner = grandHtml.slice(openEnd + 1, closeStart);
+  assert.ok(openTag.includes('type="button"'), '#' + id + ' must declare type="button"');
+  const codeIdx = inner.indexOf('class="button-code"');
+  assert.ok(codeIdx !== -1, '#' + id + ' must retain .button-code span');
+  const codeTag = inner.slice(inner.lastIndexOf('<span', codeIdx), inner.indexOf('>', codeIdx) + 1);
+  assert.ok(codeTag.includes('aria-hidden="true"'), '#' + id + ' .button-code span must set aria-hidden="true"');
+  assert.ok(inner.includes(expectedLabel), '#' + id + ' must retain visible label "' + expectedLabel + '"');
+}
+
+// 5d. grand-transit.html has <nav aria-label="Related games and guides"> with all 3 links and native <details>/<summary>
+const relNavAttr = grandHtml.indexOf('aria-label="Related games and guides"');
+assert.ok(relNavAttr !== -1, 'grand-transit.html must include a nav labeled "Related games and guides"');
+const relNavStart = grandHtml.lastIndexOf('<nav', relNavAttr);
+const relNavEnd = grandHtml.indexOf('</nav>', relNavAttr);
+assert.ok(relNavStart !== -1 && relNavEnd !== -1, 'Related games and guides landmark must be a <nav> element');
+const relNavBlock = grandHtml.slice(relNavStart, relNavEnd + 6);
+for (const linkText of ['Open Traindex', 'Play Copper Version', 'Play Runaway Junction']) {
+  assert.ok(relNavBlock.includes(linkText), '<nav aria-label="Related games and guides"> must include "' + linkText + '"');
+}
+for (const [containerId, summaryText] of [['controls-info', 'Control notation'], ['game-info', 'Service brief']]) {
+  const cStart = grandHtml.indexOf('id="' + containerId + '"');
+  assert.ok(cStart !== -1, 'grand-transit.html must retain #' + containerId);
+  const dStart = grandHtml.indexOf('<details', cStart);
+  const dEnd = grandHtml.indexOf('</details>', dStart);
+  assert.ok(dStart !== -1 && dEnd !== -1, '#' + containerId + ' must wrap content in native <details>');
+  const detailsBlock = grandHtml.slice(dStart, dEnd + 10);
+  const sStart = detailsBlock.indexOf('<summary');
+  const sEnd = detailsBlock.indexOf('</summary>', sStart);
+  assert.ok(sStart !== -1 && sEnd !== -1, '#' + containerId + ' <details> must include a <summary>');
+  assert.ok(detailsBlock.slice(sStart, sEnd).includes(summaryText), '#' + containerId + ' <summary> must include "' + summaryText + '"');
+}
+
+// 5e. runaway.html body has no overflow-x: hidden and portrait <=720px collapses .panel to 3 columns
+const runawayHtml = read('runaway.html');
+const rStyleStart = runawayHtml.indexOf('>', runawayHtml.toLowerCase().indexOf('<style')) + 1;
+const runawayCss = runawayHtml.slice(rStyleStart, runawayHtml.toLowerCase().indexOf('</style', rStyleStart));
+assert.notEqual(ruleDecls(runawayCss, 'body')['overflow-x'], 'hidden', 'runaway.html body must not set overflow-x: hidden (SC 1.4.10)');
+const rBp720 = braceBlock(runawayCss, '@media (max-width: 720px)');
+assert.ok(rBp720, 'runaway.html must define @media (max-width: 720px)');
+assert.match(ruleDecls(rBp720, '.panel')['grid-template-columns'] || '', /repeat\(\s*3\s*,\s*minmax\(\s*44px\s*,\s*1fr\s*\)\s*\)/, 'runaway.html <=720px .panel must collapse to 3 columns of minmax(44px, 1fr)');
+
 console.log('mobile-reflow-and-tokens.test: ok');
