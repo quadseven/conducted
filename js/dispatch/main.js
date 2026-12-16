@@ -358,9 +358,76 @@
     }
 
     // ------------------------------------------------------------------
+    // Per-yard endless best score storage (rj-yard-best-v1 + legacy rj-best)
+
+    const YARD_BEST_KEY = 'rj-yard-best-v1';
+    const LEGACY_BEST_KEY = 'rj-best';
+
+    function defaultYardIdOf(yards) {
+        if (L && L.YARD && L.YARD.id) return L.YARD.id;
+        if (Array.isArray(yards) && yards.length && yards[0] && yards[0].id) return yards[0].id;
+        return 'copper-junction';
+    }
+
+    function normalizeScore(v) {
+        const n = Number(v);
+        return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    }
+
+    function loadYardBests(storage, yards) {
+        const list = Array.isArray(yards) && yards.length ? yards : [L.YARD];
+        const defaultId = defaultYardIdOf(list);
+        const bests = {};
+        for (const y of list) {
+            if (y && y.id) bests[y.id] = 0;
+        }
+        if (storage && typeof storage.get === 'function') {
+            const raw = storage.get(YARD_BEST_KEY, '');
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                        for (const k of Object.keys(parsed)) {
+                            bests[k] = normalizeScore(parsed[k]);
+                        }
+                    }
+                } catch (err) {
+                    warn('Failed to parse ' + YARD_BEST_KEY + ':', err);
+                }
+            }
+            const legacy = normalizeScore(storage.get(LEGACY_BEST_KEY, '0'));
+            bests[defaultId] = Math.max(bests[defaultId] || 0, legacy);
+        }
+        return bests;
+    }
+
+    function saveYardBest(storage, bests, yardId, score, defaultId) {
+        const clean = normalizeScore(score);
+        const current = normalizeScore(bests[yardId]);
+        if (clean <= current) return false;
+        bests[yardId] = clean;
+        if (storage && typeof storage.set === 'function') {
+            storage.set(YARD_BEST_KEY, JSON.stringify(bests));
+            if (yardId === (defaultId || defaultYardIdOf())) {
+                storage.set(LEGACY_BEST_KEY, String(clean));
+            }
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------
     // Browser shell (runs only when the Runaway Junction DOM is present)
 
-    const api = { JUICE_CONFIG, detectReducedMotion, prefersReducedMotion, createJuice, mounted: null };
+    const api = {
+        JUICE_CONFIG,
+        YARD_BEST_KEY,
+        loadYardBests,
+        saveYardBest,
+        detectReducedMotion,
+        prefersReducedMotion,
+        createJuice,
+        mounted: null
+    };
     if (typeof document === 'undefined' || typeof window === 'undefined') return api;
     const canvas = document.getElementById('rj-canvas');
     if (!canvas || typeof canvas.getContext !== 'function') return api;
@@ -383,16 +450,29 @@
 
     const juice = createJuice({ reducedMotion: prefersReducedMotion(window) });
 
+    const yards = Array.isArray(L.YARDS) && L.YARDS.length ? L.YARDS : [L.YARD];
+    const defaultYardId = defaultYardIdOf(yards);
+    let selectedYard = yards[0];
+    const yardBests = loadYardBests(store, yards);
+
     let mode = 'title';
     let titlePaused = false;
     let world = null, renderer = null, image = null;
-    let round = 1, best = +store.get('rj-best', '0') || 0;
+    let round = 1, best = yardBests[selectedYard.id] || 0;
     let banner = null;            // { title, sub, color, until }
     let modeTimer = 0;
     let chuffPhase = 0;
     const held = { power: false, brake: false };
+    const panelEl = $('rj-panel');
+    const dynamicPanel = Boolean(
+        panelEl &&
+        typeof document.createElement === 'function' &&
+        typeof panelEl.appendChild === 'function'
+    );
     const holdButtons = Array.from(document.querySelectorAll('[data-hold]'));
     const actButtons = Array.from(document.querySelectorAll('[data-act]'));
+    const yardButtons = Array.from(document.querySelectorAll('[data-yard]'));
+    let panelButtons = [];
     const holdUnbinders = [];
     let holdControlsBound = false;
     const popups = [];
@@ -451,6 +531,7 @@
         held.brake = false;
         for (const btn of holdButtons) btn.classList.remove('down');
         for (const btn of actButtons) btn.classList.remove('down');
+        for (const btn of panelButtons) btn.classList.remove('down');
         if (holdControlsBound && holdButtons.every(b => typeof b.removeEventListener === 'function')) {
             rebindHoldControls();
         }
@@ -472,14 +553,42 @@
         image = ctx.createImageData(renderer.W, renderer.H);
     }
 
+    function syncYardTabs() {
+        for (const btn of yardButtons) {
+            const id = btn.getAttribute('data-yard');
+            const active = id === selectedYard.id;
+            if (btn.classList) btn.classList.toggle('active', active);
+            if (typeof btn.setAttribute === 'function') {
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            }
+            const bestEl = typeof btn.querySelector === 'function' ? btn.querySelector('[data-yard-best]') : null;
+            if (bestEl) bestEl.textContent = 'Best ' + (yardBests[id] || 0);
+        }
+    }
+
+    function selectYard(yardId) {
+        const next = yards.find(y => y.id === yardId);
+        if (!next) return false;
+        selectedYard = next;
+        best = yardBests[selectedYard.id] || 0;
+        sound.stop();
+        attract();
+        syncYardTabs();
+        lastHud = '';
+        setMessage(selectedYard.name + ' selected.');
+        return true;
+    }
+
     function attract() {
         releaseAllHolds();
         mode = 'title';
         juice.reset();
         popups.length = 0;
-        world = L.createWorld({ seed: 1 + Math.floor(Math.random() * 9999), player: false, runaway: false });
+        world = L.createWorld({ layout: selectedYard, seed: 1 + Math.floor(Math.random() * 9999), player: false, runaway: false });
         renderer = new A.Renderer(world.layout, 5);
         fitCanvas();
+        renderPanelControls(world.layout);
+        lastHud = '';
         setTitlePaused(prefersReducedMotion(window));
         setMessage('A freight car has broken loose. Catch it before it hits a passenger train.');
     }
@@ -497,9 +606,11 @@
         juice.reset({ keepStreak: Boolean(keepStreak) });
         popups.length = 0;
         chuffPhase = 0;
-        world = L.createWorld({ round, seed, score });
+        world = L.createWorld({ layout: selectedYard, round, seed, score });
         renderer = new A.Renderer(world.layout, 5);
         fitCanvas();
+        renderPanelControls(world.layout);
+        lastHud = '';
         mode = 'play';
         titlePaused = false;
         syncPauseButton();
@@ -616,9 +727,9 @@
         if (k === 'p' || k === 'P' || k === 'Escape') { togglePause(); return; }
         if (k === 'm' || k === 'M') { toggleMute(); return; }
         if (k === 'r' || k === 'R') { reverse(); return; }
-        if (k === '1' || k === '2' || k === '3') { throwPoints('P' + k); return; }
+        if (k >= '1' && k <= '4') { throwPoints('P' + k); return; }
         const up = k.toUpperCase();
-        if (up === 'A' || up === 'B' || up === 'C') gate(up);
+        if (up === 'A' || up === 'B' || up === 'C' || up === 'D') gate(up);
     });
     window.addEventListener('keyup', e => { if (KEYS[e.key]) held[KEYS[e.key]] = false; });
     const inputGuard = typeof window !== 'undefined' ? window.ConductedInputGuard : null;
@@ -743,49 +854,121 @@
     }
 
     bindHoldControls();
-    const ACTIONS = {
-        next: throwNext, reverse, pause: togglePause, mute: toggleMute, start: primary,
-        'gate-A': () => gate('A'), 'gate-B': () => gate('B'), 'gate-C': () => gate('C'),
-        'points-1': () => throwPoints('P1'), 'points-2': () => throwPoints('P2'), 'points-3': () => throwPoints('P3')
-    };
-    const IMMEDIATE_ACTS = new Set([
-        'next', 'reverse', 'points-1', 'points-2', 'points-3', 'gate-A', 'gate-B', 'gate-C'
-    ]);
-    for (const btn of actButtons) {
-        const act = btn.getAttribute('data-act');
+
+    function resolveAction(act) {
+        if (!act) return null;
+        if (act === 'next') return throwNext;
+        if (act === 'reverse') return reverse;
+        if (act === 'pause') return togglePause;
+        if (act === 'mute') return toggleMute;
+        if (act === 'start') return primary;
+        if (act.indexOf('points-') === 0) {
+            const id = 'P' + act.slice(7);
+            return () => throwPoints(id);
+        }
+        if (act.indexOf('gate-') === 0) {
+            const id = act.slice(5);
+            return () => gate(id);
+        }
+        return null;
+    }
+
+    function isImmediateAction(act) {
+        return act === 'next' || act === 'reverse' ||
+            (typeof act === 'string' && (act.indexOf('points-') === 0 || act.indexOf('gate-') === 0));
+    }
+
+    function bindImmediateButton(btn, fn) {
         const run = () => {
             sound.unlock();
-            const f = ACTIONS[act];
-            if (f) f();
+            if (fn) fn();
         };
-        if (IMMEDIATE_ACTS.has(act)) {
-            const on = e => {
-                if (e.pointerType === 'mouse' && e.button !== undefined && e.button !== 0) return;
-                e.preventDefault();
-                btn.classList.add('down');
-                if (btn.setPointerCapture && e.pointerId !== undefined) {
-                    try { btn.setPointerCapture(e.pointerId); } catch (err) { warn('setPointerCapture failed:', err); }
-                }
-                run();
-            };
-            const off = () => { btn.classList.remove('down'); };
-            btn.addEventListener('pointerdown', on);
-            btn.addEventListener('pointerup', off);
-            btn.addEventListener('pointercancel', off);
-            btn.addEventListener('lostpointercapture', off);
-            btn.addEventListener('contextmenu', e => e.preventDefault());
-            // Keyboard activation (Enter/Space on a focused button) dispatches click with detail === 0.
-            btn.addEventListener('click', e => {
-                if (e.detail !== 0) return;
-                e.preventDefault();
-                run();
-            });
+        const on = e => {
+            if (e.pointerType === 'mouse' && e.button !== undefined && e.button !== 0) return;
+            e.preventDefault();
+            btn.classList.add('down');
+            if (btn.setPointerCapture && e.pointerId !== undefined) {
+                try { btn.setPointerCapture(e.pointerId); } catch (err) { warn('setPointerCapture failed:', err); }
+            }
+            run();
+        };
+        const off = () => { btn.classList.remove('down'); };
+        btn.addEventListener('pointerdown', on);
+        btn.addEventListener('pointerup', off);
+        btn.addEventListener('pointercancel', off);
+        btn.addEventListener('lostpointercapture', off);
+        btn.addEventListener('contextmenu', e => e.preventDefault());
+        // Keyboard activation (Enter/Space on a focused button) dispatches click with detail === 0.
+        btn.addEventListener('click', e => {
+            if (e.detail !== 0) return;
+            e.preventDefault();
+            run();
+        });
+    }
+
+    function createPanelButton(act, label, visibleKey, initialCue, fn) {
+        const b = document.createElement('button');
+        b.setAttribute('type', 'button');
+        b.setAttribute('data-act', act);
+        b.setAttribute('aria-label', label);
+        b.setAttribute('aria-pressed', 'false');
+        const cue = document.createElement('small');
+        cue.setAttribute('data-state', '');
+        cue.textContent = initialCue;
+        b.textContent = visibleKey + ' ';
+        b.appendChild(cue);
+        bindImmediateButton(b, fn);
+        return b;
+    }
+
+    let renderedPanelSig = '';
+    function renderPanelControls(layout) {
+        if (!dynamicPanel || !layout) return;
+        const sig = layout.switches.map(t => t.sw.id).join(',') + '|' + layout.gates.map(g => g.id).join(',');
+        if (sig === renderedPanelSig && panelButtons.length > 0) return;
+        renderedPanelSig = sig;
+        if (typeof panelEl.replaceChildren === 'function') panelEl.replaceChildren();
+        else panelEl.textContent = '';
+        panelButtons = [];
+        for (const t of layout.switches) {
+            const num = t.sw.id.slice(1);
+            const btn = createPanelButton('points-' + num, 'Points ' + num, num, 'STR', () => throwPoints(t.sw.id));
+            panelEl.appendChild(btn);
+            panelButtons.push(btn);
+        }
+        for (const g of layout.gates) {
+            const btn = createPanelButton('gate-' + g.id, 'Gate ' + g.id, g.id, 'OPEN', () => gate(g.id));
+            panelEl.appendChild(btn);
+            panelButtons.push(btn);
+        }
+        if (panelEl.style && typeof panelEl.style.setProperty === 'function') {
+            panelEl.style.setProperty('--panel-cols', String(Math.max(1, panelButtons.length)));
+        }
+    }
+
+    for (const btn of actButtons) {
+        const act = btn.getAttribute('data-act');
+        // When #rj-panel is dynamically rendered, points-* and gate-* buttons are rebuilt per yard.
+        if (dynamicPanel && (act.indexOf('points-') === 0 || act.indexOf('gate-') === 0)) continue;
+        const fn = resolveAction(act);
+        if (isImmediateAction(act)) {
+            bindImmediateButton(btn, fn);
         } else {
             btn.addEventListener('click', e => {
                 e.preventDefault();
-                run();
+                sound.unlock();
+                if (fn) fn();
             });
         }
+    }
+
+    for (const btn of yardButtons) {
+        btn.addEventListener('click', e => {
+            e.preventDefault();
+            sound.unlock();
+            const id = btn.getAttribute('data-yard');
+            if (id) selectYard(id);
+        });
     }
     document.addEventListener('visibilitychange', () => {
         if (document.hidden && mode === 'play') {
@@ -854,7 +1037,10 @@
                     titlePaused = false;
                     syncPauseButton();
                     modeTimer = 1.2;
-                    if (world.score > best) { best = world.score; store.set('rj-best', String(best)); }
+                    if (saveYardBest(store, yardBests, selectedYard.id, world.score, defaultYardId)) {
+                        best = yardBests[selectedYard.id];
+                        syncYardTabs();
+                    }
                     banner = null;
                     setMessage(ev.why === 'buffer' ? 'Hit the buffers too fast.' : 'Collision on the line.');
                     setTimeout(() => sound.fx('over'), 900);
@@ -880,7 +1066,10 @@
             L.step(world, STEP);
             L.takeEvents(world);
             // keep the demo lively: flip a gate now and then
-            if (Math.random() < 0.002) L.toggleGate(world, 'ABC'[Math.floor(Math.random() * 3)]);
+            if (world.layout.gates.length && Math.random() < 0.002) {
+                const g = world.layout.gates[Math.floor(Math.random() * world.layout.gates.length)];
+                L.toggleGate(world, g.id);
+            }
         } else if (mode === 'play' || mode === 'clear') {
             const p = world.player;
             p.throttle = mode === 'clear' ? -1 : held.power && !held.brake ? 1 : held.brake ? -1 : 0;
@@ -958,7 +1147,7 @@
         const pv = p ? p.speed : 0, rv = r ? r.speed : 0;
         const gateKey = world.layout.gates.map(g => (g.red ? '1' : '0')).join('');
         const switchKey = world.layout.switches.map(t => (t.sw.diverge ? '1' : '0')).join('');
-        const key = [mode, titlePaused ? '1' : '0', round, world.score, best, world.onTime, pv.toFixed(1), rv.toFixed(1), warn ? [...warn].join('') : '', gateKey, switchKey].join('|');
+        const key = [selectedYard.id, mode, titlePaused ? '1' : '0', round, world.score, best, world.onTime, pv.toFixed(1), rv.toFixed(1), warn ? [...warn].join('') : '', gateKey, switchKey].join('|');
         if (key === lastHud) return;
         lastHud = key;
         if (hud.round) hud.round.textContent = mode === 'title' ? '-' : String(round);
@@ -970,11 +1159,11 @@
         if (hud.engineBar && hud.engineBar.style) hud.engineBar.style.width = Math.min(100, pv / 5.5 * 100) + '%';
         if (hud.runawayBar && hud.runawayBar.style) hud.runawayBar.style.width = Math.min(100, rv / 5.5 * 100) + '%';
         const query = typeof document.querySelector === 'function' ? sel => document.querySelector(sel) : () => null;
-        for (const id of ['A', 'B', 'C']) {
-            const b = query('[data-act="gate-' + id + '"]');
-            const g = world.layout.gates.find(q => q.id === id);
-            if (b && g) {
-                const isWarn = !!(warn && warn.has(id));
+        const findPanelButton = act => panelButtons.find(el => el.getAttribute('data-act') === act) || query('[data-act="' + act + '"]');
+        for (const g of world.layout.gates) {
+            const b = findPanelButton('gate-' + g.id);
+            if (b) {
+                const isWarn = !!(warn && warn.has(g.id));
                 if (b.classList) {
                     b.classList.toggle('red', g.red);
                     b.classList.toggle('warn', isWarn);
@@ -987,7 +1176,7 @@
             }
         }
         for (const t of world.layout.switches) {
-            const b = query('[data-act="points-' + t.sw.id.slice(1) + '"]');
+            const b = findPanelButton('points-' + t.sw.id.slice(1));
             if (b) {
                 if (b.classList) b.classList.toggle('diverge', t.sw.diverge);
                 if (typeof b.setAttribute === 'function') {
@@ -1014,6 +1203,7 @@
     }
 
     attract();
+    syncYardTabs();
     syncMuteButton();
     requestAnimationFrame(loop);
     api.mounted = {
@@ -1022,7 +1212,10 @@
         releaseAllHolds,
         unbindHoldControls,
         togglePause,
-        getState: () => ({ mode, titlePaused, clock })
+        selectYard,
+        getYardBests: () => Object.assign({}, yardBests),
+        getWorld: () => world,
+        getState: () => ({ mode, titlePaused, clock, yardId: selectedYard.id, best })
     };
     return api;
 });
