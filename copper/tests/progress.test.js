@@ -4,9 +4,33 @@
 const assert = require('assert');
 const H = require('./harness.js');
 
+const shared = H.load();
+
 function setup(seed, map, x, y, dir) {
-  const h = H.load({ seed });
+  const h = shared;
   const C = h.CD;
+  while (C.engine.top()) C.engine.remove(C.engine.top());
+  C.engine.tasks.length = 0;
+  for (const b of C.input.BTNS) C.input.script(b, false);
+  C.input.clearTouch();
+  C.input.clear();
+  C.input.update();
+  C.input.swallow();
+  h.store.clear();
+  h.errors.length = 0;
+  C.fx.a = 0;
+  C.fx.color = '#000000';
+  C.fx.flash = 0;
+  C.fx.flashColor = '#ffffff';
+  C.ow.locked = 0;
+  C.ow.banner = null;
+  C.ow.emotes.length = 0;
+  C.ow.particles.length = 0;
+  C.ow.queuedDir = null;
+  C.ow.queuedAction = null;
+  C.ow.npcs = [];
+  C.ow.trainState = null;
+  h.reseed(seed);
   C.newState();
   C.overworld.enterMap(map, x, y, dir || 'up', { quiet: true });
   C.engine.push(C.overworld.scene);

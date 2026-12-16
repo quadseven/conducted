@@ -34,10 +34,25 @@ function makeEmitter() {
   };
 }
 
+const shared = H.load();
+let prevWinEmitter = null;
+
 function makeEnv(opts) {
   opts = opts || {};
-  const h = H.load();
+  const h = shared;
+  if (prevWinEmitter) prevWinEmitter.emit('blur', {});
+  for (const b of h.CD.input.BTNS) h.CD.input.script(b, false);
+  h.CD.input.clearTouch();
+  h.CD.input.clear();
+  h.ctx.navigator = { getGamepads: () => [] };
+  h.CD.input.update();
+  h.CD.input.update();
+  h.CD.input.swallow();
+  h.store.clear();
+  h.errors.length = 0;
+
   const winEmitter = makeEmitter();
+  prevWinEmitter = winEmitter;
   const docEmitter = makeEmitter();
   const toggleEmitter = makeEmitter();
 
@@ -124,6 +139,7 @@ function makeEnv(opts) {
   h.ctx.addEventListener = winEmitter.addEventListener;
   h.ctx.matchMedia = q => ({ matches: !!opts.coarseNoHover && q === '(pointer: coarse) and (hover: none)' });
   if (opts.hasOnTouchStart) h.ctx.ontouchstart = null;
+  else delete h.ctx.ontouchstart;
   h.ctx.getComputedStyle = () => ({ getPropertyValue: p => htmlProps[p] || '' });
   doc.defaultView = h.ctx;
 

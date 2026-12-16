@@ -55,15 +55,21 @@ function load(opts) {
   }
   const CD = ctx.CD;
   CD.clock.fixed = opts.hour === undefined ? 12 : opts.hour;   // tests run at noon unless asked
-  if (opts.seed !== undefined) {
-    let a = opts.seed >>> 0;
+  function reseed(seed) {
+    if (seed === undefined) {
+      delete CD.rng;
+      ctx.Math = Math;
+      return;
+    }
+    let a = seed >>> 0;
     CD.rng = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     ctx.Math = Object.create(Math); ctx.Math.random = CD.rng;
   }
+  if (opts.seed !== undefined) reseed(opts.seed);
   const errors = [];
   CD.onError = (e, name) => { errors.push(name + ': ' + (e && e.stack || e)); };
   const h = {
-    CD, ctx, errors, store,
+    CD, ctx, errors, store, reseed,
     step(n) { for (let i = 0; i < (n || 1); i++) CD.engine.step(); if (errors.length) throw new Error(errors.join('\n')); },
     // press a button for one frame then release it and let `after` frames pass
     press(btn, after) { CD.input.script(btn, true); h.step(1); CD.input.script(btn, false); h.step(after === undefined ? 6 : after); },
