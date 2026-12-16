@@ -165,6 +165,7 @@ assert.ok(px(saveBtn840['min-height'], '840px .save-load-btn min-height') >= 44,
 const saveLabel840 = ruleDecls(bp840, '.save-load-btn span:last-child');
 assert.notEqual(saveLabel840.display, 'none', 'styles.css <=840px must not hide .save-load-btn span:last-child');
 assert.ok(!bp840.includes('#controls-info') && !bp840.includes('#game-info'), 'styles.css <=840px must not hide #controls-info or #game-info');
+assert.ok(px(ruleDecls(stylesCss, '.disclosure-summary')['min-height'], '.disclosure-summary min-height') >= 44, 'styles.css .disclosure-summary must keep min-height >= 44px (SC 2.5.8)');
 
 // 5c. grand-transit.html save/load buttons have type="button" and aria-hidden="true" on .button-code
 for (const [id, expectedLabel] of [
@@ -218,6 +219,8 @@ const runawayHtml = read('runaway.html');
 const rStyleStart = runawayHtml.indexOf('>', runawayHtml.toLowerCase().indexOf('<style')) + 1;
 const runawayCss = runawayHtml.slice(rStyleStart, runawayHtml.toLowerCase().indexOf('</style', rStyleStart));
 assert.notEqual(ruleDecls(runawayCss, 'body')['overflow-x'], 'hidden', 'runaway.html body must not set overflow-x: hidden (SC 1.4.10)');
+assert.equal(ruleDecls(runawayCss, '.yard-tab')['min-width'], '0', 'runaway.html .yard-tab must set min-width: 0 (SC 1.4.10)');
+assert.equal(ruleDecls(runawayCss, '.drive, .panel')['min-width'], '0', 'runaway.html .panel must set min-width: 0 (SC 1.4.10)');
 const rBp720 = braceBlock(runawayCss, '@media (max-width: 720px)');
 assert.ok(rBp720, 'runaway.html must define @media (max-width: 720px)');
 assert.match(ruleDecls(rBp720, '.panel')['grid-template-columns'] || '', /repeat\(\s*3\s*,\s*minmax\(\s*44px\s*,\s*1fr\s*\)\s*\)/, 'runaway.html <=720px .panel must collapse to 3 columns of minmax(44px, 1fr)');
