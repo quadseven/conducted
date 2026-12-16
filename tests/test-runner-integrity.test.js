@@ -15,11 +15,13 @@ const { Worker } = require('node:worker_threads');
 const RUNNER = path.join(__dirname, '..', 'tools', 'run-tests.js');
 const COPPER_WORKER = path.join(__dirname, '..', 'tools', 'copper-worker.js');
 const ROOT_WORKER = path.join(__dirname, '..', 'tools', 'root-worker.js');
+const NODE_TEST_WORKER = path.join(__dirname, '..', 'tools', 'node-test-worker.js');
 const COPPER_TESTS_DIR = path.join(__dirname, '..', 'copper', 'tests');
 const ROOT_TESTS_DIR = __dirname;
 const source = fs.readFileSync(RUNNER, 'utf8');
 const workerSource = fs.readFileSync(COPPER_WORKER, 'utf8');
 const rootWorkerSource = fs.readFileSync(ROOT_WORKER, 'utf8');
+const nodeTestWorkerSource = fs.readFileSync(NODE_TEST_WORKER, 'utf8');
 let tempSuiteSeq = 0;
 
 // Creates unique temporary _tmp-runner-*.test.js files in copper/tests/ for
@@ -72,11 +74,13 @@ function testNoCommandLines() {
         assert.ok(!source.includes(forbidden), 'the runner must not shell out (' + forbidden + ')');
         assert.ok(!workerSource.includes(forbidden), 'the copper worker must not shell out (' + forbidden + ')');
         assert.ok(!rootWorkerSource.includes(forbidden), 'the root worker must not shell out (' + forbidden + ')');
+        assert.ok(!nodeTestWorkerSource.includes(forbidden), 'the node:test worker must not shell out (' + forbidden + ')');
     }
     for (const forbiddenEval of ['eval:', 'eval(']) {
         assert.ok(!source.includes(forbiddenEval), 'the runner must stay static without ' + forbiddenEval);
         assert.ok(!workerSource.includes(forbiddenEval), 'the copper worker must stay static without ' + forbiddenEval);
         assert.ok(!rootWorkerSource.includes(forbiddenEval), 'the root worker must stay static without ' + forbiddenEval);
+        assert.ok(!nodeTestWorkerSource.includes(forbiddenEval), 'the node:test worker must stay static without ' + forbiddenEval);
     }
     assert.ok(source.includes('require.main === module'),
         'the runner runs the suites only when it is the entry point, so this test can require it');
@@ -84,13 +88,27 @@ function testNoCommandLines() {
         'the copper worker attaches parentPort listeners only when it is the entry point');
     assert.ok(rootWorkerSource.includes('require.main === module'),
         'the root worker attaches parentPort listeners only when it is the entry point');
+    assert.ok(nodeTestWorkerSource.includes('require.main === module'),
+        'the node:test worker attaches parentPort listeners only when it is the entry point');
 }
 
 testNoCommandLines();
 
-const { discover, NOT_HEADLESS, SUITE_DIRS, isSyncRootSuite, run, runAll } = require(RUNNER);
+const {
+    discover,
+    NOT_HEADLESS,
+    SUITE_DIRS,
+    isSyncRootSuite,
+    isNodeTestSuite,
+    supportsNodeTestNoneIsolation,
+    buildSchedule,
+    runNodeTestBatch,
+    run,
+    runAll,
+} = require(RUNNER);
 const { resolveCopperSuite } = require(COPPER_WORKER);
 const { resolveRootSuite } = require(ROOT_WORKER);
+const { resolveNodeTestSuite } = require(NODE_TEST_WORKER);
 
 // Every suite the runner finds is a plain file in a suite directory. Nothing
 // outside those directories is ever run, and no name can point elsewhere.
@@ -575,9 +593,271 @@ async function testRunAllPersistentRootRecovery() {
     );
 }
 
+// supportsNodeTestNoneIsolation gates batching to Node >= 20.18.0 or >= 22.8.0.
+function testNodeTestVersionGateAndClassification() {
+    assert.equal(supportsNodeTestNoneIsolation('18.20.4'), false, 'Node 18 falls back to one-shot run()');
+    assert.equal(supportsNodeTestNoneIsolation('20.17.9'), false, 'Node 20.17 falls back to one-shot run()');
+    assert.equal(supportsNodeTestNoneIsolation('20.18.0'), true, 'Node 20.18.0 supports isolation: none');
+    assert.equal(supportsNodeTestNoneIsolation('21.7.3'), false, 'Node 21 falls back to one-shot run()');
+    assert.equal(supportsNodeTestNoneIsolation('22.7.0'), false, 'Node 22.7 falls back to one-shot run()');
+    assert.equal(supportsNodeTestNoneIsolation('22.8.0'), true, 'Node 22.8.0 supports isolation: none');
+    assert.equal(supportsNodeTestNoneIsolation('22.23.5'), true, 'Node 22.23.5 supports isolation: none');
+    assert.equal(supportsNodeTestNoneIsolation('24.0.0'), true, 'Node 24 supports isolation: none');
+    assert.equal(supportsNodeTestNoneIsolation(''), false, 'empty version string returns false');
+
+    assert.equal(isNodeTestSuite('tests/dispatch-logic.test.js'), true, 'node:test suite is eligible for batching');
+    assert.equal(isNodeTestSuite('tests/dispatch-sound.test.js'), true, 'dispatch-sound node:test suite is eligible for batching');
+    assert.equal(isNodeTestSuite('tests/test-runner-integrity.test.js'), false, 'worker_threads/process.exit suite stays isolated');
+    assert.equal(isNodeTestSuite('tests/core-integrity.test.js'), false, 'sync root suite is not a node:test suite');
+    assert.equal(isNodeTestSuite('tests/whiteout-defeat.test.js'), false, 'Promise suite without node:test stays isolated');
+    assert.equal(isNodeTestSuite('copper/tests/smoke.test.js'), false, 'copper suite is not a node:test suite');
+    assert.equal(isNodeTestSuite('tests/../package.json'), false, 'traversal path is rejected by isNodeTestSuite');
+}
+
+// tools/node-test-worker.js rejects invalid paths and isolates failures per suite.
+async function testNodeTestWorkerPathValidationAndAttribution() {
+    const invalidPaths = [
+        '',
+        '../package.json',
+        'tests/../../package.json',
+        'copper/tests/smoke.test.js',
+        'tests/helper.js',
+        'tests/sub/nested.test.js',
+        'tests\\dispatch-logic.test.js',
+        '/etc/passwd',
+        'dispatch-logic.test.js\0.txt',
+    ];
+
+    for (const bad of invalidPaths) {
+        assert.equal(resolveNodeTestSuite(bad), null, 'resolveNodeTestSuite rejects ' + JSON.stringify(bad));
+    }
+    assert.ok(
+        resolveNodeTestSuite('tests/dispatch-logic.test.js').endsWith(path.join('tests', 'dispatch-logic.test.js')),
+        'resolveNodeTestSuite accepts repo-relative tests/*.test.js'
+    );
+    assert.ok(
+        resolveNodeTestSuite('dispatch-logic.test.js').endsWith(path.join('tests', 'dispatch-logic.test.js')),
+        'resolveNodeTestSuite accepts basename *.test.js'
+    );
+
+    const w = new Worker(NODE_TEST_WORKER, { stdout: true, stderr: true });
+    try {
+        let nextId = 0;
+        const sendBatch = suites => new Promise((resolve, reject) => {
+            const id = ++nextId;
+            const onMsg = msg => {
+                if (!msg || msg.id !== id) return;
+                w.off('message', onMsg);
+                w.off('error', onErr);
+                resolve(msg);
+            };
+            const onErr = err => {
+                w.off('message', onMsg);
+                w.off('error', onErr);
+                reject(err);
+            };
+            w.on('message', onMsg);
+            w.on('error', onErr);
+            w.postMessage({ id, suites });
+        });
+
+        const invalidRes = await sendBatch(invalidPaths);
+        for (const bad of invalidPaths) {
+            const entry = invalidRes.results[String(bad)];
+            assert.ok(entry, 'worker reports result for invalid path ' + JSON.stringify(bad));
+            assert.equal(entry.ok, false, 'worker rejects invalid path ' + JSON.stringify(bad));
+            assert.match(entry.output, /Invalid node:test suite path/, 'worker explains invalid path rejection');
+        }
+
+        if (supportsNodeTestNoneIsolation()) {
+            await withTempRootSuites(
+                {
+                    ntPassA: [
+                        'const test = require("node:test");',
+                        'const assert = require("node:assert/strict");',
+                        'test("pass A", () => { assert.equal(1 + 1, 2); });',
+                    ].join('\n') + '\n',
+                    ntFail: [
+                        'const test = require("node:test");',
+                        'const assert = require("node:assert/strict");',
+                        'test("failing assertion", t => {',
+                        '  t.diagnostic("diag-from-failing-suite");',
+                        '  assert.equal(1, 2, "intentional-batch-mismatch");',
+                        '});',
+                    ].join('\n') + '\n',
+                    ntPassB: [
+                        'const test = require("node:test");',
+                        'const assert = require("node:assert/strict");',
+                        'test("pass B", () => { assert.equal(2 + 2, 4); });',
+                    ].join('\n') + '\n',
+                },
+                async ({ ntPassA, ntFail, ntPassB }) => {
+                    const batchRes = await sendBatch([ntPassA, ntFail, ntPassB]);
+                    assert.equal(batchRes.results[ntPassA].ok, true, 'healthy sibling A passes in batch');
+                    assert.equal(batchRes.results[ntPassB].ok, true, 'healthy sibling B passes in batch');
+                    assert.equal(batchRes.results[ntFail].ok, false, 'failing suite reports failure in batch');
+                    assert.match(batchRes.results[ntFail].output, /intentional-batch-mismatch/, 'failure message attributed to failing suite');
+                    assert.match(batchRes.results[ntFail].output, /diag-from-failing-suite/, 'diagnostic attributed to failing suite');
+                    assert.doesNotMatch(batchRes.results[ntPassA].output, /intentional-batch-mismatch/, 'passing sibling A does not receive failure output');
+                    assert.doesNotMatch(batchRes.results[ntPassB].output, /intentional-batch-mismatch/, 'passing sibling B does not receive failure output');
+                }
+            );
+        }
+    } finally {
+        await w.terminate();
+    }
+}
+
+// Batched node:test worker crashes and timeouts fall back to individual one-shot run().
+async function testNodeTestBatchCrashAndTimeoutFallback() {
+    await withTempRootSuites(
+        {
+            ntOk: [
+                'const test = require("node:test");',
+                'const assert = require("node:assert/strict");',
+                'test("healthy suite", () => { assert.equal(3 * 3, 9); });',
+            ].join('\n') + '\n',
+            ntCrash: [
+                'const test = require("node:test");',
+                'test("crashes worker", () => { console.log("before-batch-crash"); process["exit"](1); });',
+            ].join('\n') + '\n',
+            ntHang: [
+                'const test = require("node:test");',
+                'test("hangs worker", () => new Promise(() => { setTimeout(() => {}, 60000); }));',
+            ].join('\n') + '\n',
+        },
+        async ({ ntOk, ntCrash, ntHang }) => {
+            assert.equal(isNodeTestSuite(ntOk), true, 'healthy fixture classifies as batchable node:test suite');
+            assert.equal(isNodeTestSuite(ntCrash), true, 'dynamic exit fixture enters batch path to exercise crash fallback');
+            assert.equal(isNodeTestSuite(ntHang), true, 'hanging fixture enters batch path to exercise timeout fallback');
+
+            const fallbackCalls = [];
+            const [crashResults, timeoutOutcomes] = await Promise.all([
+                runAll([ntOk, ntCrash], { concurrency: 1 }),
+                runNodeTestBatch([ntOk, ntHang], 250, async (suite, tMs) => {
+                    fallbackCalls.push({ suite, tMs });
+                    if (suite === ntHang) {
+                        return { ok: false, output: 'timed out after ' + (tMs / 1000) + 's\n' };
+                    }
+                    return { ok: true, output: 'fallback-ok:' + suite + '\n' };
+                }),
+            ]);
+
+            assert.deepEqual(crashResults.map(r => r.suite), [ntOk, ntCrash], 'crash fallback preserves input order');
+            assert.equal(crashResults[0].outcome.ok, true, 'healthy suite passes after batch crash fallback: ' + crashResults[0].outcome.output);
+            assert.equal(crashResults[1].outcome.ok, false, 'crashing suite fails after batch crash fallback');
+            assert.match(crashResults[1].outcome.output, /before-batch-crash/, 'crashing suite output is preserved on fallback');
+
+            assert.deepEqual(
+                fallbackCalls,
+                [{ suite: ntOk, tMs: 250 }, { suite: ntHang, tMs: 250 }],
+                'timeout terminates batch worker and falls back per suite with timeoutMs'
+            );
+            assert.equal(timeoutOutcomes.get(ntOk).ok, true, 'healthy suite passes on timeout fallback');
+            assert.equal(timeoutOutcomes.get(ntHang).ok, false, 'hanging suite fails on timeout fallback');
+            assert.match(timeoutOutcomes.get(ntHang).output, /timed out/, 'hanging suite reports timeout on fallback');
+        }
+    );
+}
+
+// LPT scheduling dispatches isolated suites and the node:test batch before pooled
+// suites while preserving exact input order, including duplicate suite entries.
+async function testRunAllLptSchedulingAndInputOrder() {
+    const sample = [
+        'copper/tests/smoke.test.js',
+        'tests/core-integrity.test.js',
+        'tests/dispatch-logic.test.js',
+        'tests/whiteout-defeat.test.js',
+        'tests/dispatch-sound.test.js',
+        'tests/dispatch-logic.test.js',
+        'copper/tests/smoke.test.js',
+    ];
+    const lptJobs = buildSchedule(sample, { supportsNoneIsolation: true });
+    assert.deepEqual(
+        lptJobs.map(j => j.kind),
+        ['isolated', 'node-test-batch', 'copper', 'copper', 'root'],
+        'buildSchedule places isolated suites and node:test batch before pooled copper/root suites'
+    );
+    assert.equal(lptJobs[0].index, 3, 'isolated suite retains its original input index');
+    assert.deepEqual(
+        lptJobs[1].items,
+        [
+            { suite: 'tests/dispatch-logic.test.js', index: 2 },
+            { suite: 'tests/dispatch-sound.test.js', index: 4 },
+            { suite: 'tests/dispatch-logic.test.js', index: 5 },
+        ],
+        'node:test batch retains exact original input indices including duplicates'
+    );
+
+    const legacyJobs = buildSchedule(sample, { supportsNoneIsolation: false });
+    assert.equal(
+        legacyJobs.some(j => j.kind === 'node-test-batch'),
+        false,
+        'unsupported Node versions fall back to one-shot isolated jobs instead of batching'
+    );
+
+    const customJobs = buildSchedule(sample, { runSuite: async () => ({ ok: true, output: '' }) });
+    assert.deepEqual(
+        customJobs.map(j => ({ kind: j.kind, suite: j.suite, index: j.index })),
+        sample.map((suite, index) => ({ kind: 'custom', suite, index })),
+        'custom runSuite bypasses batching and category reordering'
+    );
+
+    const logFile = path.join(ROOT_TESTS_DIR, '_tmp-lpt-order-' + process.pid + '-' + Date.now() + '.log');
+    const appendLine = label =>
+        'require("node:fs").appendFileSync(' + JSON.stringify(logFile) + ', ' + JSON.stringify(label + '\n') + ');';
+    try {
+        await withTempCopperSuites(
+            { copperLight: appendLine('copper') + ' console.log("copper-ok");\n' },
+            async ({ copperLight }) => {
+                await withTempRootSuites(
+                    {
+                        ntFirst: [
+                            'const test = require("node:test");',
+                            'test("nt1", () => {',
+                            '  ' + appendLine('nt-first'),
+                            '});',
+                        ].join('\n') + '\n',
+                        ntSecond: [
+                            'const test = require("node:test");',
+                            'test("nt2", () => {',
+                            '  ' + appendLine('nt-second'),
+                            '});',
+                        ].join('\n') + '\n',
+                    },
+                    async ({ ntFirst, ntSecond }) => {
+                        const input = [copperLight, ntFirst, ntSecond, ntFirst, copperLight];
+                        const results = await runAll(input, { concurrency: 1 });
+                        assert.deepEqual(
+                            results.map(r => r.suite),
+                            input,
+                            'runAll returns exact input order including duplicate suites under LPT scheduling'
+                        );
+                        for (const { suite, outcome } of results) {
+                            assert.equal(outcome.ok, true, suite + ' passes under LPT scheduling: ' + outcome.output);
+                        }
+
+                        const executed = fs.readFileSync(logFile, 'utf8').trim().split('\n');
+                        const ntFirstPos = executed.indexOf('nt-first');
+                        const ntSecondPos = executed.indexOf('nt-second');
+                        const copperPos = executed.indexOf('copper');
+                        assert.ok(ntFirstPos !== -1 && ntFirstPos < copperPos,
+                            'batched node:test suite dispatches before pooled copper suite: ' + executed.join(', '));
+                        assert.ok(ntSecondPos !== -1 && ntSecondPos < copperPos,
+                            'second batched node:test suite dispatches before pooled copper suite: ' + executed.join(', '));
+                    }
+                );
+            }
+        );
+    } finally {
+        fs.rmSync(logFile, { force: true });
+    }
+}
+
 (async () => {
     testDiscovery();
     testSkippedSuitesAreExplained();
+    testNodeTestVersionGateAndClassification();
     await testRunAllEnvConcurrency();
     await Promise.all([
         testRunningASuite(),
@@ -590,6 +870,9 @@ async function testRunAllPersistentRootRecovery() {
         testRootWorkerRejectsInvalidPathsAndIsolatesState(),
         testRunAllPersistentRootOrderAndOutput(),
         testRunAllPersistentRootRecovery(),
+        testNodeTestWorkerPathValidationAndAttribution(),
+        testNodeTestBatchCrashAndTimeoutFallback(),
+        testRunAllLptSchedulingAndInputOrder(),
     ]);
     console.log('Test runner integrity tests passed');
 })().catch(err => {

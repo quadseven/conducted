@@ -16,8 +16,11 @@ const ROOT = path.join(__dirname, '..');
 const COPPER_WORKER = path.join(__dirname, 'copper-worker.js');
 const COPPER_PREFIX = 'copper/tests/';
 const ROOT_WORKER = path.join(__dirname, 'root-worker.js');
+const NODE_TEST_WORKER = path.join(__dirname, 'node-test-worker.js');
 const ROOT_PREFIX = 'tests/';
 const NON_SYNC_ROOT_PATTERN = /\b(?:node:test|worker_threads|async|Promise|setInterval|setImmediate)\b|process\.exit\b/;
+const NODE_TEST_PATTERN = /\bnode:test\b/;
+const NODE_TEST_DISALLOWED_PATTERN = /\bworker_threads\b|process\.exit\b/;
 const SET_TIMEOUT_PATTERN = /\bsetTimeout\b/g;
 const DISALLOWED_SET_TIMEOUT_RECEIVERS = new Set(['global', 'globalThis', 'window', 'self', 'timers']);
 
@@ -51,7 +54,7 @@ function discover() {
 // isolates the suite just as well, it needs no command line assembled to do
 // it, and a suite path can never be read as a Node option. Code scanning reads
 // the command-line form as a command injection (CWE-78) either way.
-function run(suite) {
+function run(suite, timeoutMs = TIMEOUT_MS) {
   return new Promise(resolve => {
     const chunks = [];
     let failure = null;
@@ -61,12 +64,12 @@ function run(suite) {
     worker.stdout.on('data', chunk => chunks.push(chunk));
     worker.stderr.on('data', chunk => chunks.push(chunk));
 
-    const timer = setTimeout(() => { timedOut = true; worker.terminate(); }, TIMEOUT_MS);
+    const timer = setTimeout(() => { timedOut = true; worker.terminate(); }, timeoutMs);
     worker.on('error', err => { failure = String(err.stack || err); });
     worker.on('exit', code => {
       clearTimeout(timer);
       const output = Buffer.concat(chunks).toString('utf8');
-      const reason = timedOut ? 'timed out after ' + (TIMEOUT_MS / 1000) + 's' : failure;
+      const reason = timedOut ? 'timed out after ' + (timeoutMs / 1000) + 's' : failure;
       resolve({ ok: code === 0 && !reason, output: reason ? output + reason + '\n' : output });
     });
   });
@@ -122,6 +125,142 @@ function isSyncRootSuite(suite) {
   } catch (_) {
     return false;
   }
+}
+
+function isNodeTestSuite(suite) {
+  if (typeof suite !== 'string') return false;
+  if (!suite.startsWith(ROOT_PREFIX) || !suite.endsWith('.test.js')) return false;
+  if (suite.includes('\0') || suite.includes('..') || suite.includes('\\')) return false;
+  if (suite.indexOf('/', ROOT_PREFIX.length) !== -1) return false;
+  try {
+    const source = fs.readFileSync(path.join(ROOT, suite), 'utf8');
+    return NODE_TEST_PATTERN.test(source) && !NODE_TEST_DISALLOWED_PATTERN.test(source);
+  } catch (_) {
+    return false;
+  }
+}
+
+// node:test's isolation: 'none' option landed in Node 22.8.0 and was backported
+// to Node 20.18.0; older runtimes (such as Node 18) fall back to one-shot run().
+function supportsNodeTestNoneIsolation(version = process.versions.node) {
+  const match = String(version || '').match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  if (major > 22) return true;
+  if (major === 22) return minor >= 8;
+  if (major === 21) return false;
+  if (major === 20) return minor >= 18;
+  return false;
+}
+
+// Runs a batch of node:test suites in a single worker using isolation: 'none'.
+// On timeout, abnormal exit, or unattributed suite results, re-runs affected
+// suites individually via one-shot fallbackRun(suite, timeoutMs).
+async function runNodeTestBatch(suites, timeoutMs, fallbackRun = run) {
+  const uniqueSuites = [];
+  const seen = new Set();
+  for (const suite of suites) {
+    if (!seen.has(suite)) {
+      seen.add(suite);
+      uniqueSuites.push(suite);
+    }
+  }
+
+  const batchResults = await new Promise(resolve => {
+    const w = new Worker(NODE_TEST_WORKER, { stdout: true, stderr: true });
+    let settled = false;
+
+    function finish(results) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      w.off('message', onMessage);
+      w.off('error', onError);
+      w.off('exit', onExit);
+      w.terminate().catch(() => {}).finally(() => resolve(results));
+    }
+
+    function onMessage(msg) {
+      if (!msg || msg.id !== 1) return;
+      finish(msg.results && typeof msg.results === 'object' ? msg.results : null);
+    }
+
+    function onError() {
+      finish(null);
+    }
+
+    function onExit() {
+      finish(null);
+    }
+
+    const timer = setTimeout(() => {
+      finish(null);
+    }, timeoutMs);
+
+    w.on('message', onMessage);
+    w.on('error', onError);
+    w.on('exit', onExit);
+    w.postMessage({ id: 1, suites: uniqueSuites });
+  });
+
+  const outcomes = new Map();
+  for (const suite of uniqueSuites) {
+    const entry = batchResults && Object.prototype.hasOwnProperty.call(batchResults, suite)
+      ? batchResults[suite]
+      : null;
+    if (entry && typeof entry.ok === 'boolean') {
+      outcomes.set(suite, { ok: Boolean(entry.ok), output: String(entry.output || '') });
+    } else {
+      outcomes.set(suite, await fallbackRun(suite, timeoutMs));
+    }
+  }
+  return outcomes;
+}
+
+// Builds the LPT-ordered job list for runAll() while retaining original input
+// indices so results always write back in exact input order.
+function buildSchedule(suites, options = {}) {
+  const jobs = [];
+  if (options.runSuite) {
+    for (let index = 0; index < suites.length; index++) {
+      jobs.push({ kind: 'custom', suite: suites[index], index });
+    }
+    return jobs;
+  }
+
+  const canBatchNodeTest = options.supportsNoneIsolation !== undefined
+    ? Boolean(options.supportsNoneIsolation)
+    : supportsNodeTestNoneIsolation();
+  const isolatedJobs = [];
+  const nodeTestItems = [];
+  const copperJobs = [];
+  const rootJobs = [];
+
+  for (let index = 0; index < suites.length; index++) {
+    const suite = suites[index];
+    if (isCopperSuite(suite)) {
+      copperJobs.push({ kind: 'copper', suite, index });
+    } else if (isSyncRootSuite(suite)) {
+      rootJobs.push({ kind: 'root', suite, index });
+    } else if (canBatchNodeTest && isNodeTestSuite(suite)) {
+      nodeTestItems.push({ suite, index });
+    } else {
+      isolatedJobs.push({ kind: 'isolated', suite, index });
+    }
+  }
+
+  // LPT scheduling: dispatch heavy isolated suites and the batched node:test
+  // worker before lighter pooled suites so slow suites do not land on the tail.
+  for (const job of isolatedJobs) jobs.push(job);
+  if (nodeTestItems.length >= 2) {
+    jobs.push({ kind: 'node-test-batch', items: nodeTestItems });
+  } else if (nodeTestItems.length === 1) {
+    jobs.push({ kind: 'isolated', suite: nodeTestItems[0].suite, index: nodeTestItems[0].index });
+  }
+  for (const job of copperJobs) jobs.push(job);
+  for (const job of rootJobs) jobs.push(job);
+  return jobs;
 }
 
 // Lazily owns one persistent Worker for a pool slot.
@@ -229,9 +368,10 @@ async function runAll(suites, options = {}) {
   const customRunSuite = options.runSuite || null;
   const requested = options.concurrency;
   const base = Number.isInteger(requested) && requested >= 1 ? requested : defaultConcurrency();
-  const concurrency = Math.max(1, Math.min(suites.length, base || 1));
   const timeoutMs = Number.isInteger(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : TIMEOUT_MS;
 
+  const jobs = buildSchedule(suites, options);
+  const concurrency = Math.max(1, Math.min(jobs.length, base || 1));
   const results = new Array(suites.length);
   const slots = [];
   let next = 0;
@@ -241,20 +381,27 @@ async function runAll(suites, options = {}) {
     const rootSlot = customRunSuite ? null : createPersistentSlot(ROOT_WORKER, timeoutMs);
     if (copperSlot) slots.push(copperSlot);
     if (rootSlot) slots.push(rootSlot);
-    while (next < suites.length) {
-      const index = next++;
-      const suite = suites[index];
-      let outcome;
-      if (customRunSuite) {
-        outcome = await customRunSuite(suite);
-      } else if (isCopperSuite(suite)) {
-        outcome = await copperSlot.runSuite(suite);
-      } else if (isSyncRootSuite(suite)) {
-        outcome = await rootSlot.runSuite(suite);
-      } else {
-        outcome = await run(suite);
+    while (next < jobs.length) {
+      const job = jobs[next++];
+      if (job.kind === 'node-test-batch') {
+        const outcomes = await runNodeTestBatch(job.items.map(item => item.suite), timeoutMs);
+        for (const item of job.items) {
+          results[item.index] = { suite: item.suite, outcome: outcomes.get(item.suite) };
+        }
+        continue;
       }
-      results[index] = { suite, outcome };
+
+      let outcome;
+      if (job.kind === 'custom') {
+        outcome = await customRunSuite(job.suite);
+      } else if (job.kind === 'copper') {
+        outcome = await copperSlot.runSuite(job.suite);
+      } else if (job.kind === 'root') {
+        outcome = await rootSlot.runSuite(job.suite);
+      } else {
+        outcome = await run(job.suite, timeoutMs);
+      }
+      results[job.index] = { suite: job.suite, outcome };
     }
   }
 
@@ -308,7 +455,18 @@ async function main() {
   return failed ? 1 : 0;
 }
 
-module.exports = { discover, NOT_HEADLESS, SUITE_DIRS, isSyncRootSuite, run, runAll };
+module.exports = {
+  discover,
+  NOT_HEADLESS,
+  SUITE_DIRS,
+  isSyncRootSuite,
+  isNodeTestSuite,
+  supportsNodeTestNoneIsolation,
+  buildSchedule,
+  runNodeTestBatch,
+  run,
+  runAll,
+};
 
 // Only the `npm test` entry point runs the suites; a test that requires this
 // module gets the functions above and nothing else.
