@@ -225,7 +225,7 @@
     const maxHp = Math.max(1, Math.round(rawMax));
     const name = safeTrainName(train, si === 0 ? 'Your train' : 'Enemy train');
     if (si === 0) {
-      if (settled > 0 && to <= max / 5) {
+      if (settled > 0 && to <= rawMax / 5) {
         U.announceAssertive(`Low HP! ${name} HP ${settled} of ${maxHp}`);
       } else {
         U.announcePolite(`${name} HP ${settled} of ${maxHp}`);
@@ -259,8 +259,10 @@
       }
       if (!a) return;
       this.cursor.update();
-      if (I.repeat.left || I.repeat.right) { this.i ^= 1; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); this.announceCurrent(false); }
-      if (I.repeat.up || I.repeat.down) { this.i ^= 2; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); this.announceCurrent(false); }
+      const prev = this.i;
+      if (I.repeat.left || I.repeat.right) { this.i ^= 1; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); }
+      if (I.repeat.up || I.repeat.down) { this.i ^= 2; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); }
+      if (this.i !== prev) this.announceCurrent(false);
       if (I.pressed.a) {
         CD.audio.sfx('select');
         ActionMenu.last = this.i;
@@ -312,10 +314,12 @@
       }
       if (!a) return;
       this.cursor.update();
+      const prev = this.i;
       const n = this.t.moves.length;
-      const mv = d => { const j = this.i ^ d; if (j < n) { this.i = j; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); this.announceCurrent(); } };
+      const mv = d => { const j = this.i ^ d; if (j < n) { this.i = j; this.cursor.aim(this.i % 2, this.i >> 1); CD.audio.sfx('cursor'); } };
       if (I.repeat.left || I.repeat.right) mv(1);
       if (I.repeat.up || I.repeat.down) mv(2);
+      if (this.i !== prev) this.announceCurrent();
       if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = -1; this.motion.close(); }
       else if (I.pressed.a) {
         if (this.t.moves[this.i].pp <= 0 && this.t.moves.some(m => m.pp > 0)) { CD.audio.sfx('bump'); this.noPP = 40; U.announcePolite('No PP left!'); return; }

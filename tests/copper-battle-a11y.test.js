@@ -165,12 +165,23 @@ function runGen(gen, onFrame) {
   assert.equal(log.length, 5);
   assert.equal(log[4].text, 'FIGHT');
 
+  // Simultaneous horizontal + vertical input on the same frame emits one announcement
+  CD.input.script('right', true);
+  CD.input.script('down', true);
+  h.step(1);
+  CD.input.script('right', false);
+  CD.input.script('down', false);
+  h.step(2);
+  assert.equal(log.length, 6, 'simultaneous diagonal input emits a single announcement');
+  assert.equal(log[5].priority, 'polite');
+  assert.equal(log[5].text, 'RUN');
+
   // Drawing frames must never emit additional announcements
   for (let i = 0; i < 5; i++) {
     h.step(1);
     h.draw();
   }
-  assert.equal(log.length, 5, 'ActionMenu draw/idle frames do not emit announcements');
+  assert.equal(log.length, 6, 'ActionMenu draw/idle frames do not emit announcements');
 
   // Missing train name never emits "undefined"
   log.length = 0;
