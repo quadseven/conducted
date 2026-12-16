@@ -166,7 +166,7 @@
   S(19, 'EMBERN', 'STEAM', st('glass', 285), 'medium', 190, 60, [22, 20], null,
     ['Ember Engine Train', 0.8, 18, 'A hot-tempered little tank engine. Its firebox never quite goes out, even when it sleeps.'],
     A('steam', '#c84a3a', { len: 32, h: 17, scale: 0.88, col2: '#8a2a22', trim: '#e8b040', faceCol: '#e8c8b0', stack: 'short', wheels: 2, wheelR: 6, eye: '#8a2a1a', face: 'bold', mouth: 'grin' }));
-  S(20, 'BLAZELINE', 'STEAM', st('glass', 400), 'medium', 90, 128, [40, 21], null,
+  S(20, 'BLAZELINE', 'STEAM', st('glass', 400), 'medium', 90, 128, ['item', 'boilercore', 21], null,
     ['Flame Express Train', 3.2, 140, 'Streamlined in scarlet, it leaves a ribbon of sparks along the rails. Farmers blame it for every dry-season brush fire.'],
     A('steam', '#d8502a', { len: 48, h: 16, col2: '#8a2a22', trim: '#f0c040', faceCol: '#f0d0b0', stack: 'short', wheels: 3, wheelR: 6, tender: true, eye: '#c83a1a', face: 'fierce' }));
   S(21, 'INFERNOTRAIN', 'STEAM/MAGLEV', st('glass', 510), 'medium', 45, 220, null, null,
@@ -175,7 +175,8 @@
   S(22, 'SPROUTCAR', 'PASSENGER', st('spec', 290), 'mslow', 190, 60, [16, 23], null,
     ['Garden Car Train', 0.7, 12, 'A little hopper car with a garden sprouting from its bin. It sunbathes on sidings to help its seedlings grow.'],
     A('hopper', '#8a6a44', { len: 32, h: 15, scale: 0.9, load: '#6ab04a', eye: '#3a5a2a', face: 'cute' }));
-  S(23, 'VINEYARD', 'PASSENGER', st('spec', 390), 'mslow', 90, 128, [34, 24], null,
+  S(23, 'VINEYARD', 'PASSENGER', st('spec', 390), 'mslow', 90, 128, [34, 24],
+    '1:Ram, 1:Horn Honk, 6:Express Shunt, 11:Whistle Blast, 16:Iron Bumper, 22:Multi-Track Drift, 28:Passenger Rush, 35:Coupler Crush, 42:Full Throttle',
     ['Vine Coach Train', 2.4, 90, 'Grapevines twine around its coach and trail from its windows. Its passengers always arrive smelling of summer.'],
     A('coach', '#6a8a4a', { len: 44, h: 16, windows: 3, roof: '#3a6a3a', stripe: '#9a5a8a', window: '#e8f0b0', eye: '#3a5a2a', face: 'bold' }));
   S(24, 'FLORACOMOTIV', 'PASSENGER/STEAM', st('spec', 500), 'mslow', 45, 216, null, null,
@@ -202,7 +203,7 @@
   S(31, 'LEVITOT', 'MAGLEV', st('spec', 295), 'mslow', 190, 62, [16, 32], null,
     ['Hover Train', 0.6, 4, 'A tiny maglev that floats a finger\'s width above the rail. It naps in midair and drifts wherever the field takes it.'],
     A('maglev', '#d8a0d0', { len: 34, h: 13, scale: 0.9, col2: '#e8c0e0', stripe: '#8a5ab0', window: '#6a4a9a', glow: '#f0d0ff', hover: 4, eye: '#6a3a8a', face: 'sleepy' }));
-  S(32, 'MAGLINE', 'MAGLEV', st('spec', 400), 'mslow', 90, 134, [36, 33], null,
+  S(32, 'MAGLINE', 'MAGLEV', st('spec', 400), 'mslow', 90, 134, ['item', 'fluxmagnet', 33], null,
     ['Field Line Train', 3.0, 30, 'It reads the magnetic fields of the land like a map and is never late. Some say it knows where you are going before you do.'],
     A('maglev', '#9a6ac8', { len: 48, h: 14, col2: '#b88ad8', stripe: '#f0e0ff', window: '#4a3a7a', glow: '#e0c0ff', eye: '#f0e0ff', face: 'bold' }));
   S(33, 'TELEPORTH', 'MAGLEV', st('spec', 505), 'mslow', 45, 221, null, null,
@@ -211,7 +212,7 @@
   S(34, 'BRAWLCAR', 'DIESEL', st('phys', 300), 'mslow', 180, 61, [28, 35], null,
     ['Shunter Train', 1.2, 40, 'A scrappy yard shunter that picks fights with buffer stops. It never wins, but it never stops trying.'],
     A('diesel', '#c84a3a', { len: 34, h: 16, scale: 0.9, col2: '#e0603a', stripe: '#f0e0c0', faceCol: '#e8a080', eye: '#3a1a1a', face: 'bold', mouth: 'grin' }));
-  S(35, 'COMBATTERY', 'DIESEL/ELECTRIC', st('phys', 405), 'mslow', 90, 142, [40, 36], null,
+  S(35, 'COMBATTERY', 'DIESEL/ELECTRIC', st('phys', 405), 'mslow', 90, 142, ['item', 'turbocell', 36], null,
     ['Battle Hybrid Train', 2.8, 190, 'It swaps between diesel and battery power mid-shove. Rival yards bet their lunch money on its bouts.'],
     A('diesel', '#a83a3a', { len: 46, h: 18, col2: '#3a78c8', stripe: '#e8c040', faceCol: '#d88a70', exhaust: true, eye: '#e8c040', face: 'fierce', mouth: 'grin' }));
   S(36, 'CHAMPIONTRAK', 'DIESEL', st('bruiser', 505), 'mslow', 45, 227, null, null,
@@ -274,7 +275,7 @@
   S(55, 'TWINKLEWAY', 'MONORAIL', st('spec', 290), 'fast', 190, 62, [24, 56], null,
     ['Starlight Train', 0.6, 5, 'A little pod that rides moonbeams on clear nights. Children wish on it instead of shooting stars.'],
     A('mono', '#f0c0d8', { len: 30, h: 15, scale: 0.88, window: '#fff8e0', stripe: '#f8e080', eye: '#8a4a7a', face: 'cute' }));
-  S(56, 'STARLINE', 'MONORAIL/MAGLEV', st('spec', 400), 'fast', 90, 130, [40, 57], null,
+  S(56, 'STARLINE', 'MONORAIL/MAGLEV', st('spec', 400), 'fast', 90, 130, ['item', 'beamprism', 57], null,
     ['Constellation Train', 2.6, 24, 'Its windows show star charts that shift with the seasons. It runs a single loop around the observatory hill.'],
     A('mono', '#c8a0e0', { len: 46, h: 16, window: '#f8f0c0', stripe: '#f8e080', eye: '#5a3a8a', face: 'bold' }));
   S(57, 'CELESTRAIN', 'MONORAIL/MAGLEV', st('spec', 510), 'fast', 45, 228, null, null,
@@ -283,10 +284,12 @@
   S(58, 'COMMUTOT', 'PASSENGER', st('bal', 250), 'medium', 255, 50, [16, 59], '1:Ram, 1:Horn Honk, 5:Express Shunt, 9:Whistle Blast, 14:Iron Bumper, 20:Passenger Rush, 27:Coupler Crush, 34:Timetable',
     ['Commuter Train', 0.8, 18, 'A cheerful little commuter car found on every branch line. It greets everyone with a double toot.'],
     A('tram', '#d8c8a0', { len: 30, h: 15, scale: 0.88, stripe: '#c8603a', window: '#f8f0d0', panto: false, eye: '#4a3a2a', face: 'cute' }));
-  S(59, 'ROUTINER', 'PASSENGER', st('bal', 380), 'medium', 120, 123, [36, 60], null,
+  S(59, 'ROUTINER', 'PASSENGER', st('bal', 380), 'medium', 120, 123, [36, 60],
+    '1:Ram, 1:Horn Honk, 6:Express Shunt, 11:Whistle Blast, 16:Track Grease, 22:Iron Bumper, 28:Passenger Rush, 35:Coupler Crush, 42:Full Throttle',
     ['Regular Train', 2.6, 90, 'It runs the same route every day and knows every passenger by name. It sulks when the timetable changes.'],
     A('coach', '#c8b890', { len: 46, h: 16, windows: 4, roof: '#8a7a5a', stripe: '#c8603a', window: '#f8f0d0', eye: '#4a3a2a', face: 'bold' }));
-  S(60, 'METROPOLIS', 'PASSENGER/ELECTRIC', st('bal', 495), 'medium', 45, 212, null, null,
+  S(60, 'METROPOLIS', 'PASSENGER/ELECTRIC', st('bal', 495), 'medium', 45, 212, null,
+    '1:Ram, 1:Horn Honk, 6:Express Shunt, 11:Spark, 16:High Beams, 22:Iron Bumper, 28:Passenger Rush, 35:Rail Gun, 42:Derailment, 50:Full Throttle',
     ['City Master Train', 6.0, 480, 'A grand metro set that carries a whole city\'s morning. Office towers set their clocks by its arrival.'],
     A('electric', '#8a8a9a', { len: 56, h: 16, col2: '#a8a8b8', stripe: '#c8603a', window: '#f8e8a0', windows: 4, eye: '#3a3a4a', face: 'bold' }));
 
@@ -338,7 +341,8 @@
   S(75, 'EUROSTEAM', 'STEAM/PASSENGER', st('bal', 430), 'medium', 75, 160, null, null,
     ['Continental Train', 4.0, 260, 'A polished tourist engine that speaks in whistles of three different pitches.'],
     A('steam', '#2a5a3a', { len: 50, h: 16, col2: '#1a3a2a', trim: '#e0b040', faceCol: '#e8e0c8', stack: 'tall', wheels: 3, wheelR: 6, tender: true, eye: '#1a3a2a', face: 'bold' }));
-  S(76, 'AMTRACTION', 'DIESEL/PASSENGER', st('bal', 430), 'medium', 75, 158, null, null,
+  S(76, 'AMTRACTION', 'DIESEL/PASSENGER', st('bal', 430), 'medium', 75, 158, null,
+    '1:Ram, 1:Engine Rev, 6:Diesel Spray, 11:Horn Honk, 16:Torque Punch, 22:Track Grease, 28:Fuel Blast, 35:Derailment, 42:Turbo Charge',
     ['Cross-Country Train', 4.4, 380, 'A long-distance diesel that stops at every small town, just in case someone is waiting.'],
     A('diesel', '#c8ccd8', { len: 54, h: 17, col2: '#3a5ab0', stripe: '#c83a3a', faceCol: '#e0e0e8', exhaust: true, eye: '#2a3a7a', face: 'bold', mouth: 'smile' }));
   S(77, 'CARGOPLEX', 'FREIGHT', st('bruiser', 470), 'slow', 60, 178, null, null,
@@ -347,13 +351,15 @@
   S(78, 'COALBURNER', 'STEAM', st('phys', 380), 'medium', 190, 118, null, null,
     ['Old School Train', 2.8, 350, 'A soot-black veteran that refuses to retire. It clears its throat loudly whenever an electric passes.'],
     A('steam', '#2a2a30', { len: 44, h: 17, col2: '#1a1a20', trim: '#c83a3a', faceCol: '#8a8a90', stack: 'short', stackCol: '#1a1a1a', wheels: 3, wheelR: 6, tender: true, eye: '#c83a3a', face: 'bold', mouth: 'grin' }));
-  S(79, 'OILSLICK', 'DIESEL/NUCLEAR', st('spec', 400), 'medium', 120, 140, null, null,
+  S(79, 'OILSLICK', 'DIESEL/NUCLEAR', st('spec', 400), 'medium', 120, 140, null,
+    '1:Ram, 1:Engine Rev, 6:Exhaust Fumes, 11:Diesel Spray, 16:Track Grease, 22:Torque Punch, 28:Fuel Blast, 35:Radiation Leak, 42:Turbo Charge',
     ['Oil Tanker Train', 3.0, 900, 'A glossy black tanker whose trail makes rails slippery for hours. Brakemen dread its schedule.'],
     A('tank', '#1a1a22', { len: 48, h: 18, col2: '#2a2a38', stripe: '#e8c040', faceCol: '#5a5a6a', eye: '#e8c040', face: 'fierce', mouth: 'fang' }));
   S(80, 'GRAINERY', 'FREIGHT', st('wall', 390), 'medium', 190, 120, null, null,
     ['Grain Car Train', 3.2, 600, 'A covered hopper that smells of warm bread. Sparrows follow it across the plains for the spillage.'],
     A('hopper', '#d8b870', { len: 46, h: 18, load: '#f0d890', eye: '#6a4a2a', face: 'cute' }));
-  S(81, 'LUMBERYARD', 'FREIGHT/PASSENGER', st('phys', 400), 'medium', 190, 128, null, null,
+  S(81, 'LUMBERYARD', 'FREIGHT/PASSENGER', st('phys', 400), 'medium', 190, 128, null,
+    '1:Ram, 1:Cargo Toss, 6:Ballast Toss, 11:Tarp Wrap, 16:Boxcar Bash, 20:Track Grease, 28:Anchor Drop, 35:Container Crush, 42:Heavy Haul',
     ['Log Car Train', 3.4, 700, 'It carries timber down from the forest lines, stacked higher than its own cab.'],
     A('hopper', '#7a5236', { len: 48, h: 16, load: '#a87a4a', eye: '#3a2a1a', face: 'bold' }));
   S(82, 'IRONCROSS', 'FREIGHT', st('tank', 420), 'medium', 120, 145, null, null,
@@ -371,7 +377,8 @@
   S(86, 'HOSPITRAIN', 'PASSENGER', st('wall', 440), 'fast', 60, 160, null, null,
     ['Medical Train', 4.2, 380, 'A clinic on rails that visits remote halts once a month. It gently hums lullabies to injured trains.'],
     A('coach', '#f8f0f0', { len: 50, h: 17, windows: 4, roof: '#e87888', stripe: '#e87888', window: '#e8f4ff', eye: '#c84a5a', face: 'cute' }));
-  S(87, 'SCHOOLBUS', 'PASSENGER', st('bal', 360), 'fast', 190, 110, null, null,
+  S(87, 'SCHOOLBUS', 'PASSENGER', st('bal', 360), 'fast', 190, 110, null,
+    '1:Ram, 1:Horn Honk, 6:Express Shunt, 11:Whistle Blast, 16:High Beams, 22:Iron Bumper, 28:Passenger Rush, 35:Coupler Crush, 42:Full Throttle',
     ['Education Train', 3.0, 300, 'A mustard-yellow coach that runs the morning school line. It honks twice outside every sleepy house.'],
     A('coach', '#e8b830', { len: 46, h: 16, windows: 5, roof: '#3a3a48', stripe: '#3a3a48', window: '#f8f0d0', eye: '#3a3a48', face: 'cute' }));
   S(88, 'FIRETRUCK', 'STEAM/DIESEL', st('phys', 440), 'medium', 75, 162, null, null,
@@ -380,10 +387,12 @@
   S(89, 'POLICAR', 'ELECTRIC', st('fast', 420), 'medium', 75, 150, null, null,
     ['Patrol Train', 3.0, 260, 'It patrols the yards at night with its blue lamps turning. Rail thieves hear its siren in their sleep.'],
     A('electric', '#2a3a6a', { len: 46, h: 15, col2: '#f0f0f0', stripe: '#f0f0f0', window: '#a8c8f0', spark: '#6aa8ff', eye: '#6aa8ff', face: 'fierce' }));
-  S(90, 'AMBULANCHE', 'PASSENGER/MONORAIL', st('swift', 440), 'medium', 60, 164, null, null,
+  S(90, 'AMBULANCHE', 'PASSENGER/MONORAIL', st('swift', 440), 'medium', 60, 164, null,
+    '1:Ram, 6:Horn Honk, 11:Express Shunt, 16:High Beams, 22:Frost Rail, 28:Passenger Rush, 35:Cable Lash, 42:Derailment, 48:Summit Drop',
     ['Rescue Train', 3.2, 280, 'An avalanche-rescue pod that speeds down mountain beams toward trouble. Its bell never stops ringing.'],
     A('mono', '#f0f0f0', { len: 46, h: 16, window: '#a8d8f0', stripe: '#e84a4a', eye: '#c83a3a', face: 'bold' }));
-  S(91, 'TRAMSIT', 'ELECTRIC/PASSENGER', st('bal', 370), 'medium', 190, 115, null, null,
+  S(91, 'TRAMSIT', 'ELECTRIC/PASSENGER', st('bal', 370), 'medium', 190, 115, null,
+    '1:Ram, 1:Spark, 6:Pantograph Spark, 11:Static Hum, 16:High Beams, 22:Charge Beam, 28:Iron Bumper, 35:Rail Gun, 42:Lightning Express',
     ['City Tram Train', 2.6, 180, 'A friendly street tram that stops for anyone who waves. It rings its bell at cats on the tracks.'],
     A('tram', '#c83a3a', { len: 42, h: 16, stripe: '#e8c040', window: '#f8f0c0', eye: '#3a1a1a', face: 'cute' }));
   S(92, 'CABLEWAY', 'MONORAIL', st('spec', 380), 'medium', 120, 120, null, null,
@@ -395,10 +404,12 @@
   S(94, 'MONORIDER', 'MONORAIL', st('fast', 400), 'medium', 120, 130, null, null,
     ['Single Beam Train', 3.0, 160, 'It balances on one beam at any speed and gets dizzy on double track.'],
     A('mono', '#4aa8b8', { len: 48, h: 16, window: '#e0f8ff', stripe: '#f0f0f0', eye: '#1a4a5a', face: 'bold' }));
-  S(95, 'DUALRAIL', 'PASSENGER', st('bal', 320), 'medium', 190, 90, [32, 96], null,
+  S(95, 'DUALRAIL', 'PASSENGER', st('bal', 320), 'medium', 190, 90, [32, 96],
+    '1:Ram, 1:Horn Honk, 6:Express Shunt, 11:Whistle Blast, 16:Iron Bumper, 22:Multi-Track Drift, 28:Passenger Rush, 35:Double Header, 42:Full Throttle',
     ['Double Track Train', 2.0, 110, 'Twin coaches that never agree on which way to go, so they go both ways at once.'],
     A('coach', '#a88a6a', { len: 40, h: 15, windows: 2, roof: '#6a5a4a', stripe: '#3a78c8', window: '#f8f0d0', eye: '#3a2a1a', face: 'cute' }));
-  S(96, 'MULTICART', 'PASSENGER/FREIGHT', st('bal', 450), 'medium', 75, 165, null, null,
+  S(96, 'MULTICART', 'PASSENGER/FREIGHT', st('bal', 450), 'medium', 75, 165, null,
+    '1:Ram, 1:Horn Honk, 6:Express Shunt, 11:Cargo Toss, 16:Iron Bumper, 22:Multi-Track Drift, 28:Boxcar Bash, 35:Double Header, 42:Full Throttle',
     ['Many Car Train', 5.0, 900, 'It keeps adding carriages as it grows. Nobody has ever counted them all before it went round a bend.'],
     A('coach', '#8a6a4a', { len: 56, h: 16, windows: 6, roof: '#5a4a3a', stripe: '#3a78c8', window: '#f8f0d0', eye: '#3a2a1a', face: 'bold' }));
   S(97, 'UNITRAIN', 'PASSENGER', st('bal', 380), 'medium', 120, 120, null, null,
@@ -458,7 +469,8 @@
   S(115, 'SIDETRACK', 'DIESEL', st('glass', 320), 'medium', 190, 88, [30, 116], null,
     ['Branch Line Train', 1.8, 180, 'It wanders onto every branch line it can find and forgets where it was going.'],
     A('diesel', '#5a8a6a', { len: 38, h: 15, scale: 0.9, col2: '#7aaa8a', stripe: '#f0e0a0', faceCol: '#9ac8a8', eye: '#2a3a2a', face: 'sleepy' }));
-  S(116, 'MAINLINER', 'DIESEL/PASSENGER', st('fast', 460), 'medium', 75, 168, null, null,
+  S(116, 'MAINLINER', 'DIESEL/PASSENGER', st('fast', 460), 'medium', 75, 168, null,
+    '1:Ram, 1:Engine Rev, 6:Exhaust Fumes, 11:Diesel Spray, 16:Torque Punch, 22:Multi-Track Drift, 28:Fuel Blast, 31:Derailment, 38:Piston Drive, 45:Turbo Charge',
     ['Primary Line Train', 4.6, 600, 'The backbone of the network. When it is late, everything is late.'],
     A('diesel', '#3a6a5a', { len: 54, h: 17, col2: '#5a8a7a', stripe: '#f0e0a0', faceCol: '#8ab8a8', exhaust: true, eye: '#f0e0a0', face: 'bold' }));
   S(117, 'BRANCHWAY', 'PASSENGER', st('bal', 310), 'medium', 190, 82, [28, 118], null,
@@ -515,7 +527,8 @@
   S(134, 'LAMPLIGHT', 'ELECTRIC', st('spec', 310), 'medium', 190, 82, [28, [135, 127]], null,
     ['Signal Lamp Train', 0.8, 12, 'A lamp-car that lights the way for lost travellers on foggy nights. It flickers when it giggles.'],
     A('tram', '#e8d8a0', { len: 30, h: 15, scale: 0.88, stripe: '#c8603a', window: '#fff8b0', eye: '#6a4a1a', face: 'cute' }));
-  S(135, 'SEMAFOR', 'ELECTRIC/PASSENGER', st('spec', 445), 'medium', 75, 162, null, null,
+  S(135, 'SEMAFOR', 'ELECTRIC/PASSENGER', st('spec', 445), 'medium', 75, 162, null,
+    '1:Ram, 1:Spark, 6:Pantograph Spark, 11:Static Hum, 16:High Beams, 22:Charge Beam, 28:Passenger Rush, 35:Rail Gun, 42:Lightning Express',
     ['Flag Signal Train', 3.0, 140, 'It raises and lowers its signal arms to argue with other trains. It always wins on points.'],
     A('electric', '#e8e4dc', { len: 48, h: 15, col2: '#c8c4bc', stripe: '#c83a3a', window: '#2a2a3a', eye: '#c83a3a', face: 'bold' }));
   S(136, 'TELEGRAF', 'ELECTRIC', st('swift', 300), 'medium', 190, 76, [20, 137], null,

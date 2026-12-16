@@ -151,14 +151,20 @@ function testAll151SpeciesObtainable(h) {
 
   // Discover evolution items actually stocked in reachable town marts
   const availableEvoItems = new Set();
-  for (const martId of ['MaglevMart', 'NuclearMart']) {
+  const ALL_MARTS = [
+    'HarborMart', 'VoltageMart', 'SteamspringMart', 'DieselMart',
+    'MaglevMart', 'GraveyardMart', 'NuclearMart', 'SummitMart',
+  ];
+  for (const martId of ALL_MARTS) {
     assert(reachable.has(martId), `${martId} should be reachable`);
     for (const itemId of readMartStock(h, martId)) {
       const item = CD.items.get(itemId);
       if (item && item.kind === 'evo') availableEvoItems.add(itemId);
     }
   }
-  assert(availableEvoItems.has('thunderstone'), 'SPARK COIL (thunderstone) should be stocked in reachable marts');
+  for (const evoId of ['thunderstone', 'boilercore', 'fluxmagnet', 'turbocell', 'beamprism']) {
+    assert(availableEvoItems.has(evoId), `${evoId} should be stocked in reachable marts`);
+  }
 
   // Collect wild encounters from reachable maps that have matching grass/yard tiles
   for (const mapId of reachable) {
@@ -230,9 +236,46 @@ function testAll151SpeciesObtainable(h) {
   assert.strictEqual(obtainable.size, 151, 'Exactly 151 species (1-151) should be obtainable');
 }
 
+function testAll70MovesObtainable(CD) {
+  const allMoves = Object.keys(CD.moves.M);
+  assert.strictEqual(allMoves.length, 70, 'Expected 70 moves in CD.moves.M');
+
+  const moveSpeciesCount = Object.create(null);
+  for (const sp of CD.species.all()) {
+    const seenOnSpecies = new Set();
+    for (const entry of sp.learnset) {
+      assert(CD.moves.get(entry.move), `${sp.name} learnset references unknown move: ${entry.move}`);
+      if (!seenOnSpecies.has(entry.move)) {
+        seenOnSpecies.add(entry.move);
+        moveSpeciesCount[entry.move] = (moveSpeciesCount[entry.move] || 0) + 1;
+      }
+    }
+  }
+
+  const unobtainableMoves = allMoves.filter(m => !moveSpeciesCount[m]);
+  assert.deepStrictEqual(unobtainableMoves, [],
+    `All 70 moves should appear in at least one species learnset, missing: ${unobtainableMoves.join(', ')}`);
+
+  const trainerMoves = new Set();
+  for (const mp of Object.values(CD.world.maps)) {
+    for (const npc of (mp.npcs || [])) {
+      if (npc.trainer && Array.isArray(npc.trainer.party)) {
+        for (const [spId, lv] of npc.trainer.party) {
+          for (const mv of CD.train.movesAt(spId, lv)) trainerMoves.add(mv);
+        }
+      }
+    }
+  }
+  for (const restored of ['Track Grease', 'High Beams', 'Multi-Track Drift', 'Derailment']) {
+    assert(moveSpeciesCount[restored] >= 2, `${restored} should appear on multiple species`);
+    assert(trainerMoves.has(restored), `${restored} should appear in trainer parties via movesAt`);
+  }
+}
+
 const h = H.load({ seed: 42 });
 const CD = h.CD;
 testEncounterTableAndMapSlots(CD);
 testDeterministicBranchedEvolution(CD);
 testAll151SpeciesObtainable(h);
+testAll70MovesObtainable(CD);
 console.log('species-obtainability.test: ok');

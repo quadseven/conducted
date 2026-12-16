@@ -1,5 +1,5 @@
 // Item registry: the single source for names, prices, descriptions and effects.
-// kind: ball | heal | status | revive | battle | key | evo
+// kind: ball | heal | status | revive | field | battle | key | evo
 (function (CD) {
   'use strict';
   const I = {};
@@ -25,7 +25,16 @@
   it('superhorn', 'SUPER HORN', 'field', 500, 'Keeps weak wild trains away for 200 steps.', { repel: 200 });
   it('maxhorn', 'MAX HORN', 'field', 700, 'Keeps weak wild trains away for 250 steps.', { repel: 250 });
   it('escape', 'ESCAPE TICKET', 'field', 550, 'Returns you to the last depot you visited.', { escape: true });
+  it('torqueboost', 'TORQUE BOOST', 'battle', 500, 'Raises ATTACK of the active train during battle.', { stat: 'atk', stages: 1 });
+  it('armorplate', 'ARMOR PLATE', 'battle', 550, 'Raises DEFENSE of the active train during battle.', { stat: 'def', stages: 1 });
+  it('turbovalve', 'TURBO VALVE', 'battle', 350, 'Raises SPEED of the active train during battle.', { stat: 'spd', stages: 1 });
+  it('boilerboost', 'BOILER BOOST', 'battle', 350, 'Raises SPECIAL of the active train during battle.', { stat: 'spc', stages: 1 });
+  it('signalscope', 'SIGNAL SCOPE', 'battle', 950, 'Raises ACCURACY of the active train during battle.', { stat: 'acc', stages: 1 });
   it('thunderstone', 'SPARK COIL', 'evo', 2100, 'Makes certain electric trains evolve.', {});
+  it('boilercore', 'BOILER CORE', 'evo', 2100, 'Makes certain steam trains evolve.', {});
+  it('fluxmagnet', 'FLUX MAGNET', 'evo', 2100, 'Makes certain maglev trains evolve.', {});
+  it('turbocell', 'TURBO CELL', 'evo', 2100, 'Makes certain diesel trains evolve.', {});
+  it('beamprism', 'BEAM PRISM', 'evo', 2100, 'Makes certain monorail trains evolve.', {});
   it('mapcase', 'RAIL MAP', 'key', 0, 'A map of the Locomotia rail network.', {});
   it('pass', 'CONDUCTOR PASS', 'key', 0, 'Proof that you are a registered Conductor.', {});
   CD.items = { I, get: id => I[id], name: id => (I[id] ? I[id].name : id.toUpperCase()) };
