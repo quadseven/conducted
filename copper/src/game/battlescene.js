@@ -337,8 +337,8 @@
         U.cursor(t, ox + 4 + Math.round(this.cursor.x * 74), oy + 10 + Math.round(this.cursor.y * 16));
         U.frame(t, ox + 160, oy, 72, 46, { paper: P.cream });
         const m = this.t.moves[this.i], mv = CD.moves.get(m.name);
-        if (this.noPP) { F.draw(t, 'No PP left!', ox + 166, oy + 16, P.red); return; }
-        F.draw(t, 'PP', ox + 168, oy + 10, P.copperD); F.drawRight(t, m.pp + '/' + m.max, ox + 224, oy + 10, m.pp === 0 ? P.red : P.ink);
+        if (this.noPP) { F.draw(t, 'No PP left!', ox + 166, oy + 16, P.inkAlert); return; }
+        F.draw(t, 'PP', ox + 168, oy + 10, P.copperD); F.drawRight(t, m.pp + '/' + m.max, ox + 224, oy + 10, m.pp === 0 ? P.inkAlert : P.ink);
         CD.partyScreen.typeChip(t, ox + 166, oy + 24, mv.type, { w: 60, h: 12, center: true });
       }, this.bornAt);
     }

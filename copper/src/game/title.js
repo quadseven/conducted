@@ -152,7 +152,7 @@
         U.frame(t, 8, 44, 224, 110);
         this.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) F.draw(t, r[x], 30 + x * 22, 54 + y * 14, P.ink); });
         F.draw(t, 'END', 30, 54 + this.rows.length * 14, P.ink);
-        F.draw(t, 'B: erase   START: done', 110, 54 + this.rows.length * 14, '#8a7a6a');
+        F.draw(t, 'B: erase   START: done', 110, 54 + this.rows.length * 14, P.inkMuted);
         U.cursor(t, 22 + Math.round(this.cursor.x * 22), 54 + Math.round(this.cursor.y * 14));
       }, this.bornAt);
     }
@@ -193,7 +193,7 @@
         s.blitScaled(f.down[0], 120 - 24 + slide, 44, 3);
       }
       if (train) { CD.gfx.shadow(s, 190, 104, 22, 4, 0.2); s.blit(CD.trainArt.sprite(train, 'front'), 158, 46); }
-      if (introSkippable()) F.drawRight(s, SKIP_HINT, SW - 4, 4, '#8a7a6a');
+      if (introSkippable()) F.drawRight(s, SKIP_HINT, SW - 4, 4, P.inkMuted);
     });
     CD.audio.music('lab');
     yield* U.fadeIn(20);

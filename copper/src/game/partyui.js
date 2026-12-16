@@ -142,11 +142,11 @@
           t.blit(CD.trainArt.sprite(tr.id, 'icon'), 12, y - 3 - bob, tr.hp <= 0 ? { tint: '#8a8a9a', tintA: 0.6 } : undefined);
           F.draw(t, T.name(tr), 36, y + 6, P.ink);
           F.draw(t, 'L' + tr.level, 108, y + 6, P.ink);
-          if (tr.status) { const tag = { brn: 'BRN', par: 'PAR', psn: 'PSN', slp: 'SLP' }[tr.status]; F.draw(t, tag, 128, y + 6, P.red); }
-          if (tr.hp <= 0) F.draw(t, 'STALL', 128, y + 6, P.red);
+          if (tr.status) { const tag = { brn: 'BRN', par: 'PAR', psn: 'PSN', slp: 'SLP' }[tr.status]; F.draw(t, tag, 128, y + 6, P.inkAlert); }
+          if (tr.hp <= 0) F.draw(t, 'STALL', 128, y + 6, P.inkAlert);
           hpBar(t, 162, y + 7, 36, tr.hp / tr.stats.hp);
           F.drawRight(t, tr.hp + '/' + tr.stats.hp, 230, y + 6, P.ink);
-          if (this.opts.note) { const n = this.opts.note(tr); if (n) F.drawRight(t, n, 230, y + 6, n === 'ABLE' ? P.blueD : P.red); }
+          if (this.opts.note) { const n = this.opts.note(tr); if (n) F.drawRight(t, n, 230, y + 6, n === 'ABLE' ? P.blueD : P.inkAlert); }
         });
         if (this.opts.cancel !== false) {
           const y = 4 + party.length * 19;
@@ -251,14 +251,14 @@
           U.frame(dst, 100, 4, 136, 152);
           if (page === 0) {
             F.draw(dst, 'STATS', 108, 10, P.copperD);
-            F.drawRight(dst, '\x03\x02 train   \x01 moves', 230, 10, '#a09080');
+            F.drawRight(dst, '\x03\x02 train   \x01 moves', 230, 10, P.inkMuted);
             F.draw(dst, 'HP', 108, 26, P.ink); hpBar(dst, 130, 27, 60, t.hp / t.stats.hp); F.drawRight(dst, t.hp + '/' + t.stats.hp, 230, 26, P.ink);
             [['ATTACK', 'atk'], ['DEFENSE', 'def'], ['SPEED', 'spd'], ['SPECIAL', 'spc']].forEach(([l, k], j) => { F.draw(dst, l, 108, 40 + j * 13, P.ink); F.drawRight(dst, String(t.stats[k]), 230, 40 + j * 13, P.ink); });
             F.draw(dst, 'EXP', 108, 96, P.ink); F.drawRight(dst, String(t.exp), 230, 96, P.ink);
             F.draw(dst, 'TO NEXT', 108, 109, P.ink); F.drawRight(dst, t.level >= 100 ? '-' : String(T.expAt(sp.growth, t.level + 1) - t.exp), 230, 109, P.ink);
             dst.fill(108, 121, 122, 3, '#4a4458'); dst.fill(108, 121, Math.round(122 * T.expProgress(t)), 3, P.exp);
             F.draw(dst, 'CONDUCTOR', 108, 132, P.ink); F.drawRight(dst, t.ot || CD.state.name, 230, 132, P.ink);
-            if (t.status) F.draw(dst, 'STATUS: ' + CD.battle.STATUS_TEXT[t.status].toUpperCase(), 108, 144, P.red);
+            if (t.status) F.draw(dst, 'STATUS: ' + CD.battle.STATUS_TEXT[t.status].toUpperCase(), 108, 144, P.inkAlert);
           } else {
             F.draw(dst, 'MOVES', 108, 10, P.copperD);
             t.moves.forEach((m, j) => {
@@ -266,7 +266,7 @@
               F.draw(dst, m.name.toUpperCase(), 108, y, P.ink);
               typeChip(dst, 108, y + 11, mv.type);
               F.drawRight(dst, 'PP ' + m.pp + '/' + m.max, 230, y + 12, P.ink);
-              F.drawRight(dst, mv.cat === 'status' ? '---' : 'POW ' + mv.pow, 230, y, '#8a7a6a');
+              F.drawRight(dst, mv.cat === 'status' ? '---' : 'POW ' + mv.pow, 230, y, P.inkMuted);
             });
           }
         }, this.bornAt);
