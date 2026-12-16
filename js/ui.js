@@ -592,7 +592,7 @@ class UI {
 }
 
 class DialogueBox {
-    constructor() {
+    constructor(audio = null) {
         this.queue = [];
         this.currentIndex = 0;
         this.active = false;
@@ -600,6 +600,9 @@ class DialogueBox {
         this.charIndex = 0;
         this.textSpeed = 30; // Characters per second
         this.currentText = '';
+        this.audio = audio;
+        this.onBlip = null;
+        this._blipCharCount = 0;
     }
 
     show(dialogues, onComplete = null) {
@@ -615,6 +618,7 @@ class DialogueBox {
     startDialogue(dialogue) {
         this.charIndex = 0;
         this.currentText = '';
+        this._blipCharCount = 0;
         this.textSpeed = (dialogue && dialogue.speed) || 30;
         if (dialogue && dialogue.text) {
             const announcer = (typeof window !== 'undefined' && window.ConductedA11yAnnouncer) ||
@@ -631,8 +635,28 @@ class DialogueBox {
 
         const dialogue = this.getCurrentDialogue();
         if (dialogue && this.currentText.length < dialogue.text.length) {
+            const prevLen = this.currentText.length;
             this.charIndex += this.textSpeed * deltaTime;
-            this.currentText = dialogue.text.substring(0, Math.floor(this.charIndex));
+            const nextLen = Math.min(dialogue.text.length, Math.floor(this.charIndex));
+            this.currentText = dialogue.text.substring(0, nextLen);
+            if (nextLen > prevLen) {
+                let shouldBlip = false;
+                for (let i = prevLen; i < nextLen; i++) {
+                    if (!/\s/.test(dialogue.text[i])) {
+                        this._blipCharCount = (this._blipCharCount || 0) + 1;
+                        if (this._blipCharCount % 3 === 0) {
+                            shouldBlip = true;
+                        }
+                    }
+                }
+                if (shouldBlip) {
+                    if (typeof this.onBlip === 'function') {
+                        this.onBlip();
+                    } else if (this.audio && typeof this.audio.playSound === 'function') {
+                        this.audio.playSound('blip');
+                    }
+                }
+            }
         }
     }
 
