@@ -36,6 +36,7 @@ assets are ready.
 | `evolved` | Evolution completes | `src/data/music.js` |
 | `badge` | Badge awarded | `src/data/music.js` |
 | `item` | Item or move learned | `src/data/music.js` |
+| `champion` | Hall of Conductors induction | `src/data/music.js` |
 
 ## Sound effects
 

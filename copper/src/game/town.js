@@ -27,6 +27,107 @@
   }
 
   // ---------- depot ----------
+  const BAY_LAMPS = [[4, 10], [8, 10], [12, 10], [4, 14], [8, 14], [12, 14]];
+
+  function findHealerTile(npc) {
+    const m = CD.world && CD.state && CD.state.map ? CD.world.get(CD.state.map) : null;
+    if (!m) return null;
+    if (npc) {
+      const left = CD.world.cellAt(m, npc.x - 1, npc.y);
+      if (left && left.cell && left.cell.ch === 'H') return { x: npc.x - 1, y: npc.y };
+    }
+    const comp = CD.world.compile(m);
+    let best = null, bestDist = Infinity;
+    for (let y = 0; y < comp.h; y++) {
+      for (let x = 0; x < comp.w; x++) {
+        if (comp.cells[y * comp.w + x].ch !== 'H') continue;
+        const d = npc ? Math.abs(x - npc.x) + Math.abs(y - npc.y) : 0;
+        if (d < bestDist) { bestDist = d; best = { x, y }; }
+      }
+    }
+    return best;
+  }
+
+  class BayCeremony {
+    constructor(tile) {
+      this.tile = tile;
+      this.litCount = 0;
+      this.phase = 'dock';
+      this.healFrame = 0;
+      this.particles = [];
+    }
+    emitSteam(lampIdx) {
+      if (U.prefersReducedMotion() || !this.tile) return;
+      const pos = BAY_LAMPS[Math.max(0, Math.min(BAY_LAMPS.length - 1, lampIdx))];
+      const bx = this.tile.x * 16 + pos[0];
+      const by = this.tile.y * 16 - 4 + pos[1];
+      for (let k = 0; k < 3; k++) {
+        const life = 18 + k * 4;
+        this.particles.push({
+          x: bx + (k - 1) * 2,
+          y: by - 2,
+          vx: (k - 1) * 0.12,
+          vy: -0.28 - k * 0.05,
+          life,
+          maxLife: life,
+          size: k === 1 ? 2 : 1,
+        });
+      }
+    }
+    stepParticles() {
+      if (this.phase === 'heal') this.healFrame++;
+      if (U.prefersReducedMotion()) {
+        this.particles.length = 0;
+        return;
+      }
+      if (this.phase === 'heal' && this.litCount > 0 && this.healFrame % 12 === 1) {
+        this.emitSteam(Math.floor(this.healFrame / 12) % this.litCount);
+      }
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        if (--pt.life <= 0) this.particles.splice(i, 1);
+      }
+    }
+    tick() { this.stepParticles(); }
+    update() { this.stepParticles(); }
+    draw(s) {
+      if (!this.tile) return;
+      const cam = CD.ow && CD.ow.cam;
+      let camX = cam ? cam.x : 0;
+      let camY = cam ? cam.y : 0;
+      if (!cam && CD.overworld && CD.ow && CD.ow.player) {
+        const pp = CD.overworld.pixel(CD.ow.player);
+        camX = Math.round(pp.px - (CD.gfx.W / 2 - 8));
+        camY = Math.round(pp.py - (CD.gfx.H / 2 - 8));
+      }
+      const bx = this.tile.x * 16 - camX;
+      const by = this.tile.y * 16 - 4 - camY;
+      const reduced = U.prefersReducedMotion();
+      // Gentle < 2 Hz sine pulse during healing under full motion; static under reduced motion.
+      const pulse = (!reduced && this.phase === 'heal') ? (0.5 + 0.5 * Math.sin(this.healFrame * 0.2)) : 0;
+      const haloAlpha = reduced ? 0.4 : (this.phase === 'heal' ? 0.25 + pulse * 0.45 : 0.42);
+      const coreColor = (!reduced && this.phase === 'heal' && pulse > 0.55) ? '#ffffff' : '#fff4b8';
+      const lit = Math.min(BAY_LAMPS.length, this.litCount);
+      for (let i = 0; i < lit; i++) {
+        const [lx, ly] = BAY_LAMPS[i];
+        s.ellipseA(bx + lx, by + ly, 2.5, 2.5, '#f8d888', haloAlpha);
+        s.ellipse(bx + lx, by + ly, 1.5, 1.5, coreColor);
+      }
+      if (lit > 0) {
+        const barCol = (!reduced && this.phase === 'heal' && pulse > 0.5) ? '#d8fff0' : '#a8f0c8';
+        s.fill(bx + 4, by + 2, 8, 3, barCol);
+      }
+      if (!reduced) {
+        for (const pt of this.particles) {
+          const a = Math.max(0.15, Math.min(0.85, pt.life / pt.maxLife));
+          s.fillA(Math.round(pt.x - camX), Math.round(pt.y - camY), pt.size, pt.size, '#f4f2ec', a);
+        }
+      }
+    }
+  }
+
   function* nurse(npc, here) {
     const S = t => U.say(t, { speaker: 'DEPOT' });
     yield* S('Welcome to the Train Depot! We service tired trains back to full steam.');
@@ -35,9 +136,29 @@
     yield* S("Okay, I'll take your trains for a moment.");
     npc.dir = 'left';
     CD.audio.music(null);
-    CD.audio.jingle('heal', CD.world.get(CD.state.map).music);
-    for (let i = 0; i < CD.state.party.length; i++) { CD.audio.sfx('steam'); yield* E.wait(14); }
-    yield* E.wait(Math.round(CD.audio.jingleSeconds('heal') * 60));
+    const tile = findHealerTile(npc);
+    const bay = tile ? new BayCeremony(tile) : null;
+    if (bay) E.push(bay);
+    try {
+      const count = CD.state.party.length;
+      for (let i = 0; i < count; i++) {
+        if (bay) {
+          bay.litCount = Math.min(BAY_LAMPS.length, i + 1);
+          bay.emitSteam(i);
+        }
+        CD.audio.sfx('steam');
+        yield* E.wait(14);
+      }
+      if (count > 0) yield* E.wait(16);
+      if (bay) {
+        bay.phase = 'heal';
+        bay.healFrame = 0;
+      }
+      CD.audio.jingle('heal', CD.world.get(CD.state.map).music);
+      yield* E.wait(Math.max(1, Math.round(CD.audio.jingleSeconds('heal') * 60)));
+    } finally {
+      if (bay) E.remove(bay);
+    }
     for (const t of CD.state.party) T.heal(t);
     CD.state.lastHeal = here;
     npc.dir = 'down';
@@ -270,5 +391,5 @@
     }
   }
 
-  CD.town = { spend, buy, sell, nurse, storage, mart, ShopList, BoxList, Qty };
+  CD.town = { spend, buy, sell, nurse, storage, mart, ShopList, BoxList, Qty, BayCeremony };
 })(window.CD);

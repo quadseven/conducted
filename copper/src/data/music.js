@@ -243,4 +243,10 @@
     'v7 @0 q6 o4 b8 >c8 d8 g4 d8 g8 b4 r4',
     'v12 @3 q7 o3 g4 d4 g4 g4',
   ] });
+  CD.audio.define('champion', { bpm: 132, loop: false, ch: [
+    'v11 @1 q7 o5 d8 f+8 a8 >d4.< c+8 d8 e4 d8 c+8< b8 >c+8 d8 e8 f+4 d4 d2',
+    'v8 @0 q7 o4 f+8 a8 >d8 f+4.< e8 f+8 g4 f+8 e8 d8 e8 f+8 g8 a4 f+4 f+2',
+    'v12 @3 q7 o3 d4 a4 d4 a4 g4 a4 b4 a4 d4 a4 d2',
+    'v7 k8 h8 s8 h8 k8 h8 s8 s16 s16 k8 h8 s8 h8 k8 h8 s8 h8 k8 h8 s8 h8 x2',
+  ] });
 })(window.CD);

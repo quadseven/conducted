@@ -191,21 +191,54 @@
   let want = null;      // id of the song that should be playing (kept even while locked/headless)
   let resumeAfterJingle = null;
   const LOOKAHEAD = 0.22;
+  const SWITCH_FADE = 0.08;
+  const RESUME_FADE = 0.14;
 
-  function startSong(id, fromUnlock) {
+  function rampGain(param, from, to, startTime, endTime) {
+    if (
+      ctx &&
+      typeof ctx.currentTime === 'number' &&
+      param &&
+      typeof param.setValueAtTime === 'function' &&
+      typeof param.linearRampToValueAtTime === 'function'
+    ) {
+      if (typeof param.cancelScheduledValues === 'function') param.cancelScheduledValues(startTime);
+      param.setValueAtTime(from, startTime);
+      param.linearRampToValueAtTime(to, endTime);
+    } else if (param) {
+      param.value = to;
+    }
+  }
+
+  function startSong(id, opts) {
     if (!ctx || !unlocked) return;
     const song = songs[id]; if (!song) return;
-    if (cur) stopCur(0.12);
-    const gain = ctx.createGain(); gain.gain.value = 1; gain.connect(musicBus);
-    cur = { song, gain, start: ctx.currentTime + 0.06, cursors: song.chans.map(() => ({ i: 0, base: 0 })), ended: false };
-    if (fromUnlock) cur.start = ctx.currentTime + 0.05;
+    const fromUnlock = typeof opts === 'boolean' ? opts : !!(opts && opts.fromUnlock);
+    const fadeIn = (opts && typeof opts === 'object' && opts.fadeIn > 0) ? opts.fadeIn : 0;
+    const fadeOut = cur ? stopCur(SWITCH_FADE) : 0;
+    const gain = ctx.createGain();
+    gain.connect(musicBus);
+    const now = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+    const leadIn = fromUnlock ? 0.05 : 0.06;
+    const startAt = now + (fadeOut > 0 ? fadeOut + 0.01 : leadIn);
+    if (fadeIn > 0) {
+      gain.gain.value = 0;
+      rampGain(gain.gain, 0, 1, startAt, startAt + fadeIn);
+    } else {
+      gain.gain.value = 1;
+    }
+    cur = { song, gain, start: startAt, cursors: song.chans.map(() => ({ i: 0, base: 0 })), ended: false };
   }
   function stopCur(fade) {
-    if (!cur) return;
+    if (!cur) return 0;
     const g = cur.gain;
-    g.gain.setTargetAtTime(0, ctx.currentTime, fade || 0.05);
-    setTimeout(() => g.disconnect(), 800);
+    const dur = Math.max(0, fade === undefined ? 0.05 : fade);
+    const now = ctx && typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+    const startVal = g && g.gain && typeof g.gain.value === 'number' ? g.gain.value : 1;
+    if (g && g.gain) rampGain(g.gain, startVal, 0, now, now + dur);
+    setTimeout(() => { if (g && typeof g.disconnect === 'function') g.disconnect(); }, Math.max(800, Math.ceil(dur * 1000) + 40));
     cur = null;
+    return dur;
   }
   function pump() {
     if (!ctx || !cur) return;
@@ -237,7 +270,7 @@
       cur.ended = true;
       const endAt = cur.start + Math.max(...cur.song.chans.map(c => c.len)) * spb;
       const me = cur;
-      setTimeout(() => { if (cur === me) { stopCur(0.05); if (resumeAfterJingle) { const r = resumeAfterJingle; resumeAfterJingle = null; want = r; startSong(r); } } }, Math.max(0, (endAt - ctx.currentTime) * 1000));
+      setTimeout(() => { if (cur === me) { stopCur(0.05); if (resumeAfterJingle) { const r = resumeAfterJingle; resumeAfterJingle = null; want = r; startSong(r, { fadeIn: RESUME_FADE }); } } }, Math.max(0, (endAt - ctx.currentTime) * 1000));
     }
   }
 
