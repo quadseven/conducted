@@ -906,16 +906,24 @@
         });
     }
 
-    function createPanelButton(act, label, visibleKey, initialCue, fn) {
+    function createPanelButton(act, srPrefix, visibleKey, initialCue, fn) {
         const b = document.createElement('button');
         b.setAttribute('type', 'button');
         b.setAttribute('data-act', act);
-        b.setAttribute('aria-label', label);
         b.setAttribute('aria-pressed', 'false');
+        const sr = document.createElement('span');
+        sr.setAttribute('class', 'sr-only');
+        if (sr.classList) sr.classList.add('sr-only');
+        sr.textContent = srPrefix;
         const cue = document.createElement('small');
         cue.setAttribute('data-state', '');
         cue.textContent = initialCue;
-        b.textContent = visibleKey + ' ';
+        b.appendChild(sr);
+        if (typeof document.createTextNode === 'function') {
+            b.appendChild(document.createTextNode(visibleKey + ' '));
+        } else {
+            b.textContent = visibleKey + ' ';
+        }
         b.appendChild(cue);
         bindImmediateButton(b, fn);
         return b;
@@ -932,12 +940,12 @@
         panelButtons = [];
         for (const t of layout.switches) {
             const num = t.sw.id.slice(1);
-            const btn = createPanelButton('points-' + num, 'Points ' + num, num, 'STR', () => throwPoints(t.sw.id));
+            const btn = createPanelButton('points-' + num, 'Points ', num, 'STR', () => throwPoints(t.sw.id));
             panelEl.appendChild(btn);
             panelButtons.push(btn);
         }
         for (const g of layout.gates) {
-            const btn = createPanelButton('gate-' + g.id, 'Gate ' + g.id, g.id, 'OPEN', () => gate(g.id));
+            const btn = createPanelButton('gate-' + g.id, 'Gate ', g.id, 'OPEN', () => gate(g.id));
             panelEl.appendChild(btn);
             panelButtons.push(btn);
         }
