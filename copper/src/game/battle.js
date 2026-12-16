@@ -148,7 +148,7 @@
           const at = act(s);
           const d = Math.max(1, Math.floor(Math.floor(Math.floor(2 * at.level / 5 + 2) * 40 * statFor(s, 'atk') / statFor(s, 'def')) / 50) + 2);
           ev.push({ t: 'text', s: 'It hurt itself in its confusion!' });
-          ev.push({ t: 'shake', side: si });
+          ev.push({ t: 'hit', side: si, eff: 1, crit: false });
           hit(ev, b, si, d);
           return false;
         }

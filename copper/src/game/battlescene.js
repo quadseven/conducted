@@ -367,34 +367,57 @@
     for (let i = 1; i <= frames; i++) {
       const p = i / frames;
       t.hp = from + delta * (1 - Math.pow(1 - p, 3));
-      if (delta < 0 && (i - 1) % tickEvery === 0) CD.audio.sfx('hptick');
+      if (delta < 0 && (i - 1) % tickEvery === 0) CD.audio.sfx('hptick', -Math.round(p * 30));
       yield;
     }
     t.hp = to;
     if (si === 0 && to > 0 && to <= max / 5) CD.audio.sfx('lowhp');
     announceSettledHp(sc, si, to, max);
   }
-  function* playFx(sc, animName, si, type, damaging) {
-    if (!battleAnimsOn()) return;
+  function* playFx(sc, animName, si, type, damaging, pow) {
     const anim = CD.vfx.get(animName);
+    if (!battleAnimsOn()) {
+      if (anim && anim.sfx) CD.audio.sfx(anim.sfx);
+      return;
+    }
     const a = sc.pos(si), b = sc.pos(1 - si);
     const c = { a, b, dir: si === 0 ? 1 : -1, col: CD.typeColor[type] || '#ffffff' };
     sc.fx = { anim, f: 0, c };
     const spr = sc.spr[si];
+    const tgt = sc.spr ? sc.spr[1 - si] : null;
     const lunge = anim.lunge || (damaging ? 'default' : null);
     const reduced = U.prefersReducedMotion();
-    for (let f = 0; f < anim.len; f++) {
-      sc.fx.f = f;
-      if (lunge) {
-        const k = lunge === 'dash' ? 16 : lunge === 'tackle' ? 10 : 8;
-        const q = f < 6 ? f / 6 : f < 12 ? 1 - (f - 6) / 6 : 0;
-        spr.x = Math.round(c.dir * k * q);
+    const sfxAt = anim.sfxFrame ? Math.min(anim.len - 1, Math.max(0, anim.sfxFrame)) : 0;
+    const power = typeof pow === 'number' && pow > 0 ? pow : 0;
+    const powShake = power >= 100 ? 3 : power >= 80 ? 2 : 0;
+    const shake = Math.max(anim.shake || 0, powShake);
+    const flashPeak = !reduced && anim.flash > 0 ? Math.min(0.45, anim.flash * 0.15) : 0;
+    const flashStart = Math.min(8, Math.floor(anim.len / 3));
+    const flashLen = Math.max(4, Math.min(8, anim.len - flashStart));
+    try {
+      for (let f = 0; f < anim.len; f++) {
+        sc.fx.f = f;
+        if (anim.sfx && f === sfxAt) CD.audio.sfx(anim.sfx);
+        if (lunge) {
+          const k = lunge === 'dash' ? 16 : lunge === 'tackle' ? 10 : 8;
+          const q = f < 6 ? f / 6 : f < 12 ? 1 - (f - 6) / 6 : 0;
+          spr.x = Math.round(c.dir * k * q);
+        }
+        if (!reduced && shake && f > 6) sc.shake = shake;
+        if (flashPeak > 0 && tgt) {
+          const df = f - flashStart;
+          tgt.flash = df >= 0 && df < flashLen ? flashPeak * (1 - df / flashLen) : 0;
+        }
+        CD.fx.flash = 0;
+        yield;
       }
-      if (!reduced && anim.shake && f > 6) sc.shake = anim.shake;
+    } finally {
+      spr.x = 0;
+      if (tgt && flashPeak > 0) tgt.flash = 0;
+      sc.shake = 0;
+      sc.fx = null;
       CD.fx.flash = 0;
-      yield;
     }
-    spr.x = 0; sc.shake = 0; sc.fx = null; CD.fx.flash = 0;
   }
   function* playHit(sc, ev) {
     const spr = sc.spr[ev.side];
@@ -558,7 +581,8 @@
       else if (ev.t === 'move') {
         const mv = ev.move && CD.moves.get(ev.move);
         const damaging = ev.cat ? ev.cat !== 'status' : (mv ? mv.cat !== 'status' : false);
-        yield* playFx(sc, ev.anim, ev.side, ev.type, damaging);
+        const pow = ev.pow !== undefined ? ev.pow : (mv ? mv.pow : 0);
+        yield* playFx(sc, ev.anim, ev.side, ev.type, damaging, pow);
       } else if (ev.t === 'hit') yield* playHit(sc, ev);
       else if (ev.t === 'miss') yield* playMiss(sc, ev.side);
       else if (ev.t === 'hp') yield* hpTo(sc, ev.side, ev.to);
