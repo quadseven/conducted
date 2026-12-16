@@ -71,7 +71,7 @@
     for (const [cx, cy] of [[x + 1, y + 1], [x + w - 2, y + 1], [x + 1, y + h - 2], [x + w - 2, y + h - 2]]) s.px(cx, cy, P.brassL);
   }
   function cursor(s, x, y, blink) {
-    if (blink && (CD.frame >> 4) % 2) return;
+    if (blink && !prefersReducedMotion() && (CD.frame >> 4) % 2) return;
     F.draw(s, '\x01', x, y, P.ink);
   }
 
@@ -186,13 +186,17 @@
     }
     // Pixels the box still sits from its resting place: below for a bottom box, above for a top one
     offset() {
+      if (prefersReducedMotion()) return 0;
       const away = this.top ? -(this.pos.y + BOX.h) : CD.gfx.H - this.pos.y;
       return Math.round(away * (1 - easeOut(this.opened / DIALOG.openFrames)));
     }
     pageText() { return this.lines.slice(this.page * 2, this.page * 2 + 2); }
     typed() { return this.shown >= this.pageText().join('').length; }
     update(active) {
-      if (this.opened < DIALOG.openFrames) { this.opened++; return; }
+      if (this.opened < DIALOG.openFrames) {
+        if (prefersReducedMotion()) { this.opened = DIALOG.openFrames; }
+        else { this.opened++; return; }
+      }
       const total = this.pageText().join('').length;
       if (this.shown < total) {
         const spd = TEXT_SPEED[this.speed || textSpeed()];
@@ -225,7 +229,7 @@
       });
       if (this.typed() && !this.autoClose) {
         const more = (this.page + 1) * 2 < this.lines.length;
-        const bob = (CD.frame >> 3) % 2;
+        const bob = prefersReducedMotion() ? 0 : (CD.frame >> 3) % 2;
         // the down triangle is the "A to continue" prompt; its glyph is 5px wide
         if (more || !this.keepOpen) F.draw(s, '\x02', x + BOX.w - INSET - 5, y + BOX.h - 12 + bob, P.copperD);
       }
@@ -278,7 +282,7 @@
       this.done = false;
     }
     arrived(bornAt) {
-      if (!this.animate || this.openFrames <= 0) return 1;
+      if (!this.animate || this.openFrames <= 0 || prefersReducedMotion()) return 1;
       const b = bornAt !== undefined ? bornAt : this.bornAt;
       return Math.max(0, Math.min(1, (CD.frame - b) / this.openFrames));
     }
@@ -289,11 +293,11 @@
       if (this.closing) return;
       this.closing = true;
       this.closeStart = CD.frame;
-      if (!this.animate || this.closeFrames <= 0) this.done = true;
+      if (!this.animate || this.closeFrames <= 0 || prefersReducedMotion()) this.done = true;
     }
     stepClose() {
       if (!this.closing) return false;
-      if (!this.animate || this.closeFrames <= 0 || (CD.frame - this.closeStart) >= this.closeFrames) {
+      if (!this.animate || this.closeFrames <= 0 || prefersReducedMotion() || (CD.frame - this.closeStart) >= this.closeFrames) {
         this.done = true;
         return true;
       }
@@ -301,7 +305,7 @@
     }
     closeProgress() {
       if (!this.closing) return 0;
-      if (this.closeFrames <= 0) return 1;
+      if (!this.animate || this.closeFrames <= 0 || prefersReducedMotion()) return 1;
       return Math.max(0, Math.min(1, (CD.frame - this.closeStart) / this.closeFrames));
     }
     draw(s, x, y, w, h, drawFn, bornAt) {
@@ -354,10 +358,8 @@
     }
     aim(x, y) {
       if (y === undefined) y = 0;
-      if (Math.abs(x - this.x) > 1 || Math.abs(y - this.y) > 1) {
-        this.fx = this.tx = this.x = x;
-        this.fy = this.ty = this.y = y;
-        this.t = 1;
+      if (prefersReducedMotion() || Math.abs(x - this.x) > 1 || Math.abs(y - this.y) > 1) {
+        this.snap(x, y);
       } else {
         this.fx = this.x; this.tx = x;
         this.fy = this.y; this.ty = y;
@@ -372,6 +374,10 @@
     }
     update() {
       if (this.t < 1) {
+        if (prefersReducedMotion()) {
+          this.snap(this.tx, this.ty);
+          return;
+        }
         this.t = Math.min(1, this.t + 1 / this.frames);
         const p = easeOut(this.t);
         this.x = this.fx + (this.tx - this.fx) * p;
