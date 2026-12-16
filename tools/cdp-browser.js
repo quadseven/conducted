@@ -483,6 +483,43 @@ function createWaitForFunction(evaluate, deps = {}) {
   };
 }
 
+function createCloseHandler(getState, deps = {}) {
+  const terminate = typeof deps.terminateProcess === 'function' ? deps.terminateProcess : terminateProcess;
+  const removeDir = typeof deps.removeDirSafe === 'function' ? deps.removeDirSafe : removeDirSafe;
+  let cleaned = false;
+
+  return async function close() {
+    if (cleaned) return;
+    cleaned = true;
+    const { cdp, child, server, userDataDir } = getState();
+    const browserErrors = [];
+    const serverErrors = [];
+
+    const browserTeardown = (async () => {
+      if (cdp) {
+        try { await cdp.close(); } catch (err) { browserErrors.push(err); }
+      }
+      if (child) {
+        try { await terminate(child); } catch (err) { browserErrors.push(err); }
+      }
+      if (userDataDir) {
+        try { await removeDir(userDataDir); } catch (err) { browserErrors.push(err); }
+      }
+    })();
+
+    const serverTeardown = server
+      ? Promise.resolve().then(() => server.close()).catch(err => { serverErrors.push(err); })
+      : Promise.resolve();
+
+    await Promise.all([browserTeardown, serverTeardown]);
+
+    const errors = browserErrors.concat(serverErrors);
+    if (errors.length) {
+      throw errors[0];
+    }
+  };
+}
+
 async function launchBrowser(options = {}) {
   const rootDir = path.resolve(options.rootDir || path.join(__dirname, '..'));
   const timeoutMs = options.timeoutMs || 15000;
@@ -495,28 +532,8 @@ async function launchBrowser(options = {}) {
   let userDataDir = null;
   let child = null;
   let cdp = null;
-  let cleaned = false;
 
-  async function close() {
-    if (cleaned) return;
-    cleaned = true;
-    const errors = [];
-    if (cdp) {
-      try { await cdp.close(); } catch (err) { errors.push(err); }
-    }
-    if (child) {
-      try { await terminateProcess(child); } catch (err) { errors.push(err); }
-    }
-    if (server) {
-      try { await server.close(); } catch (err) { errors.push(err); }
-    }
-    if (userDataDir) {
-      try { await removeDirSafe(userDataDir); } catch (err) { errors.push(err); }
-    }
-    if (errors.length) {
-      throw errors[0];
-    }
-  }
+  const close = createCloseHandler(() => ({ cdp, child, server, userDataDir }));
 
   try {
     server = await startStaticServer(rootDir);
@@ -639,6 +656,7 @@ async function launchBrowser(options = {}) {
 
 module.exports = {
   DEFAULT_POLL_INTERVAL_MS,
+  createCloseHandler,
   createWaitForFunction,
   findChromeBinary,
   resolveChromeOrSkip,
