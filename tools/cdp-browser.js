@@ -486,37 +486,39 @@ function createWaitForFunction(evaluate, deps = {}) {
 function createCloseHandler(getState, deps = {}) {
   const terminate = typeof deps.terminateProcess === 'function' ? deps.terminateProcess : terminateProcess;
   const removeDir = typeof deps.removeDirSafe === 'function' ? deps.removeDirSafe : removeDirSafe;
-  let cleaned = false;
+  let closePromise = null;
 
-  return async function close() {
-    if (cleaned) return;
-    cleaned = true;
-    const { cdp, child, server, userDataDir } = getState();
-    const browserErrors = [];
-    const serverErrors = [];
+  return function close() {
+    if (closePromise) return closePromise;
+    closePromise = (async () => {
+      const { cdp, child, server, userDataDir } = getState();
+      const browserErrors = [];
+      const serverErrors = [];
 
-    const browserTeardown = (async () => {
-      if (cdp) {
-        try { await cdp.close(); } catch (err) { browserErrors.push(err); }
-      }
-      if (child) {
-        try { await terminate(child); } catch (err) { browserErrors.push(err); }
-      }
-      if (userDataDir) {
-        try { await removeDir(userDataDir); } catch (err) { browserErrors.push(err); }
+      const browserTeardown = (async () => {
+        if (cdp) {
+          try { await cdp.close(); } catch (err) { browserErrors.push(err); }
+        }
+        if (child) {
+          try { await terminate(child); } catch (err) { browserErrors.push(err); }
+        }
+        if (userDataDir) {
+          try { await removeDir(userDataDir); } catch (err) { browserErrors.push(err); }
+        }
+      })();
+
+      const serverTeardown = server
+        ? Promise.resolve().then(() => server.close()).catch(err => { serverErrors.push(err); })
+        : Promise.resolve();
+
+      await Promise.all([browserTeardown, serverTeardown]);
+
+      const errors = browserErrors.concat(serverErrors);
+      if (errors.length) {
+        throw errors[0];
       }
     })();
-
-    const serverTeardown = server
-      ? Promise.resolve().then(() => server.close()).catch(err => { serverErrors.push(err); })
-      : Promise.resolve();
-
-    await Promise.all([browserTeardown, serverTeardown]);
-
-    const errors = browserErrors.concat(serverErrors);
-    if (errors.length) {
-      throw errors[0];
-    }
+    return closePromise;
   };
 }
 

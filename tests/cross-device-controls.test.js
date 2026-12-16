@@ -363,25 +363,56 @@ async function testBrowserCloseTeardown() {
       }
     );
 
-    const closePromise = close();
+    const firstClose = close();
+    let secondCloseResolved = false;
+    const secondClose = close().then(() => {
+      secondCloseResolved = true;
+    });
+
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(serverStartedWhileTerminating, true, 'server.close() must run concurrently with browser shutdown');
     assert.equal(events.includes('removeDir:done'), false, 'removeDirSafe must wait for terminateProcess');
+    assert.equal(
+      secondCloseResolved,
+      false,
+      'concurrent second close() call must not resolve before in-flight teardown completes'
+    );
 
     releaseTerminate();
-    await closePromise;
+    await Promise.all([firstClose, secondClose]);
 
+    assert.equal(secondCloseResolved, true, 'concurrent second close() call must resolve once teardown completes');
     assert.ok(events.includes('server:end'), 'server.close() must complete');
     assert.ok(events.includes('removeDir:done'), 'removeDirSafe must complete');
     assert.ok(
       events.indexOf('terminate:end') < events.indexOf('removeDir:done'),
       'removeDirSafe must complete after terminateProcess'
     );
+    assert.equal(
+      events.filter(e => e === 'cdp:start').length,
+      1,
+      'concurrent close() calls must only invoke cdp.close() once'
+    );
+    assert.equal(
+      events.filter(e => e === 'terminate:start').length,
+      1,
+      'concurrent close() calls must only invoke terminateProcess once'
+    );
+    assert.equal(
+      events.filter(e => e === 'removeDir:done').length,
+      1,
+      'concurrent close() calls must only invoke removeDirSafe once'
+    );
+    assert.equal(
+      events.filter(e => e === 'server:start').length,
+      1,
+      'concurrent close() calls must only invoke server.close() once'
+    );
 
-    // Calling close() a second time must be a no-op (idempotent).
+    // Calling close() again after completion must be a no-op (idempotent).
     const countAfterFirst = events.length;
     await close();
-    assert.equal(events.length, countAfterFirst, 'second close() call must be idempotent');
+    assert.equal(events.length, countAfterFirst, 'subsequent close() call must be idempotent');
   }
 
   // 2. First-error reporting is preserved while all remaining cleanup steps still run.
@@ -425,7 +456,13 @@ async function testBrowserCloseTeardown() {
     assert.ok(events.includes('terminate'), 'terminateProcess must still run after cdp.close() error');
     assert.ok(events.includes('removeDir'), 'removeDirSafe must still run after cdp.close() error');
     assert.ok(events.includes('server'), 'server.close() must still run after cdp.close() error');
-    await close();
+    const countAfterErr = events.length;
+    await assert.rejects(
+      () => close(),
+      err => err === cdpErr,
+      'subsequent close() call should return the same settled promise without re-running teardown'
+    );
+    assert.equal(events.length, countAfterErr, 'subsequent close() call must not re-run teardown');
   }
 }
 
