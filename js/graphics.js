@@ -13,6 +13,123 @@ const BattleGraphics = {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
+  },
+
+  drawParticles(ctx, particles, reducedMotion = false) {
+    if (!ctx || !Array.isArray(particles) || particles.length === 0) return;
+    ctx.save();
+    for (const p of particles) {
+      if (!p || p.life <= 0) continue;
+      const ratio = p.maxLife > 0 ? Math.max(0, Math.min(1, p.life / p.maxLife)) : 1;
+      const alpha = reducedMotion ? Math.min(0.75, ratio * 0.75) : ratio;
+      const px = Math.round(reducedMotion ? (p.staticX ?? p.x) : p.x);
+      const py = Math.round(reducedMotion ? (p.staticY ?? p.y) : p.y);
+      const size = Math.max(2, p.size || 5);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color || '#fff4b5';
+      if (p.shape === 'sparkle') {
+        const half = Math.max(1, Math.floor(size / 2));
+        ctx.fillRect(px - size, py - half, size * 2, Math.max(2, half));
+        ctx.fillRect(px - half, py - size, Math.max(2, half), size * 2);
+      } else if (p.shape === 'chevron_up' || p.shape === 'chevron_down') {
+        const dir = p.shape === 'chevron_up' ? -1 : 1;
+        ctx.strokeStyle = p.color || '#76e0ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px - size, py - dir * size * 0.4);
+        ctx.lineTo(px, py + dir * size * 0.6);
+        ctx.lineTo(px + size, py - dir * size * 0.4);
+        ctx.stroke();
+      } else if (p.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(px, py, size * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(px - Math.floor(size / 2), py - Math.floor(size / 2), size, size);
+      }
+    }
+    ctx.restore();
+  },
+
+  drawTrainball(ctx, x, y, options = {}) {
+    if (!ctx) return;
+    const radius = options.radius || 14;
+    const angle = options.angle || 0;
+    const alpha = options.alpha !== undefined ? options.alpha : 1;
+    const glow = options.glow || 0;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.translate(Math.round(x), Math.round(y));
+    if (angle && typeof ctx.rotate === 'function') ctx.rotate(angle);
+
+    if (glow > 0) {
+      ctx.fillStyle = `rgba(255, 238, 150, ${Math.min(0.45, glow * 0.45)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Outer casing
+    ctx.fillStyle = '#0c171c';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Lower cream shell
+    ctx.fillStyle = '#f1e5c4';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Upper crimson shell
+    ctx.fillStyle = '#c43e35';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Center brass/iron band
+    ctx.fillStyle = '#142328';
+    ctx.fillRect(-radius, -3, radius * 2, 6);
+    ctx.fillStyle = '#d9a33f';
+    ctx.fillRect(-radius, -1, radius * 2, 2);
+
+    // Center clasp button
+    ctx.fillStyle = '#0c171c';
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(4, Math.round(radius * 0.34)), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = options.caught ? '#79e28c' : '#fff5cf';
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(2, Math.round(radius * 0.2)), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  },
+
+  drawImpactRing(ctx, x, y, options = {}) {
+    if (!ctx) return;
+    const progress = Math.max(0, Math.min(1, options.progress || 0));
+    const tier = options.tier || 'normal';
+    const reducedMotion = !!options.reducedMotion;
+    const baseRadius = tier === 'crit' ? 42 : tier === 'super' ? 36 : tier === 'resist' ? 18 : 26;
+    const radius = reducedMotion ? baseRadius * 0.75 : baseRadius * (0.45 + progress * 0.9);
+    const alpha = Math.max(0, (1 - progress) * (reducedMotion ? 0.55 : 0.85));
+    if (alpha <= 0) return;
+
+    const color = options.color || (
+      tier === 'crit' ? '#fff4a3'
+      : tier === 'super' ? '#ffcf5c'
+      : tier === 'resist' ? '#8ea6b5'
+      : '#ffe68a'
+    );
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = tier === 'crit' ? 5 : tier === 'super' ? 4 : 2.5;
+    ctx.beginPath();
+    ctx.arc(Math.round(x), Math.round(y), Math.round(radius), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 };
 

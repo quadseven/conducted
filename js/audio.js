@@ -71,8 +71,8 @@ class AudioManager {
         source.start();
     }
 
-    playSound(name) {
-        const sounds = {
+    getSoundMap() {
+        return {
             select: () => { this.tone(659, 0.05); this.tone(988, 0.06, "square", 0.2, 0.05); },
             cancel: () => this.tone(196, 0.12, "square", 0.2),
             cursor: () => this.tone(523, 0.035, "square", 0.14),
@@ -81,12 +81,93 @@ class AudioManager {
             encounter: () => [392, 523, 659, 784].forEach((note, i) => this.tone(note, 0.07, "square", 0.18, i * 0.055)),
             step: () => this.noise(0.025, 0.08),
             hit: () => { this.noise(0.12, 0.25); this.tone(110, 0.12, "sawtooth", 0.18); },
+            hit_super: () => {
+                this.noise(0.14, 0.28);
+                this.tone(220, 0.07, "sawtooth", 0.2, 0);
+                this.tone(392, 0.08, "square", 0.2, 0.05);
+                this.tone(587, 0.12, "square", 0.22, 0.1);
+            },
+            hit_resist: () => {
+                this.noise(0.06, 0.12);
+                this.tone(147, 0.07, "triangle", 0.15, 0);
+                this.tone(110, 0.09, "triangle", 0.12, 0.05);
+            },
+            hit_crit: () => {
+                this.noise(0.16, 0.3);
+                this.tone(185, 0.08, "sawtooth", 0.24, 0);
+                this.tone(659, 0.07, "square", 0.22, 0.04);
+                this.tone(988, 0.13, "square", 0.22, 0.09);
+            },
+            miss: () => {
+                this.noise(0.1, 0.13);
+                this.tone(440, 0.06, "triangle", 0.13, 0);
+                this.tone(277, 0.09, "triangle", 0.1, 0.05);
+            },
+            recoil: () => {
+                this.noise(0.11, 0.22);
+                this.tone(98, 0.09, "sawtooth", 0.19, 0);
+                this.tone(73, 0.11, "sawtooth", 0.16, 0.06);
+            },
+            faint: () => {
+                [392, 330, 262, 165].forEach((note, i) => this.tone(note, 0.11, "sawtooth", 0.18, i * 0.085));
+            },
+            status_inflict: () => {
+                [311, 277, 233].forEach((note, i) => this.tone(note, 0.09, "sawtooth", 0.15, i * 0.07));
+            },
+            status_tick: () => {
+                this.noise(0.06, 0.12);
+                this.tone(196, 0.06, "sawtooth", 0.15, 0);
+                this.tone(147, 0.08, "sawtooth", 0.14, 0.055);
+            },
+            stat_up: () => {
+                [392, 523, 659].forEach((note, i) => this.tone(note, 0.08, "triangle", 0.18, i * 0.065));
+            },
+            stat_down: () => {
+                [494, 370, 277].forEach((note, i) => this.tone(note, 0.08, "triangle", 0.18, i * 0.065));
+            },
+            item_cure: () => {
+                [523, 659, 784, 988].forEach((note, i) => this.tone(note, 0.09, "triangle", 0.18, i * 0.075));
+            },
+            pp_restore: () => {
+                [440, 554, 659, 880].forEach((note, i) => this.tone(note, 0.1, "sine", 0.18, i * 0.07));
+            },
+            switch_in: () => {
+                this.noise(0.06, 0.14);
+                this.tone(165, 0.07, "square", 0.15, 0);
+                this.tone(587, 0.08, "triangle", 0.16, 0.06);
+                this.tone(784, 0.11, "triangle", 0.16, 0.13);
+            },
+            flee: () => {
+                this.noise(0.09, 0.14);
+                [330, 440, 587].forEach((note, i) => this.tone(note, 0.06, "triangle", 0.15, i * 0.045));
+            },
+            ball_throw: () => {
+                this.noise(0.08, 0.12);
+                [294, 440, 587].forEach((note, i) => this.tone(note, 0.06, "sine", 0.15, i * 0.045));
+            },
+            ball_wobble: () => {
+                this.noise(0.03, 0.12);
+                this.tone(330, 0.05, "square", 0.14, 0);
+                this.tone(247, 0.06, "triangle", 0.12, 0.045);
+            },
+            ball_breakout: () => {
+                this.noise(0.14, 0.24);
+                [523, 311, 196].forEach((note, i) => this.tone(note, 0.07, "sawtooth", 0.18, i * 0.045));
+            },
             whistle: () => { this.tone(880, 0.2, "square", 0.18); this.tone(1175, 0.35, "square", 0.16, 0.18); },
             catch: () => [523, 659, 784, 1047].forEach((note, i) => this.tone(note, 0.12, "square", 0.16, i * 0.1)),
             levelup: () => [523, 659, 784, 1047, 1319].forEach((note, i) => this.tone(note, 0.14, "square", 0.18, i * 0.09)),
             heal: () => [392, 494, 587, 784].forEach((note, i) => this.tone(note, 0.18, "triangle", 0.2, i * 0.12)),
             chug: () => { this.noise(0.05, 0.16); this.tone(82, 0.06, "square", 0.14); }
         };
+    }
+
+    hasSound(name) {
+        return Object.prototype.hasOwnProperty.call(this.getSoundMap(), name);
+    }
+
+    playSound(name) {
+        const sounds = this.getSoundMap();
         (sounds[name] || sounds.select)();
     }
 

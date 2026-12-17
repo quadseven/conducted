@@ -20,6 +20,8 @@ const EVOLUTION_SECONDS = 2.4;
 const EVOLUTION_SWAPS = 6;
 // Minimum interval between capture shake pulses (2.0 Hz, strictly < 3 Hz).
 const CAPTURE_SHAKE_DELAY = 0.5;
+// Minimum interval between staggered multi-hit beats (~2.78 Hz, strictly < 3 Hz).
+const MULTI_HIT_DELAY = 0.36;
 
 function prefersReducedMotion(win) {
     const target = win !== undefined ? win : (typeof window !== 'undefined' ? window : null);
@@ -115,6 +117,12 @@ class Battle {
         this.expTrain = null;
         this.hpDisplay.set(this.playerActive, this.playerActive.currentHP);
         this.hpDisplay.set(this.enemyActive, this.enemyActive.currentHP);
+
+        const FeedbackClass = (typeof BattleFeedback !== 'undefined' && BattleFeedback)
+            || (typeof window !== 'undefined' && window.BattleFeedback)
+            || (typeof globalThis !== 'undefined' && globalThis.BattleFeedback)
+            || (typeof require === 'function' ? (() => { try { return require('./battle-feedback.js'); } catch (_) { return null; } })() : null);
+        this.feedback = FeedbackClass ? new FeedbackClass(this) : null;
 
         // Intro message
         if (this.isWild) {
@@ -217,7 +225,13 @@ class Battle {
     }
 
     update(deltaTime) {
-        this.animationTimer += deltaTime;
+        if (this.feedback && typeof this.feedback.update === 'function') {
+            this.feedback.update(deltaTime);
+        }
+        const hitStopped = !!(this.feedback && typeof this.feedback.isHitStopped === 'function' && this.feedback.isHitStopped());
+        if (!hitStopped) {
+            this.animationTimer += deltaTime;
+        }
 
         // Decay animation effects
         if (this.playerShake > 0) this.playerShake -= deltaTime * 10;
@@ -249,7 +263,7 @@ class Battle {
                 // Playing battle animation
                 if (this.playerActive) this.hpDisplay.set(this.playerActive, this.displayHP(this.playerActive, deltaTime));
                 if (this.enemyActive) this.hpDisplay.set(this.enemyActive, this.displayHP(this.enemyActive, deltaTime));
-                this.updateAnimation(deltaTime);
+                if (!hitStopped) this.updateAnimation(deltaTime);
                 break;
 
             case CONSTANTS.BATTLE_STATES.MESSAGE:
@@ -296,6 +310,9 @@ class Battle {
             steps++;
         }
         this.animationTimer = 0;
+        if (this.feedback && typeof this.feedback.fastForward === 'function') {
+            this.feedback.fastForward();
+        }
         if (!this.animationQueue.length) this.checkBattleEnd();
     }
 
@@ -349,13 +366,20 @@ class Battle {
         const prev = this.menuSelection;
         if (action === 'up' || action === 'down') {
             this.menuSelection = (this.menuSelection + 2) % 4;
-            if (this.menuSelection !== prev) this.announceMenuOption();
+            if (this.menuSelection !== prev) {
+                this.emitFeedback('menu_cursor');
+                this.announceMenuOption();
+            }
         } else if (action === 'left' || action === 'right') {
             this.menuSelection = this.menuSelection < 2 ? this.menuSelection + 1 : this.menuSelection - 1;
-            if (this.menuSelection !== prev) this.announceMenuOption();
+            if (this.menuSelection !== prev) {
+                this.emitFeedback('menu_cursor');
+                this.announceMenuOption();
+            }
         } else if (action === 'a') {
             switch (this.menuSelection) {
                 case 0:
+                    this.emitFeedback('menu_confirm');
                     this.state = CONSTANTS.BATTLE_STATES.FIGHT;
                     this.moveSelection = 0;
                     this.announceMoveOption();
@@ -363,10 +387,12 @@ class Battle {
                 case 1:
                     // ITEM
                     if (this.getUsableItems().length > 0) {
+                        this.emitFeedback('menu_confirm');
                         this.state = CONSTANTS.BATTLE_STATES.ITEM;
                         this.itemSelection = 0;
                         this.announceItemOption();
                     } else {
+                        this.emitFeedback('menu_cancel');
                         this.addMessage("No items available!");
                         this.enterMessageState();
                     }
@@ -386,6 +412,7 @@ class Battle {
     // Gen-1 style flee: (player speed / enemy speed) * 128 > random(256).
     attemptRun() {
         if (!this.isWild) {
+            this.emitFeedback('flee', { blocked: true });
             this.addMessage("Can't run from a trainer battle!");
             this.enterMessageState();
             return;
@@ -393,12 +420,14 @@ class Battle {
         const odds = (this.effectiveSpeed('player', this.playerActive) /
             this.effectiveSpeed('enemy', this.enemyActive)) * 128;
         if (odds > Utils.randomInt(0, 255)) {
+            this.emitFeedback('flee', { blocked: false, success: true });
             this.addMessage("Got away safely!");
             this.battleEnded = true;
             this.playerWon = false;
             this.announce("Got away safely!", 'polite');
             return;
         }
+        this.emitFeedback('flee', { blocked: false, success: false });
         this.state = CONSTANTS.BATTLE_STATES.ANIMATION;
         this.addMessage("Can't escape!");
         this.animationQueue.push({ callback: () => this.enemyFreeTurn() });
@@ -414,9 +443,11 @@ class Battle {
                 if ((this.playerActive.movePP[moves[next]] || 0) > 0) {
                     if (next !== this.moveSelection) {
                         this.moveSelection = next;
+                        this.emitFeedback('menu_cursor');
                         this.announceMoveOption();
                     }
                 } else {
+                    this.emitFeedback('menu_cancel');
                     this.announce(`No PP left for ${moves[next]}!`, 'polite');
                 }
             }
@@ -425,15 +456,19 @@ class Battle {
             if ((this.playerActive.movePP[move] || 0) <= 0) {
                 const hasAnyPP = moves.some(name => (this.playerActive.movePP[name] || 0) > 0);
                 if (hasAnyPP) {
+                    this.emitFeedback('menu_cancel');
                     this.addMessage(`No PP left for ${move}!`);
                     this.enterMessageState();
                 } else {
+                    this.emitFeedback('menu_confirm');
                     this.executeTurn('Struggle');
                 }
             } else {
+                this.emitFeedback('menu_confirm');
                 this.executeTurn(move);
             }
         } else if (action === 'b') {
+            this.emitFeedback('menu_cancel');
             this.state = CONSTANTS.BATTLE_STATES.MENU;
             this.announceMenuOption(true);
         }
@@ -582,8 +617,11 @@ class Battle {
             if (Utils.randomInt(1, 100) <= 50) {
                 const damage = Math.max(1, Math.floor((((2 * action.attacker.level / 5 + 2) * 40 * action.attacker.attack / Math.max(1, action.attacker.defense)) / 50) + 2));
                 action.attacker.takeDamage(damage);
+                if (action.side === 'player') this.playerFlash = 0.8; else this.enemyFlash = 0.8;
+                this.emitFeedback('hit', { targetSide: action.side, effectiveness: 1, critical: false });
                 this.addMessage('It hurt itself in its confusion!');
                 if (action.attacker.fainted) {
+                    this.emitFeedback('faint', { side: action.side });
                     this.addMessage(`${prefix}${action.attacker.species.name} fainted!`);
                 }
                 this.animationQueue.push({ callback: () => this.processNextAction() });
@@ -633,6 +671,7 @@ class Battle {
             ? (3 + accuracyStage) / 3
             : 3 / (3 - accuracyStage);
         if (Utils.randomInt(1, 100) > Math.min(100, moveData.accuracy * accuracyMultiplier)) {
+            this.emitFeedback('miss', { targetSide: defenderSide });
             this.addMessage('Attack missed!');
             this.processNextAction();
             return;
@@ -654,57 +693,94 @@ class Battle {
             ? Utils.randomInt(moveData.effect.hits[0], moveData.effect.hits[1])
             : 1;
         let totalDamage = 0;
-        let result = { hit: true, critical: false, effectiveness: 1.0 };
-        for (let h = 0; h < hits; h++) {
+        let hitsLanded = 0;
+        let anyCritical = false;
+        let lastResult = { hit: true, critical: false, effectiveness: 1.0 };
+
+        const finishAttack = () => {
+            if (!lastResult.hit && totalDamage === 0) {
+                this.emitFeedback('miss', { targetSide: defenderSide });
+                this.addMessage('Attack missed!');
+                this.processNextAction();
+                return;
+            }
+
+            if (anyCritical) { this.addMessage('Critical hit!'); this.criticalFlash = 1; }
+            if (lastResult.effectiveness > 1) this.effectivenessFlash = 1;
+            const effText = getEffectivenessText(lastResult.effectiveness);
+            if (effText) this.addMessage(effText);
+            if (hits > 1) this.addMessage(`Hit ${hitsLanded} time${hitsLanded === 1 ? '' : 's'}!`);
+
+            // Recoil to the attacker.
+            if (moveData.effect && moveData.effect.recoilPercent && totalDamage > 0) {
+                const recoil = Math.max(1, Math.floor(totalDamage * moveData.effect.recoilPercent / 100));
+                attacker.takeDamage(recoil);
+                this.emitFeedback('recoil', { side });
+                this.addMessage(`${attacker.species.name} is hit with recoil!`);
+                if (attacker.fainted) {
+                    this.emitFeedback('faint', { side });
+                    this.addMessage(`${side === 'enemy' ? 'Enemy ' : ''}${attacker.species.name} fainted!`);
+                }
+            }
+
+            if (moveData.effect && moveData.effect.rechargeTurns && !attacker.fainted) {
+                this.volatile[side].rechargeTurns = moveData.effect.rechargeTurns;
+            }
+
+            if (defender.fainted) {
+                this.emitFeedback('faint', { side: defenderSide });
+                this.addMessage(`${defenderSide === 'enemy' ? 'Enemy ' : ''}${defender.species.name} fainted!`);
+                this.processNextAction();
+                return;
+            }
+
+            if (defender.status === 'freeze' && moveData.type === 'STEAM') {
+                defender.status = null;
+                this.addMessage(`${defender.species.name} thawed out!`);
+            }
+
+            // Secondary effects only land if the defender survived.
+            this.applyMoveEffect(action, moveData);
+            this.processNextAction();
+        };
+
+        const resolveHit = (hitIndex) => {
             // Accuracy was resolved above so the damage helper gets a guaranteed
             // hit, avoiding a second independent accuracy roll.
-            result = calculateDamage(attacker, defender, move, { attackStat, defenseStat, skipAccuracy: true });
-            if (!result.hit) break;
+            const result = calculateDamage(attacker, defender, move, { attackStat, defenseStat, skipAccuracy: true });
+            lastResult = result;
+            if (!result.hit) {
+                finishAttack();
+                return;
+            }
             if (side === 'player') this.enemyFlash = 1; else this.playerFlash = 1;
             this.visualMoveTimer = 0.7;
             defender.takeDamage(result.damage);
-            if (this.game && this.game.audio) this.game.audio.playSound('hit');
             totalDamage += result.damage;
-            if (defender.fainted) break;
-        }
+            hitsLanded++;
+            if (result.critical) anyCritical = true;
 
-        if (!result.hit && totalDamage === 0) {
-            this.addMessage('Attack missed!');
-            this.processNextAction();
-            return;
-        }
+            this.emitFeedback('hit', {
+                targetSide: defenderSide,
+                effectiveness: result.effectiveness,
+                critical: result.critical,
+                moveType: moveData.type,
+                hitIndex,
+                totalHits: hits
+            });
 
-        if (result.critical) { this.addMessage('Critical hit!'); this.criticalFlash = 1; }
-        if (result.effectiveness > 1) this.effectivenessFlash = 1;
-        const effText = getEffectivenessText(result.effectiveness);
-        if (effText) this.addMessage(effText);
-        if (hits > 1) this.addMessage(`Hit ${hits} times!`);
+            if (defender.fainted || hitIndex + 1 >= hits) {
+                finishAttack();
+                return;
+            }
 
-        // Recoil to the attacker.
-        if (moveData.effect && moveData.effect.recoilPercent && totalDamage > 0) {
-            const recoil = Math.max(1, Math.floor(totalDamage * moveData.effect.recoilPercent / 100));
-            attacker.takeDamage(recoil);
-            this.addMessage(`${attacker.species.name} is hit with recoil!`);
-        }
+            this.animationQueue.unshift({
+                delay: MULTI_HIT_DELAY,
+                callback: () => resolveHit(hitIndex + 1)
+            });
+        };
 
-        if (moveData.effect && moveData.effect.rechargeTurns && !attacker.fainted) {
-            this.volatile[side].rechargeTurns = moveData.effect.rechargeTurns;
-        }
-
-        if (defender.fainted) {
-            this.addMessage(`${defenderSide === 'enemy' ? 'Enemy ' : ''}${defender.species.name} fainted!`);
-            this.processNextAction();
-            return;
-        }
-
-        if (defender.status === 'freeze' && moveData.type === 'STEAM') {
-            defender.status = null;
-            this.addMessage(`${defender.species.name} thawed out!`);
-        }
-
-        // Secondary effects only land if the defender survived.
-        this.applyMoveEffect(action, moveData);
-        this.processNextAction();
+        resolveHit(0);
     }
 
     // Apply a move's secondary effect (status / stat stages / flinch).
@@ -719,22 +795,28 @@ class Battle {
         if (!defender.status) {
             if (effect.status === 'paralyzed' && roll(effect.chance || 100)) {
                 defender.status = 'paralyze';
+                this.emitFeedback('status_inflict', { targetSide: defenderSide, status: 'paralyze' });
                 this.addMessage(`${defender.species.name} is paralyzed!`);
             } else if (effect.paralyzeChance && roll(effect.paralyzeChance)) {
                 defender.status = 'paralyze';
+                this.emitFeedback('status_inflict', { targetSide: defenderSide, status: 'paralyze' });
                 this.addMessage(`${defender.species.name} is paralyzed!`);
             } else if (effect.burnChance && roll(effect.burnChance)) {
                 defender.status = 'burn';
+                this.emitFeedback('status_inflict', { targetSide: defenderSide, status: 'burn' });
                 this.addMessage(`${defender.species.name} was burned!`);
             } else if (effect.poisonChance && roll(effect.poisonChance)) {
                 defender.status = 'poison';
+                this.emitFeedback('status_inflict', { targetSide: defenderSide, status: 'poison' });
                 this.addMessage(`${defender.species.name} was poisoned!`);
             } else if (effect.status === 'sleep' && roll(effect.chance || 100)) {
                 defender.status = 'sleep';
                 defender.statusTurns = Utils.randomInt(1, 7);
+                this.emitFeedback('status_inflict', { targetSide: defenderSide, status: 'sleep' });
                 this.addMessage(`${defender.species.name} fell asleep!`);
             } else if (effect.status === 'freeze' && roll(effect.chance || 100)) {
                 defender.status = 'freeze';
+                this.emitFeedback('status_inflict', { targetSide: defenderSide, status: 'freeze' });
                 this.addMessage(`${defender.species.name} was frozen solid!`);
             }
         }
@@ -744,6 +826,7 @@ class Battle {
         }
         if (effect.confuseChance && roll(effect.confuseChance) && this.volatile[defenderSide].confusedTurns === 0) {
             this.volatile[defenderSide].confusedTurns = Utils.randomInt(2, 5);
+            this.emitFeedback('status_inflict', { targetSide: defenderSide, status: 'confuse' });
             this.addMessage(`${defender.species.name} became confused!`);
         }
 
@@ -753,6 +836,7 @@ class Battle {
             stages[stat] = Math.max(-6, Math.min(6, before + delta));
             if (stages[stat] !== before) {
                 const who = targetSide === 'player' ? this.playerActive : this.enemyActive;
+                this.emitFeedback('stat_change', { targetSide, stat, delta });
                 this.addMessage(`${who.species.name}'s ${label} ${delta > 0 ? 'rose' : 'fell'}!`);
             }
         };
@@ -773,8 +857,12 @@ class Battle {
             if (dmg > 0) {
                 const prefix = side === 'enemy' ? 'Enemy ' : '';
                 train.takeDamage(dmg);
+                this.emitFeedback('status_tick', { side, status: train.status });
                 this.addMessage(`${prefix}${train.species.name} is hurt by its ${train.status}!`);
-                if (train.fainted) this.addMessage(`${prefix}${train.species.name} fainted!`);
+                if (train.fainted) {
+                    this.emitFeedback('faint', { side });
+                    this.addMessage(`${prefix}${train.species.name} fainted!`);
+                }
             }
         };
         residual(this.playerActive, 'player');
@@ -883,7 +971,15 @@ class Battle {
     }
 
     playSound(name) {
-        if (this.game && this.game.audio) this.game.audio.playSound(name);
+        if (this.game && this.game.audio && typeof this.game.audio.playSound === 'function') {
+            this.game.audio.playSound(name);
+        }
+    }
+
+    emitFeedback(event, payload = {}) {
+        if (this.feedback && typeof this.feedback.emit === 'function') {
+            this.feedback.emit(event, payload);
+        }
     }
 
     // Moves past the end of the queued messages: the next pending move prompt,
@@ -917,14 +1013,22 @@ class Battle {
         const prev = this.moveSelection;
         if (action === 'up' || action === 'left') {
             this.moveSelection = Math.max(0, this.moveSelection - 1);
-            if (this.moveSelection !== prev) this.announceLearnMove(false);
+            if (this.moveSelection !== prev) {
+                this.emitFeedback('menu_cursor');
+                this.announceLearnMove(false);
+            }
         } else if (action === 'down' || action === 'right') {
             this.moveSelection = Math.min(last, this.moveSelection + 1);
-            if (this.moveSelection !== prev) this.announceLearnMove(false);
+            if (this.moveSelection !== prev) {
+                this.emitFeedback('menu_cursor');
+                this.announceLearnMove(false);
+            }
         } else if (action === 'a') {
+            this.emitFeedback('menu_confirm');
             const forgotten = train.learnMove(move, this.moveSelection);
             this.resolveLearnMove(`${train.species.name} forgot ${forgotten} and learned ${move}!`);
         } else if (action === 'b') {
+            this.emitFeedback('menu_cancel');
             this.resolveLearnMove(`${train.species.name} did not learn ${move}.`);
         }
     }
@@ -991,6 +1095,7 @@ class Battle {
             if (nextTrain) {
                 this.playerActive = nextTrain;
                 this.resetStages('player');
+                this.emitFeedback('switch_in', { side: 'player' });
                 this.addMessage(`Go! ${this.playerActive.species.name}!`);
             } else if (this.messages.length > 0 && this.currentMessage < this.messages.length) {
                 this.defeatPending = true;
@@ -1005,9 +1110,10 @@ class Battle {
             const leveledUp = this.awardExp(this.enemyActive);
             const nextTrain = this.enemyTrains.find(t => !t.fainted);
             if (nextTrain) {
-            this.enemyActive = nextTrain;
-            if (this.game && this.game.player) this.game.player.registerSeen(nextTrain.speciesId);
+                this.enemyActive = nextTrain;
+                if (this.game && this.game.player) this.game.player.registerSeen(nextTrain.speciesId);
                 this.resetStages('enemy');
+                this.emitFeedback('switch_in', { side: 'enemy' });
                 this.addMessage(`Enemy sent out ${this.enemyActive.species.name}!`);
             } else if (leveledUp || this.pendingEvolutions.length > 0) {
                 // Let the level-up text, move prompts and evolutions play before the win.
@@ -1042,13 +1148,16 @@ class Battle {
             if (action === 'down' && next > last && Math.floor(last / 2) > Math.floor(this.itemSelection / 2)) next = last;
             if (next >= 0 && next <= last && next !== this.itemSelection) {
                 this.itemSelection = next;
+                this.emitFeedback('menu_cursor');
                 this.announceItemOption(items);
             }
         } else if (action === 'a') {
             if (items.length > 0) {
+                this.emitFeedback('menu_confirm');
                 this.useItem(items[this.itemSelection]);
             }
         } else if (action === 'b') {
+            this.emitFeedback('menu_cancel');
             this.state = CONSTANTS.BATTLE_STATES.MENU;
             this.announceMenuOption(true);
         }
@@ -1082,12 +1191,14 @@ class Battle {
     useStatusItem(def) {
         const train = this.playerActive;
         if (train.status !== def.cures) {
+            this.emitFeedback('menu_cancel');
             this.addMessage("It won't have any effect.");
             this.enterMessageState();
             return;
         }
         train.status = null;
         this.playerInventory[def.id] = Math.max(0, (this.playerInventory[def.id] || 0) - 1);
+        this.emitFeedback('item_cure', { side: 'player', status: def.cures });
         this.addMessage(`You used ${def.name}!`);
         this.state = CONSTANTS.BATTLE_STATES.ANIMATION;
         this.currentMessage = 0;
@@ -1101,12 +1212,14 @@ class Battle {
         const train = this.playerActive;
         const currentPP = train.moves.reduce((sum, move) => sum + (train.movePP[move] || 0), 0);
         if (train.moves.every(move => (train.movePP[move] || 0) >= MOVES_DB[move].pp)) {
+            this.emitFeedback('menu_cancel');
             this.addMessage('All move PP is already full!');
             this.enterMessageState();
             return;
         }
         train.restorePP(def.amount);
         this.playerInventory[def.id] = Math.max(0, (this.playerInventory[def.id] || 0) - 1);
+        this.emitFeedback('item_pp', { side: 'player' });
         this.addMessage(`You used ${def.name}!`);
         this.state = CONSTANTS.BATTLE_STATES.ANIMATION;
         this.currentMessage = 0;
@@ -1121,6 +1234,7 @@ class Battle {
     switchToBenchedTrain() {
         const next = this.playerTrains.find(t => t !== this.playerActive && !t.fainted);
         if (!next) {
+            this.emitFeedback('menu_cancel');
             this.addMessage("No other trains available!");
             this.enterMessageState();
             return;
@@ -1128,6 +1242,7 @@ class Battle {
         this.state = CONSTANTS.BATTLE_STATES.ANIMATION;
         this.playerActive = next;
         this.resetStages('player');
+        this.emitFeedback('switch_in', { side: 'player' });
         this.addMessage(`Go! ${this.playerActive.species.name}!`);
         this.animationQueue.push({ callback: () => this.enemyFreeTurn() });
     }
@@ -1137,6 +1252,7 @@ class Battle {
         const healAmount = def ? def.amount : 20;
 
         if (this.playerActive.currentHP === this.playerActive.maxHP) {
+            this.emitFeedback('menu_cancel');
             this.addMessage("HP is already full!");
             this.enterMessageState();
             return;
@@ -1150,6 +1266,7 @@ class Battle {
         const actualHealed = this.playerActive.currentHP - oldHP;
 
         this.playerInventory[potionType] = Math.max(0, (this.playerInventory[potionType] || 0) - 1);
+        this.emitFeedback('item_heal', { side: 'player', amount: actualHealed });
 
         this.animationQueue.push({
             callback: () => {
@@ -1164,12 +1281,14 @@ class Battle {
         this.playerInventory[ball.id] = Math.max(0, (this.playerInventory[ball.id] || 0) - 1);
         // Can't catch trainer's trains
         if (!this.isWild) {
+            this.emitFeedback('ball_throw', { blocked: true, ballId: ball.id });
             this.addMessage("The conductor blocked the Trainball! It was used up.");
             this.enterMessageState();
             return;
         }
 
         this.state = CONSTANTS.BATTLE_STATES.ANIMATION;
+        this.emitFeedback('ball_throw', { blocked: false, ballId: ball.id });
         this.addMessage(`You threw a ${ball.name}!`);
         const threshold = Utils.calculateCatchValue(this.enemyActive, ball.catchMultiplier);
         let shakes = 0;
@@ -1178,6 +1297,7 @@ class Battle {
                 shakes++;
                 this.enemyShake = 0.6;
                 this.capturePulse = 1;
+                this.emitFeedback('ball_wobble', { shakes });
                 if (shakes < 4) this.animationQueue.push({ delay: CAPTURE_SHAKE_DELAY, callback: shake });
                 else this.finishCapture(true, shakes);
             } else {
@@ -1192,13 +1312,14 @@ class Battle {
             const msg = `Got it! ${this.enemyActive.species.name} was caught!`;
             this.addMessage(msg);
             this.caughtTrain = this.enemyActive;
-            if (this.game && this.game.audio) this.game.audio.playSound('catch');
+            this.emitFeedback('ball_catch', { shakes });
             this.state = CONSTANTS.BATTLE_STATES.VICTORY;
             this.battleEnded = true;
             this.playerWon = true;
             this.announce(msg, 'polite');
             return;
         }
+        this.emitFeedback('ball_breakout', { shakes });
         const messages = ["The train broke free!", "It almost got away!", "The Trainball shook twice!", "The Trainball shook three times!"];
         this.addMessage(messages[shakes] || messages[0]);
         this.enemyFreeTurn();
@@ -1350,28 +1471,41 @@ class Battle {
         const playerShakeX = (!reducedMotion && this.playerShake > 0) ? Math.sin(this.animationTimer * 40) * this.playerShake * 2 : 0;
 
         if (this.enemyActive) {
-            ctx.save();
-            if (this.enemyActive.fainted) ctx.globalAlpha = 0.45;
-            this.drawEnemyTrain(ctx, 464 + enemyShakeX, 114);
-            ctx.restore();
+            const enemyTx = this.feedback && typeof this.feedback.getSpriteTransform === 'function'
+                ? this.feedback.getSpriteTransform('enemy', this.enemyActive, reducedMotion)
+                : { offsetX: 0, offsetY: 0, alpha: this.enemyActive.fainted ? 0.45 : 1, hidden: false };
+            if (!enemyTx.hidden) {
+                ctx.save();
+                ctx.globalAlpha = enemyTx.alpha;
+                this.drawEnemyTrain(ctx, 464 + enemyShakeX + enemyTx.offsetX, 114 + enemyTx.offsetY);
+                ctx.restore();
+            }
             if (this.enemyFlash > 0) {
-                this.drawImpactBurst(ctx, 574 + enemyShakeX, 205, this.visualMoveType, this.enemyFlash);
+                this.drawImpactBurst(ctx, 574 + enemyShakeX + enemyTx.offsetX, 205 + enemyTx.offsetY, this.visualMoveType, this.enemyFlash);
             }
             this.drawStatusPanel(ctx, this.enemyActive, 22, 25, 322, false);
         }
 
         if (this.playerActive) {
-            ctx.save();
-            if (this.playerActive.fainted) ctx.globalAlpha = 0.45;
-            this.drawPlayerTrain(ctx, 67 + playerShakeX, 282);
-            ctx.restore();
+            const playerTx = this.feedback && typeof this.feedback.getSpriteTransform === 'function'
+                ? this.feedback.getSpriteTransform('player', this.playerActive, reducedMotion)
+                : { offsetX: 0, offsetY: 0, alpha: this.playerActive.fainted ? 0.45 : 1, hidden: false };
+            if (!playerTx.hidden) {
+                ctx.save();
+                ctx.globalAlpha = playerTx.alpha;
+                this.drawPlayerTrain(ctx, 67 + playerShakeX + playerTx.offsetX, 282 + playerTx.offsetY);
+                ctx.restore();
+            }
             if (this.playerFlash > 0) {
-                this.drawImpactBurst(ctx, 196 + playerShakeX, 388, this.visualMoveType, this.playerFlash);
+                this.drawImpactBurst(ctx, 196 + playerShakeX + playerTx.offsetX, 388 + playerTx.offsetY, this.visualMoveType, this.playerFlash);
             }
             this.drawStatusPanel(ctx, this.playerActive, canvas.width - 346, 437, 324, true);
         }
 
         if (this.visualMoveTimer > 0) this.drawMoveTrail(ctx);
+        if (this.feedback && typeof this.feedback.render === 'function') {
+            this.feedback.render(ctx, reducedMotion);
+        }
         const overlayStrength = Math.max(this.criticalFlash, this.effectivenessFlash, this.capturePulse);
         if (overlayStrength > 0) {
             if (!reducedMotion) {
