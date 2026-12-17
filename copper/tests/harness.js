@@ -1,4 +1,4 @@
-// Runs the whole game in Node: loads every script listed in copper/index.html
+// Runs the whole game in Node: loads every script listed in root index.html
 // into one VM context (no DOM, no audio), then lets a test press buttons, step
 // frames, and read state or the framebuffer. frame PNGs help when a test fails.
 'use strict';
@@ -7,13 +7,13 @@ const path = require('path');
 const vm = require('vm');
 const zlib = require('zlib');
 
-const ROOT = path.join(__dirname, '..');
+const ROOT = path.join(__dirname, '..', '..');
 let cachedScripts = null;
 let cachedCompiledScripts = null;
 
 function scripts() {
   if (!cachedScripts) {
-    // our own page: collect the src attribute of each <script> tag with a plain scan
+    // canonical root page: collect the src attribute of each <script> tag with a plain scan
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const out = [];
     let i = 0;

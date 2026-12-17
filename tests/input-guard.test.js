@@ -1,7 +1,7 @@
 // Unit and integration tests for js/input-guard.js and its integration across
 // Copper Version (copper/src/core/input.js, copper/src/main.js), Runaway Junction
-// (js/dispatch/main.js), Grand Transit (js/input.js, js/main.js), and all four
-// HTML entry points (index.html, copper/index.html, runaway.html, grand-transit.html).
+// (js/dispatch/main.js), Grand Transit (js/input.js, js/main.js), and all three
+// HTML entry points (index.html, runaway.html, grand-transit.html).
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -1085,7 +1085,6 @@ for (const withGuard of [true, false]) {
 // ============================================================================
 for (const entry of [
   { file: 'index.html', announcer: 'js/a11y-announcer.js', guard: 'js/input-guard.js', input: 'copper/src/core/input.js' },
-  { file: 'copper/index.html', announcer: '../js/a11y-announcer.js', guard: '../js/input-guard.js', input: 'src/core/input.js' },
   { file: 'runaway.html', announcer: 'js/a11y-announcer.js', guard: 'js/input-guard.js', input: 'js/dispatch/main.js' },
   { file: 'grand-transit.html', announcer: 'js/a11y-announcer.js', guard: 'js/input-guard.js', input: 'js/input.js' },
 ]) {

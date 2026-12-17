@@ -3,8 +3,7 @@
 //   and Grand Transit DialogueBox/menu announcement wiring.
 // - SC 1.1.1 (Non-text Content): descriptive <canvas> aria-label attributes.
 // - SC 1.4.2 (Audio Control): persistent keyboard-focusable mute controls with aria-pressed.
-// - SC 1.3.1 (Info and Relationships): semantic <main> and labeled <nav> landmarks,
-//   plus index.html / copper/index.html parity.
+// - SC 1.3.1 (Info and Relationships): semantic <main> and labeled <nav> landmarks.
 // Spec-driven assertions check ARIA roles/states and anti-spam live-region behavior;
 // visible label strings and shortcut copy are marked as UI contract checks.
 // Uses indexOf-based HTML tag scanning (no HTML tag regexes).
@@ -703,13 +702,6 @@ assertPageA11y('index.html', {
   canvasId: 'screen',
   muteBtnId: 'mute-toggle',
   announcerSrc: 'js/a11y-announcer.js',
-});
-
-assertPageA11y('copper/index.html', {
-  navId: 'pad',
-  canvasId: 'screen',
-  muteBtnId: 'mute-toggle',
-  announcerSrc: '../js/a11y-announcer.js',
 });
 
 assertPageA11y('grand-transit.html', {

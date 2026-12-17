@@ -269,10 +269,9 @@ assert.match(
   '@media (forced-colors: active) must enforce outline-offset: 2px'
 );
 
-// 6. All 5 Conducted HTML entry points link focus-tokens.css and resolve on disk.
+// 6. All 4 Conducted HTML entry points link focus-tokens.css and resolve on disk.
 const PAGES = [
   { file: 'index.html', expectedHref: 'focus-tokens.css' },
-  { file: 'copper/index.html', expectedHref: '../focus-tokens.css' },
   { file: 'grand-transit.html', expectedHref: 'focus-tokens.css' },
   { file: 'runaway.html', expectedHref: 'focus-tokens.css' },
   { file: 'traindex.html', expectedHref: 'focus-tokens.css' },

@@ -122,7 +122,6 @@ function extractCssRuleBlocks(css, selector) {
 // 1. All primary game HTML entry points use the standardized compliant viewport tag.
 const GAME_ENTRY_POINTS = [
   'index.html',
-  'copper/index.html',
   'grand-transit.html',
   'runaway.html',
 ];
@@ -136,7 +135,7 @@ for (const rel of GAME_ENTRY_POINTS) {
 }
 
 // 2. Every HTML file in the repository must keep zoom unlocked.
-for (const rel of ['traindex.html']) {
+for (const rel of ['traindex.html', 'copper/index.html']) {
   const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
   for (const content of extractViewportContents(html)) {
     assertZoomUnlocked(content, rel);
@@ -169,8 +168,8 @@ const actionBtnBlocks = extractCssRuleBlocks(stylesCss, '.action-btn').join('\n'
 assert.ok(actionBtnBlocks.length > 0, 'styles.css must define an .action-btn rule');
 assert.match(actionBtnBlocks, /touch-action\s*:\s*manipulation\b/, '.action-btn must set touch-action: manipulation');
 
-// 5. index.html and copper/index.html allow scrolling at 200% zoom and preserve scoped touch-action: none on controls.
-for (const rel of ['index.html', 'copper/index.html']) {
+// 5. index.html allows scrolling at 200% zoom and preserves scoped touch-action: none on controls.
+for (const rel of ['index.html']) {
   const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
   const htmlBodyBlocks = extractCssRuleBlocks(html, 'html, body').join('\n');

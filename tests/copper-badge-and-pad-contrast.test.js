@@ -56,11 +56,11 @@ function ruleDecls(css, selector) {
   return decls;
 }
 
-// 1. #pad-toggle resting border in index.html & copper/index.html (SC 1.4.11 / G207)
+// 1. #pad-toggle resting border in index.html (SC 1.4.11 / G207)
 const focusVars = ruleDecls(read('focus-tokens.css'), ':root');
 const borderHex = focusVars['--control-border-rest'];
 assert.ok(borderHex, 'focus-tokens.css must define --control-border-rest');
-for (const page of ['index.html', 'copper/index.html']) {
+for (const page of ['index.html']) {
   const css = extractInlineStyle(read(page));
   const bgHex = ruleDecls(css, ':root')['--bg'];
   const padToggle = ruleDecls(css, '#pad-toggle');
