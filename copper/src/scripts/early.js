@@ -64,7 +64,44 @@
       }
     }
   }
-  CD.story = { path, spawn, despawn, give, flag, set, healParty, runDialogue };
+  const TRAINDEX_MILESTONES = Object.freeze([
+    Object.freeze({ count: 10, flag: 'dex_reward_10', item: 'greatball', countItem: 5,
+      note: '10 species logged! These Expressballs will help you couple faster trains.' }),
+    Object.freeze({ count: 30, flag: 'dex_reward_30', item: 'ultraball', countItem: 5,
+      note: '30 species logged! Take these Freightballs for tougher wild consists.' }),
+    Object.freeze({ count: 60, flag: 'dex_reward_60', item: 'heavycouple', countItem: 5,
+      note: '60 species logged! Reinforced Heavy Couples for a true rail archivist.' }),
+    Object.freeze({ count: 100, flag: 'dex_reward_100', item: 'turbocouple', countItem: 5,
+      note: '100 species logged! These Turbo Couples are the pride of my lab.' }),
+    Object.freeze({ count: 151, flag: 'dex_reward_151', item: 'fulloverhaul', countItem: 5,
+      note: 'All 151 species in Locomotia! You have completed the Grand Traindex!' }),
+  ]);
+  function countCaught(s) {
+    const caught = s && s.dex && s.dex.caught && typeof s.dex.caught === 'object' ? s.dex.caught : {};
+    let n = 0;
+    for (const k in caught) if (Object.prototype.hasOwnProperty.call(caught, k) && caught[k]) n++;
+    return n;
+  }
+  function* evaluateTraindex() {
+    const caught = countCaught(CD.state);
+    yield* say(`Let us inspect your Traindex, {PLAYER}! You have caught ${caught} of 151 species so far.`, CY);
+    for (const m of TRAINDEX_MILESTONES) {
+      if (caught >= m.count && !flag(m.flag)) {
+        set(m.flag, true);
+        yield* say(m.note, CY);
+        const it = CD.items && CD.items.get ? CD.items.get(m.item) : null;
+        const itemName = it ? it.name : m.item.toUpperCase();
+        yield* give(m.item, m.countItem, `{PLAYER} received ${m.countItem} ${itemName}${m.countItem > 1 ? 'S' : ''}!`);
+      }
+    }
+    const next = TRAINDEX_MILESTONES.find(m => !flag(m.flag));
+    if (next) {
+      yield* say(`Catch ${next.count} species in your Traindex and report back for your next lab reward!`, CY);
+    } else {
+      yield* say('Every Traindex milestone in my research log is complete! Locomotia salutes you, {PLAYER}!', CY);
+    }
+  }
+  CD.story = { path, spawn, despawn, give, flag, set, healParty, runDialogue, TRAINDEX_MILESTONES };
 
   const professorLesson = {
     start: { speaker: CY, text: 'What would you like to learn about?', choices: [
@@ -174,8 +211,12 @@
       else if (!flag('beatRival1') && !flag('rivalLeftLab') && CD.battle) yield* say('Your train is eager to stretch its wheels. Why not test it against ' + RIVAL() + '?', CY);
       else if (flag('professor_care_quest') && flag('professor_care_checked_in') && !flag('professor_care_complete')) yield* CD.story.runDialogue(professorCareComplete, 'start');
       else if (flag('professor_care_quest') && !flag('professor_care_checked_in') && !flag('professor_care_complete')) yield* say('Stop by Harbor Depot in Coal Harbor and check in with the Depot Nurse, then come back to report on your train care!', CY);
-      else if (CD.state.badges.includes('harbor')) yield* say("Remarkable! You've earned the Harbor Badge already! You're a natural Conductor, just like your grandfather!", CY);
+      else if (CD.state.badges.includes('harbor')) {
+        yield* say("Remarkable! You've earned the Harbor Badge already! You're a natural Conductor, just like your grandfather!", CY);
+        if (flag('gotDex')) yield* evaluateTraindex();
+      }
       else if (!flag('professor_signal_lesson') && !flag('professor_care_quest')) yield* CD.story.runDialogue(professorLesson, 'start');
+      else if (flag('gotDex')) yield* evaluateTraindex();
       else if (flag('professor_care_complete')) yield* say('Your trains are well cared for after that Harbor Depot check-in. Head north on Route 1 to Coal Harbor when you are ready!', CY);
       else yield* say('Head north on Route 1 to Coal Harbor. Captain Marina will be waiting to test you. May your rails always run true!', CY);
     } },

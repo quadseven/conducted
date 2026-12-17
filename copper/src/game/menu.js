@@ -49,8 +49,23 @@
     }
     return n;
   }
+  function countRematches(flags) {
+    const gyms = (CD.gyms && Array.isArray(CD.gyms.LIST)) ? CD.gyms.LIST : [];
+    if (gyms.length > 0) {
+      let n = 0;
+      for (let i = 0; i < gyms.length; i++) {
+        const g = gyms[i];
+        if (g && typeof g.badge === 'string' && flags['rematch_' + g.badge]) n++;
+      }
+      return n;
+    }
+    const fallback = ['harbor', 'voltage', 'boiler', 'piston', 'levitation', 'specter', 'fusion', 'summit'];
+    let n = 0;
+    for (let i = 0; i < fallback.length; i++) if (flags['rematch_' + fallback[i]]) n++;
+    return n;
+  }
 
-  // 12 original railway milestones computed live from existing CD.state fields.
+  // 16 original railway milestones computed live from existing CD.state fields.
   const STAMPS = Object.freeze([
     Object.freeze({
       id: 'first_dispatch', code: 'DSP', icon: 'wheel',
@@ -112,6 +127,26 @@
       name: 'GRAND CHAMPION', hint: 'Enter the Hall of Conductors',
       check: (st, ctx) => !!ctx.flags.champion || ctx.hallCount >= 1,
     }),
+    Object.freeze({
+      id: 'dex_curator', code: 'DX6', icon: 'compass',
+      name: 'RAIL CURATOR', hint: 'Catch 60 species in Traindex',
+      check: (st, ctx) => ctx.caughtCount >= 60,
+    }),
+    Object.freeze({
+      id: 'dex_master', code: 'DXC', icon: 'ribbon',
+      name: 'CENTURY LOG', hint: 'Catch 100 species in Traindex',
+      check: (st, ctx) => ctx.caughtCount >= 100,
+    }),
+    Object.freeze({
+      id: 'dex_complete', code: 'DXF', icon: 'star',
+      name: 'GRAND TRAINDEX', hint: 'Catch all 151 Traindex species',
+      check: (st, ctx) => ctx.caughtCount >= 151,
+    }),
+    Object.freeze({
+      id: 'rematch_circuit', code: 'RM8', icon: 'trophy',
+      name: 'MASTER CIRCUIT', hint: 'Win all 8 gym rematches',
+      check: (st, ctx) => ctx.rematchCount >= 8,
+    }),
   ]);
 
   function evaluateStamps(st) {
@@ -133,6 +168,7 @@
       pickupCount: countTruthy(items),
       hallCount: hall.filter(e => e && typeof e === 'object').length,
       partyCount: party.filter(t => t && typeof t === 'object').length,
+      rematchCount: countRematches(flags),
     };
     return STAMPS.map(def => ({
       id: def.id,
@@ -240,6 +276,41 @@
         t.px(cx, cy + 2, hi);
         t.px(cx + 2, cy + 2, hi);
         break;
+      case 'compass':
+        t.fill(cx, cy - 4, 1, 9, dark);
+        t.fill(cx - 4, cy, 9, 1, dark);
+        t.fill(cx - 2, cy - 2, 5, 5, dark);
+        t.fill(cx - 1, cy - 1, 3, 3, hi);
+        t.px(cx, cy - 2, hi);
+        t.px(cx, cy, dark);
+        break;
+      case 'ribbon':
+        t.fill(cx - 2, cy - 3, 5, 4, dark);
+        t.fill(cx - 1, cy - 2, 3, 2, hi);
+        t.fill(cx - 2, cy + 1, 2, 3, dark);
+        t.fill(cx + 1, cy + 1, 2, 3, dark);
+        t.px(cx - 2, cy + 4, dark);
+        t.px(cx + 2, cy + 4, dark);
+        break;
+      case 'star':
+        t.fill(cx, cy - 4, 1, 9, dark);
+        t.fill(cx - 4, cy, 9, 1, dark);
+        t.fill(cx - 2, cy - 2, 5, 5, dark);
+        t.fill(cx - 1, cy - 1, 3, 3, hi);
+        t.px(cx - 3, cy - 3, dark);
+        t.px(cx + 3, cy - 3, dark);
+        t.px(cx - 3, cy + 3, dark);
+        t.px(cx + 3, cy + 3, dark);
+        break;
+      case 'trophy':
+        t.fill(cx - 3, cy - 3, 7, 3, dark);
+        t.fill(cx - 2, cy, 5, 1, dark);
+        t.fill(cx - 1, cy + 1, 3, 2, dark);
+        t.fill(cx - 2, cy + 3, 5, 1, dark);
+        t.fill(cx - 2, cy - 2, 5, 1, hi);
+        t.px(cx - 4, cy - 2, dark);
+        t.px(cx + 4, cy - 2, dark);
+        break;
     }
   }
 
@@ -267,10 +338,15 @@
     const motion = new U.WindowMotion({ mode: 'fadeSlide' });
     const badgeNames = badges.filter(b => typeof b === 'string' && b.trim());
     const badgeCount = countUniqueBadges(badges);
+    const STAMPS_PER_PAGE = 12;
+    const stampPages = Math.max(1, Math.ceil((summary ? summary.total : 0) / STAMPS_PER_PAGE));
+    const totalPages = 1 + stampPages;
     const sc = {
       opaque: false,
       motion,
       page: 0,
+      totalPages,
+      stampsPerPage: STAMPS_PER_PAGE,
       stampIdx: 0,
       announceCurrent(isEntry) {
         if (this.page === 0) {
@@ -296,9 +372,10 @@
         if (!sel) return;
         const status = sel.earned ? 'earned' : 'locked';
         const detail = sel.hint ? `${sel.name}, ${status}. ${sel.hint}` : `${sel.name}, ${status}`;
+        const pageLabel = `Page ${this.page + 1} of ${totalPages}`;
         U.announcePolite(
           isEntry
-            ? `Conductor Pass Stamps (${summary.earned} of ${summary.total}): ${detail}`
+            ? `Conductor Pass Stamps, ${pageLabel} (${summary.earned} of ${summary.total}): ${detail}`
             : detail
         );
       },
@@ -308,22 +385,32 @@
         if (motion.closing) { if (motion.stepClose()) this.done = true; return; }
         if (!a) return;
         if (I.pressed.left || I.pressed.right) {
-          this.page = 1 - this.page;
+          const dir = I.pressed.right ? 1 : -1;
+          this.page = (this.page + dir + totalPages) % totalPages;
+          if (this.page >= 1 && summary.total > 0) {
+            const pageStart = (this.page - 1) * STAMPS_PER_PAGE;
+            const pageEnd = Math.min(summary.total, pageStart + STAMPS_PER_PAGE);
+            if (this.stampIdx < pageStart || this.stampIdx >= pageEnd) this.stampIdx = pageStart;
+          }
           CD.audio.sfx('cursor');
           this.announceCurrent(true);
           return;
         }
-        if (this.page === 1) {
+        if (this.page >= 1) {
           if (I.pressed.up && summary.total > 0) {
+            const prevPage = this.page;
             this.stampIdx = (this.stampIdx + summary.total - 1) % summary.total;
+            this.page = 1 + Math.floor(this.stampIdx / STAMPS_PER_PAGE);
             CD.audio.sfx('cursor');
-            this.announceCurrent(false);
+            this.announceCurrent(this.page !== prevPage);
             return;
           }
           if (I.pressed.down && summary.total > 0) {
+            const prevPage = this.page;
             this.stampIdx = (this.stampIdx + 1) % summary.total;
+            this.page = 1 + Math.floor(this.stampIdx / STAMPS_PER_PAGE);
             CD.audio.sfx('cursor');
-            this.announceCurrent(false);
+            this.announceCurrent(this.page !== prevPage);
             return;
           }
           if (I.pressed.b) { CD.audio.sfx('cancel'); motion.close(); }
@@ -366,12 +453,15 @@
             }
             F.drawRight(t, '< > STAMPS', ox + 206, oy + 127, P.inkMuted);
           } else {
-            F.drawRight(t, 'PAGE 2/2 < >', ox + 206, oy + 10, P.brassL);
+            F.drawRight(t, 'PAGE ' + (this.page + 1) + '/' + totalPages + ' < >', ox + 206, oy + 10, P.brassL);
             const cols = 4, startX = ox + 36, startY = oy + 36, stepX = 48, stepY = 27;
-            for (let i = 0; i < summary.stamps.length; i++) {
+            const pageStart = (this.page - 1) * STAMPS_PER_PAGE;
+            const pageEnd = Math.min(summary.stamps.length, pageStart + STAMPS_PER_PAGE);
+            for (let i = pageStart; i < pageEnd; i++) {
               const stmp = summary.stamps[i];
-              const cx = startX + (i % cols) * stepX;
-              const cy = startY + Math.floor(i / cols) * stepY;
+              const local = i - pageStart;
+              const cx = startX + (local % cols) * stepX;
+              const cy = startY + Math.floor(local / cols) * stepY;
               if (stmp.earned) {
                 t.ellipse(cx, cy, 8, 8, P.brassD);
                 t.ellipse(cx, cy, 7, 7, '#e5b34b');

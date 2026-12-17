@@ -20,20 +20,20 @@ function diffPixels(a, b) {
   return n;
 }
 
-// 1. Registry contract: 12 unique stamps, original railway IP, fits 240x160 caption strip
+// 1. Registry contract: 16 unique stamps, original railway IP, fits 240x160 caption strip
 {
   const h = H.load({ seed: 201 });
   const C = h.CD;
 
   assert.strictEqual(C.STATE_VERSION, 2, 'CD.STATE_VERSION remains unchanged at 2');
   assert(Array.isArray(C.menu.STAMPS), 'CD.menu.STAMPS is exported as an array');
-  assert.strictEqual(C.menu.STAMPS.length, 12, 'exactly 12 Conductor Stamps are registered');
+  assert.strictEqual(C.menu.STAMPS.length, 16, 'exactly 16 Conductor Stamps are registered');
   assert.strictEqual(typeof C.menu.evaluateStamps, 'function', 'CD.menu.evaluateStamps is exported');
   assert.strictEqual(typeof C.menu.stampSummary, 'function', 'CD.menu.stampSummary is exported');
 
   const ids = new Set();
   const codes = new Set();
-  const countWidth = C.font.measure('STAMPS 12/12');
+  const countWidth = C.font.measure('STAMPS 16/16');
   const maxCaptionWidth = 198; // inner caption width (208px) minus 5px padding each side
 
   for (const s of C.menu.STAMPS) {
@@ -106,6 +106,10 @@ function diffPixels(a, b) {
     steam_punk_act1: st => { st.flags.steamPunkAct1Complete = true; },
     steam_punk_act2: st => { st.flags.steamPunkAct2Complete = true; },
     grand_champion: st => { st.flags.champion = true; },
+    dex_curator: st => { for (let i = 1; i <= 60; i++) st.dex.caught[i] = true; },
+    dex_master: st => { for (let i = 1; i <= 100; i++) st.dex.caught[i] = true; },
+    dex_complete: st => { for (let i = 1; i <= 151; i++) st.dex.caught[i] = true; },
+    rematch_circuit: st => { for (const b of ALL_BADGES) st.flags['rematch_' + b] = true; },
   };
 
   for (const def of C.menu.STAMPS) {
@@ -136,11 +140,16 @@ function diffPixels(a, b) {
   hallOnly.hallOfConductors = [{ party: [], frames: 500, clearCount: 1 }];
   assert.strictEqual(checkById(hallOnly, 'grand_champion'), true, 'hallOfConductors record earns grand_champion');
 
-  // Combined completion earns all 12/12
+  // Edge case: 7 of 8 rematches does not earn rematch_circuit
+  const sevenRematches = C.freshState();
+  for (let i = 0; i < 7; i++) sevenRematches.flags['rematch_' + ALL_BADGES[i]] = true;
+  assert.strictEqual(checkById(sevenRematches, 'rematch_circuit'), false, '7 of 8 rematches does not earn rematch_circuit');
+
+  // Combined completion earns all 16/16
   const full = C.freshState();
   for (const def of C.menu.STAMPS) scenarios[def.id](full);
   const fullSummary = C.menu.stampSummary(full);
-  assert.strictEqual(fullSummary.earned, C.menu.STAMPS.length, 'full completion earns all 12 stamps');
+  assert.strictEqual(fullSummary.earned, C.menu.STAMPS.length, 'full completion earns all 16 stamps');
 }
 
 // 4. Malformed and null states never throw in evaluateStamps, stampSummary, or card() on Page 1 & Page 2
@@ -245,27 +254,37 @@ function diffPixels(a, b) {
   const page2Idx1Pixels = new Uint32Array(h.draw().data);
   assert(diffPixels(page2Idx0Pixels, page2Idx1Pixels) > 40, 'moving stamp cursor updates selection bracket and caption');
 
-  // Press Up twice -> wraps from 1 -> 0 -> 11
+  // Press Up twice -> wraps from 1 -> 0 -> 15 (jumping to Page 3)
   h.press('up', 4);
   assert.strictEqual(sc.stampIdx, 0, 'Up moves stamp cursor back to 0');
+  assert.strictEqual(sc.page, 1, 'cursor 0 stays on Page 2');
   h.press('up', 4);
-  assert.strictEqual(sc.stampIdx, C.menu.STAMPS.length - 1, 'Up from 0 wraps to last stamp (11)');
+  assert.strictEqual(sc.stampIdx, C.menu.STAMPS.length - 1, 'Up from 0 wraps to last stamp (15)');
+  assert.strictEqual(sc.page, 2, 'wrapping to stamp 15 flips to Page 3');
+  const page3Pixels = new Uint32Array(h.draw().data);
+  assert(diffPixels(page2Idx0Pixels, page3Pixels) > 200, 'Page 3 renders distinct content from Page 2');
 
-  // Press Down -> wraps from 11 -> 0
+  // Press Down -> wraps from 15 -> 0 (returning to Page 2)
   h.press('down', 4);
-  assert.strictEqual(sc.stampIdx, 0, 'Down from 11 wraps back to 0');
+  assert.strictEqual(sc.stampIdx, 0, 'Down from 15 wraps back to 0');
+  assert.strictEqual(sc.page, 1, 'wrapping to stamp 0 returns to Page 2');
 
-  // Press Left -> flips back to Page 1
-  h.press('left', 4);
-  assert.strictEqual(sc.page, 0, 'Left flips back to Page 1');
+  // Press Right -> advances from Page 2 to Page 3 and clamps cursor to page start (12)
+  h.press('right', 4);
+  assert.strictEqual(sc.page, 2, 'Right from Page 2 advances to Page 3');
+  assert.strictEqual(sc.stampIdx, 12, 'entering Page 3 selects first stamp on Page 3 (index 12)');
+
+  // Press Right -> wraps from Page 3 back to Page 1
+  h.press('right', 4);
+  assert.strictEqual(sc.page, 0, 'Right from Page 3 wraps back to Page 1');
   const page1ReturnedPixels = new Uint32Array(h.draw().data);
   assert.strictEqual(diffPixels(page1Pixels, page1ReturnedPixels), 0, 'returning to Page 1 matches initial Page 1 render');
 
-  // Flip to Page 2 and press B to close cleanly
+  // Press Left from Page 1 -> wraps to Page 3, then press B to close cleanly
   h.press('left', 4);
-  assert.strictEqual(sc.page, 1, 'Left from Page 1 also toggles to Page 2');
+  assert.strictEqual(sc.page, 2, 'Left from Page 1 wraps to Page 3');
   h.press('b', 14);
-  assert.strictEqual(cardDone, true, 'pressing B on Page 2 closes CONDUCTOR PASS cleanly');
+  assert.strictEqual(cardDone, true, 'pressing B on Page 3 closes CONDUCTOR PASS cleanly');
 }
 
 console.log('conductor-stamps.test: ok');
