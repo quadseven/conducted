@@ -699,23 +699,417 @@ for (const withGuard of [true, false]) {
 }
 
 // ============================================================================
-// 5. HTML entry points script load-order verification (indexOf-only scanning)
+// 5. Single-character shortcut toggle: detection, persistence, DOM sync, and
+//    cross-game suppression + release-on-disable (WCAG 2.2 SC 2.1.4 / G217)
+// ============================================================================
+{
+  // 5a. isCharacterShortcutEvent detection
+  const charEvents = [
+    { key: 'w', code: 'KeyW' },
+    { key: 'W', code: 'KeyW', shiftKey: true },
+    { key: 'm', code: 'KeyM' },
+    { key: 'u', code: 'KeyU' },
+    { key: '1', code: 'Digit1' },
+    { key: '4', code: 'Digit4' },
+    { key: '?', code: 'Slash', shiftKey: true },
+    { key: '/', code: 'Slash' },
+    { key: '!', code: 'Digit1', shiftKey: true },
+    { key: 'ц', code: 'KeyW' }, // Cyrillic layout letter
+    { key: 'é', code: 'Digit2' }, // Accented letter
+    { key: 'Dead', code: 'Quote' }, // International dead key fallback via code
+    { key: 'Unidentified', code: 'KeyA' }, // IME/unidentified fallback via code
+    { code: 'KeyZ' }, // code-only synthetic event
+    { code: 'Digit3' },
+    { code: 'Numpad2' },
+    { code: 'Comma' },
+  ];
+  for (const ev of charEvents) {
+    assert.equal(
+      Guard.isCharacterShortcutEvent(ev),
+      true,
+      `expected character shortcut for ${JSON.stringify(ev)}`
+    );
+  }
+
+  const nonCharEvents = [
+    null,
+    undefined,
+    { key: 'ArrowUp', code: 'ArrowUp' },
+    { key: 'ArrowDown', code: 'ArrowDown' },
+    { key: 'ArrowLeft', code: 'ArrowLeft' },
+    { key: 'ArrowRight', code: 'ArrowRight' },
+    { key: 'Enter', code: 'Enter' },
+    { key: ' ', code: 'Space' },
+    { key: 'Spacebar', code: 'Space' },
+    { key: 'Backspace', code: 'Backspace' },
+    { key: 'Escape', code: 'Escape' },
+    { key: 'Shift', code: 'ShiftLeft' },
+    { key: 'Shift', code: 'ShiftRight' },
+    { key: 'Tab', code: 'Tab' },
+    { key: 'Control', code: 'ControlLeft' },
+    { key: 'Alt', code: 'AltLeft' },
+    { key: 'Meta', code: 'MetaLeft' },
+    { key: 'F1', code: 'F1' },
+    { key: 'r', code: 'KeyR', ctrlKey: true },
+    { key: 'l', code: 'KeyL', metaKey: true },
+    { key: 'a', code: 'KeyA', altKey: true },
+  ];
+  for (const ev of nonCharEvents) {
+    assert.equal(
+      Guard.isCharacterShortcutEvent(ev),
+      false,
+      `expected non-character key for ${JSON.stringify(ev)}`
+    );
+  }
+
+  // 5b. localStorage persistence and reload across instances
+  const storeMap = new Map();
+  const storage = {
+    getItem: k => (storeMap.has(k) ? storeMap.get(k) : null),
+    setItem: (k, v) => { storeMap.set(k, String(v)); },
+  };
+  const docElDataset = {};
+  const mockDoc = {
+    documentElement: { dataset: docElDataset },
+    activeElement: makeEl({ tagName: 'BODY' }),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    getElementById: () => null,
+  };
+  const g1 = Guard.createInputGuard({ window: {}, document: mockDoc, storage });
+  assert.equal(g1.areCharacterShortcutsEnabled(), true, 'defaults to enabled');
+  assert.equal(docElDataset.charShortcuts, 'on');
+
+  g1.setCharacterShortcutsEnabled(false);
+  assert.equal(g1.areCharacterShortcutsEnabled(), false);
+  assert.equal(storeMap.get(Guard.STORAGE_KEY), 'false', 'persists disabled state');
+  assert.equal(docElDataset.charShortcuts, 'off');
+
+  // New guard reading same storage starts disabled
+  const g2 = Guard.createInputGuard({ window: {}, document: mockDoc, storage });
+  assert.equal(g2.areCharacterShortcutsEnabled(), false, 'reloads persisted disabled state');
+  assert.equal(g2.shouldCaptureKey({ key: 'w', code: 'KeyW', target: mockDoc.activeElement }, { document: mockDoc }), false);
+  assert.equal(g2.shouldCaptureKey({ key: 'ArrowUp', code: 'ArrowUp', target: mockDoc.activeElement }, { document: mockDoc }), true);
+  assert.equal(g2.shouldCaptureKey({ key: 'Enter', code: 'Enter', target: mockDoc.activeElement }, { document: mockDoc }), true);
+  assert.equal(g2.shouldCaptureKey({ key: ' ', code: 'Space', target: mockDoc.activeElement }, { document: mockDoc }), true);
+  assert.equal(g2.shouldCaptureKey({ key: 'Backspace', code: 'Backspace', target: mockDoc.activeElement }, { document: mockDoc }), true);
+  assert.equal(g2.shouldCaptureKey({ key: 'Escape', code: 'Escape', target: mockDoc.activeElement }, { document: mockDoc }), true);
+  assert.equal(g2.shouldCaptureKey({ key: 'Shift', code: 'ShiftLeft', target: mockDoc.activeElement }, { document: mockDoc }), true);
+
+  // Defensive fallback when localStorage throws
+  const throwingStorage = {
+    getItem() { throw new Error('SecurityError'); },
+    setItem() { throw new Error('QuotaExceededError'); },
+  };
+  const gThrow = Guard.createInputGuard({ window: {}, document: mockDoc, storage: throwingStorage });
+  assert.equal(gThrow.areCharacterShortcutsEnabled(), true, 'falls back to enabled when getItem throws');
+  assert.equal(gThrow.setCharacterShortcutsEnabled(false), false, 'updates in-memory state even when setItem throws');
+  assert.equal(gThrow.areCharacterShortcutsEnabled(), false);
+
+  const throwingWin = {};
+  Object.defineProperty(throwingWin, 'localStorage', {
+    get() { throw new Error('Access denied'); },
+  });
+  const gThrowWin = Guard.createInputGuard({ window: throwingWin, document: mockDoc });
+  assert.equal(gThrowWin.areCharacterShortcutsEnabled(), true, 'handles throwing window.localStorage getter');
+
+  // 5c. DOM toggle button binding, subscriber sync, announcements, and release-on-disable
+  const announcements = [];
+  const mockAnnouncer = {
+    announcePolite(msg, opts) { announcements.push({ msg, opts }); return true; },
+  };
+  const toggleLabel = makeEl({ id: 'shortcut-toggle-label', tagName: 'SPAN', textContent: 'Shortcuts: On' });
+  const toggleBtn = makeEl({
+    id: 'shortcut-toggle',
+    tagName: 'BUTTON',
+    attrs: { type: 'button', 'aria-pressed': 'true' },
+  });
+  toggleBtn.querySelector = sel => (sel === '[data-shortcut-label]' ? toggleLabel : null);
+
+  const toggleDoc = {
+    documentElement: { dataset: {} },
+    querySelectorAll: sel => (sel === '[data-shortcut-toggle]' ? [toggleBtn] : []),
+    getElementById: id => (id === 'shortcut-toggle' ? toggleBtn : (id === 'shortcut-toggle-label' ? toggleLabel : null)),
+    querySelector: () => null,
+  };
+  const toggleStore = new Map();
+  const gDom = Guard.createInputGuard({
+    window: { ConductedA11yAnnouncer: mockAnnouncer },
+    document: toggleDoc,
+    storage: {
+      getItem: k => (toggleStore.has(k) ? toggleStore.get(k) : null),
+      setItem: (k, v) => { toggleStore.set(k, String(v)); },
+    },
+  });
+  let releasedOnDisable = 0;
+  const unbindRel = gDom.bindReleaseOnFocusLoss(() => { releasedOnDisable++; }, { window: makeEmitter(), document: makeEmitter() });
+  const seenStates = [];
+  gDom.subscribe(s => seenStates.push(s.characterShortcutsEnabled));
+  gDom.init();
+
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(toggleLabel.textContent, 'Shortcuts: On');
+
+  toggleBtn.emit('click', { detail: 0, target: toggleBtn });
+  assert.equal(gDom.areCharacterShortcutsEnabled(), false);
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'false', 'aria-pressed updates to false');
+  assert.equal(toggleBtn.getAttribute('data-shortcut-state'), 'off');
+  assert.equal(toggleLabel.textContent, 'Shortcuts: Off', 'label updates to Shortcuts: Off');
+  assert.equal(toggleBtn.blurCount, 0, 'keyboard toggle click preserves focus');
+  assert.equal(releasedOnDisable, 1, 'disabling shortcuts fires registered release callback');
+  assert.deepEqual(seenStates, [false]);
+  assert.equal(announcements.length, 1);
+  assert.match(announcements[0].msg, /disabled/i);
+
+  toggleBtn.emit('click', { detail: 0, target: toggleBtn });
+  assert.equal(gDom.areCharacterShortcutsEnabled(), true);
+  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'true', 'aria-pressed updates back to true');
+  assert.equal(toggleLabel.textContent, 'Shortcuts: On');
+  assert.equal(releasedOnDisable, 1, 're-enabling does not fire release callback');
+  assert.deepEqual(seenStates, [false, true]);
+  assert.equal(announcements.length, 2);
+  assert.match(announcements[1].msg, /enabled/i);
+  unbindRel();
+  gDom.destroy();
+
+  // Fallback announcement to #rj-msg when ConductedA11yAnnouncer is absent
+  const rjMsg = makeEl({ id: 'rj-msg', tagName: 'P' });
+  const rjFallbackDoc = {
+    documentElement: { dataset: {} },
+    getElementById: id => (id === 'rj-msg' ? rjMsg : null),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  const gRjFallback = Guard.createInputGuard({ window: {}, document: rjFallbackDoc, storage: null });
+  gRjFallback.setCharacterShortcutsEnabled(false, { announce: true });
+  assert.match(rjMsg.textContent, /disabled/i, 'falls back to #rj-msg when ConductedA11yAnnouncer is absent');
+
+  // 5d. Copper Version: character shortcuts blocked when disabled, non-char keys active, held key released on toggle off
+  {
+    const h = H.load();
+    const CD = h.CD;
+    const copperGuard = h.ctx.ConductedInputGuard;
+    const winEm = makeEmitter();
+    const docEm = makeEmitter();
+    const canvas = makeEl({ id: 'screen', tagName: 'CANVAS' });
+    const doc = {
+      hidden: false,
+      visibilityState: 'visible',
+      activeElement: canvas,
+      body: makeEl({ tagName: 'BODY' }),
+      documentElement: { dataset: {} },
+      addEventListener: docEm.addEventListener,
+      removeEventListener: docEm.removeEventListener,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getElementById: id => (id === 'screen' ? canvas : null),
+    };
+    canvas.ownerDocument = doc;
+    h.ctx.document = doc;
+    h.ctx.addEventListener = winEm.addEventListener;
+    h.ctx.removeEventListener = winEm.removeEventListener;
+    h.ctx.navigator = {};
+    CD.state = { options: { sound: true } };
+    let copperMuted = false;
+    CD.audio = { unlock() {}, setMuted(v) { copperMuted = v; } };
+    CD.input.bindKeyboard(h.ctx, doc);
+
+    // Hold KeyW, then disable character shortcuts -> held.up releases immediately
+    winEm.emit('keydown', { key: 'w', code: 'KeyW', target: canvas, preventDefault() {} });
+    CD.input.update();
+    assert.equal(CD.input.held.up, true, '[Copper] KeyW sets held.up while enabled');
+    copperGuard.setCharacterShortcutsEnabled(false);
+    assert.equal(CD.input.held.up, false, '[Copper] disabling shortcuts releases held.up immediately');
+
+    // All 10 Copper character keys are blocked and never call preventDefault()
+    for (const [key, code] of [
+      ['w', 'KeyW'], ['a', 'KeyA'], ['s', 'KeyS'], ['d', 'KeyD'],
+      ['z', 'KeyZ'], ['j', 'KeyJ'], ['x', 'KeyX'], ['k', 'KeyK'],
+      ['c', 'KeyC'], ['m', 'KeyM'],
+    ]) {
+      let prevented = false;
+      winEm.emit('keydown', { key, code, target: canvas, preventDefault: () => { prevented = true; } });
+      CD.input.update();
+      assert.equal(prevented, false, `[Copper] ${code} must not call preventDefault when shortcuts disabled`);
+    }
+    assert.equal(copperMuted, false, '[Copper] KeyM must not mute when shortcuts disabled');
+    assert.equal(CD.input.held.up || CD.input.held.down || CD.input.held.left || CD.input.held.right || CD.input.held.a || CD.input.held.b || CD.input.held.select, false);
+
+    // Non-character keys still work
+    for (const [key, code, btn] of [
+      ['ArrowRight', 'ArrowRight', 'right'],
+      [' ', 'Space', 'a'],
+      ['Backspace', 'Backspace', 'b'],
+      ['Escape', 'Escape', 'b'],
+      ['Enter', 'Enter', 'start'],
+      ['Shift', 'ShiftLeft', 'select'],
+    ]) {
+      let prevented = false;
+      winEm.emit('keydown', { key, code, target: canvas, preventDefault: () => { prevented = true; } });
+      CD.input.update();
+      assert.equal(prevented, true, `[Copper] ${code} still calls preventDefault when shortcuts disabled`);
+      assert.equal(CD.input.held[btn], true, `[Copper] ${code} still activates ${btn}`);
+      winEm.emit('keyup', { key, code, target: canvas });
+      CD.input.update();
+    }
+    copperGuard.setCharacterShortcutsEnabled(true);
+  }
+
+  // 5e. Runaway Junction: character shortcuts blocked when disabled, non-char keys active, held key released on toggle off
+  {
+    const env = mountRunaway(true);
+    try {
+      env.document.activeElement = env.canvas;
+      env.window.dispatchEvent({ type: 'keydown', key: 'Enter', code: 'Enter', target: env.canvas });
+      env.step();
+      assert.equal(env.byId.get('rj-round').textContent, '1');
+
+      // Hold 'w', then toggle shortcuts off -> held.power releases immediately
+      env.window.dispatchEvent({ type: 'keydown', key: 'w', code: 'KeyW', target: env.canvas });
+      assert.equal(env.api.mounted.held.power, true, '[Runaway] w sets held.power while enabled');
+      Guard.setCharacterShortcutsEnabled(false);
+      assert.equal(env.api.mounted.held.power, false, '[Runaway] disabling shortcuts releases held.power immediately');
+
+      // All Runaway Junction character shortcuts are blocked
+      for (const key of ['w', 's', 'p', 'm', 'r', '1', '2', '3', '4', 'a', 'b', 'c', 'd']) {
+        const ev = env.window.dispatchEvent({ type: 'keydown', key, target: env.canvas });
+        assert.equal(ev.defaultPrevented, false, `[Runaway] ${key} must not be prevented when shortcuts disabled`);
+      }
+      assert.equal(env.api.mounted.held.power, false);
+      assert.equal(env.api.mounted.held.brake, false);
+      assert.equal(env.muteBtn.getAttribute('aria-pressed'), 'false', '[Runaway] m must not toggle mute when shortcuts disabled');
+
+      // ArrowUp, ArrowDown, Space still work
+      const upEv = env.window.dispatchEvent({ type: 'keydown', key: 'ArrowUp', code: 'ArrowUp', target: env.canvas });
+      assert.equal(upEv.defaultPrevented && env.api.mounted.held.power, true, '[Runaway] ArrowUp still works');
+      env.window.dispatchEvent({ type: 'keyup', key: 'ArrowUp', code: 'ArrowUp', target: env.canvas });
+
+      const spaceEv = env.window.dispatchEvent({ type: 'keydown', key: ' ', code: 'Space', target: env.canvas });
+      assert.equal(spaceEv.defaultPrevented, true, '[Runaway] Space still works');
+    } finally {
+      Guard.setCharacterShortcutsEnabled(true);
+    }
+  }
+
+  // 5f. Grand Transit: character shortcuts blocked when disabled, non-char keys active, held key released on toggle off
+  {
+    const inputSrc = fs.readFileSync(path.join(ROOT, 'js', 'input.js'), 'utf8');
+    const mainSrc = fs.readFileSync(path.join(ROOT, 'js', 'main.js'), 'utf8');
+    const winEm = makeEmitter();
+    const docEm = makeEmitter();
+    const canvas = makeEl({ id: 'gameCanvas', tagName: 'CANVAS' });
+    const muteBtn = makeEl({ id: 'header-mute-btn', tagName: 'BUTTON' });
+    const muteLabel = makeEl({ id: 'header-mute-label', tagName: 'SPAN' });
+    const doc = {
+      hidden: false,
+      visibilityState: 'visible',
+      body: makeEl({ tagName: 'BODY' }),
+      activeElement: canvas,
+      documentElement: { dataset: {} },
+      addEventListener: docEm.addEventListener,
+      removeEventListener: docEm.removeEventListener,
+      querySelector: () => null,
+      getElementById(id) {
+        if (id === 'gameCanvas') return canvas;
+        if (id === 'header-mute-btn') return muteBtn;
+        if (id === 'header-mute-label') return muteLabel;
+        return null;
+      },
+    };
+    canvas.ownerDocument = doc;
+
+    const playedSounds = [];
+    let audioMuted = false;
+    const mockGame = {
+      state: 'overworld',
+      input: null,
+      audio: {
+        get muted() { return audioMuted; },
+        unlock() {},
+        playSound(name) { playedSounds.push(name); },
+        playMusic() {},
+        toggleMute() { audioMuted = !audioMuted; return audioMuted; },
+      },
+      initAssets: () => ({ then() {} }),
+    };
+
+    const gtGuard = Guard.createInputGuard({ window: {}, document: doc, storage: null });
+    const win = {
+      ConductedInputGuard: gtGuard,
+      ConductedA11y: null,
+      addEventListener: winEm.addEventListener,
+      removeEventListener: winEm.removeEventListener,
+    };
+    const ctx = {
+      window: win,
+      document: doc,
+      console: { log() {}, error() {}, warn() {} },
+      CONSTANTS: { STATES: { TITLE: 'title', OVERWORLD: 'overworld', BATTLE: 'battle', BATTLE_SUMMARY: 'battle_summary' } },
+      Game: function MockGame() { return mockGame; },
+      module: { exports: {} },
+    };
+    vm.runInNewContext(inputSrc, ctx);
+    const input = new ctx.module.exports();
+    mockGame.input = input;
+    vm.runInNewContext(mainSrc, ctx);
+    docEm.emit('DOMContentLoaded');
+    ctx.setupMuteControl(mockGame);
+
+    // Hold 'w', then toggle shortcuts off -> input.keys.w clears immediately
+    winEm.emit('keydown', { key: 'w', code: 'KeyW', target: canvas, preventDefault() {} });
+    assert.equal(input.isKeyDown('w'), true, '[Grand Transit] w held while enabled');
+    gtGuard.setCharacterShortcutsEnabled(false);
+    assert.equal(input.isKeyDown('w'), false, '[Grand Transit] disabling shortcuts releases held w');
+
+    // All Grand Transit character shortcuts are blocked (no key capture, no SFX, no mute)
+    for (const key of ['w', 'a', 's', 'd', 'z', 'x', 'm', 'M', 'u', 'U']) {
+      let prevented = false;
+      winEm.emit('keydown', { key, target: canvas, preventDefault: () => { prevented = true; } });
+      assert.equal(prevented, false, `[Grand Transit] ${key} must not call preventDefault when disabled`);
+      assert.equal(input.isKeyDown(key), false, `[Grand Transit] ${key} must not be recorded when disabled`);
+    }
+    assert.deepEqual(playedSounds, [], '[Grand Transit] z/x must not play SFX when shortcuts disabled');
+    assert.equal(audioMuted, false, '[Grand Transit] u/U must not toggle mute when shortcuts disabled');
+
+    // Non-character keys still work
+    for (const key of ['ArrowUp', 'Enter', ' ', 'Backspace', 'Escape']) {
+      winEm.emit('keydown', { key, target: canvas, preventDefault() {} });
+      assert.equal(input.isKeyDown(key), true, `[Grand Transit] ${key} still works when shortcuts disabled`);
+    }
+    assert.deepEqual(playedSounds, ['select', 'cancel'], '[Grand Transit] Enter/Backspace still trigger SFX');
+  }
+}
+
+// ============================================================================
+// 6. HTML entry points script load-order and #shortcut-toggle verification
 // ============================================================================
 for (const entry of [
-  { file: 'index.html', guard: 'js/input-guard.js', input: 'copper/src/core/input.js' },
-  { file: 'copper/index.html', guard: '../js/input-guard.js', input: 'src/core/input.js' },
-  { file: 'runaway.html', guard: 'js/input-guard.js', input: 'js/dispatch/main.js' },
-  { file: 'grand-transit.html', guard: 'js/input-guard.js', input: 'js/input.js' },
+  { file: 'index.html', announcer: 'js/a11y-announcer.js', guard: 'js/input-guard.js', input: 'copper/src/core/input.js' },
+  { file: 'copper/index.html', announcer: '../js/a11y-announcer.js', guard: '../js/input-guard.js', input: 'src/core/input.js' },
+  { file: 'runaway.html', announcer: 'js/a11y-announcer.js', guard: 'js/input-guard.js', input: 'js/dispatch/main.js' },
+  { file: 'grand-transit.html', announcer: 'js/a11y-announcer.js', guard: 'js/input-guard.js', input: 'js/input.js' },
 ]) {
   const html = fs.readFileSync(path.join(ROOT, entry.file), 'utf8');
   const srcs = extractTags(html, 'script')
     .map(t => (readAttr(t, 'src') || '').split('?')[0])
     .filter(Boolean);
+  const announcerIdx = srcs.indexOf(entry.announcer);
   const guardIdx = srcs.indexOf(entry.guard);
   const inputIdx = srcs.indexOf(entry.input);
+  assert.notEqual(announcerIdx, -1, `${entry.file} must load ${entry.announcer}`);
   assert.notEqual(guardIdx, -1, `${entry.file} must load ${entry.guard}`);
   assert.notEqual(inputIdx, -1, `${entry.file} must load ${entry.input}`);
+  assert.ok(announcerIdx < guardIdx, `${entry.file} must load ${entry.announcer} before ${entry.guard}`);
   assert.ok(guardIdx < inputIdx, `${entry.file} must load ${entry.guard} before ${entry.input}`);
+
+  const buttons = extractTags(html, 'button');
+  const shortcutBtn = buttons.find(t => readAttr(t, 'id') === 'shortcut-toggle');
+  assert.ok(shortcutBtn, `${entry.file} must include #shortcut-toggle button`);
+  assert.equal(readAttr(shortcutBtn, 'type'), 'button', `${entry.file} #shortcut-toggle must have type="button"`);
+  assert.equal(readAttr(shortcutBtn, 'aria-pressed'), 'true', `${entry.file} #shortcut-toggle must initialize aria-pressed="true"`);
+  assert.ok(shortcutBtn.includes('data-shortcut-toggle'), `${entry.file} #shortcut-toggle must have data-shortcut-toggle`);
+  assert.ok(html.includes('data-shortcut-label'), `${entry.file} must include a [data-shortcut-label] element`);
+  assert.ok(html.includes('focus-tokens.css'), `${entry.file} must load focus-tokens.css`);
 }
 
 console.log('input-guard.test: ok');

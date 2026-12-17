@@ -109,9 +109,9 @@
         .guide h2 { font-size: 14px; color: var(--brass-light); margin-bottom: 6px; letter-spacing: .06em; }
         .guide kbd { background: #1e3a33; border: 1px solid #0b1a16; border-radius: 4px; padding: 0 5px; color: var(--cream); font-family: inherit; }
         .guide ul { padding-left: 18px; }
-        .utility { display: flex; gap: 8px; flex-wrap: nowrap; align-items: center; }
+        .utility { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
         .utility button { min-height: 44px; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
-        #motion-toggle[aria-pressed="true"] { border-color: var(--brass-light); color: var(--brass-light); }
+        #motion-toggle[aria-pressed="true"], #shortcut-toggle[aria-pressed="false"] { border-color: var(--brass-light); color: var(--brass-light); }
         @media (pointer: coarse) {
             .utility button { min-height: 48px; }
             .yard-tab { min-height: 44px; }
@@ -258,6 +258,7 @@
             <button type="button" data-act="pause" aria-pressed="false">Pause</button>
             <button type="button" data-act="mute" id="rj-mute" aria-pressed="false">Sound on</button>
             <button type="button" id="motion-toggle" data-motion-toggle aria-pressed="false" title="Toggle reduced motion"><span id="motion-toggle-label" data-motion-label>Reduce motion</span></button>
+            <button type="button" id="shortcut-toggle" data-shortcut-toggle aria-pressed="true" title="Toggle single-character keyboard shortcuts"><span id="shortcut-toggle-label" data-shortcut-label>Shortcuts: On</span></button>
         </div>
     </header>
 
@@ -311,11 +312,14 @@
                 <li>Points 1, 2 and 3 steer trains. Points 3 can send the runaway into the sand drag siding, which stops it for a smaller bonus. Hit any buffer stop too fast and it is a wreck.</li>
                 <li>Passenger trains that leave on time score 100. Keep gates closed too long and they run late.</li>
             </ul>
-            <p style="margin-top:8px">Keyboard: <kbd>Up</kbd>/<kbd>W</kbd> power, <kbd>Down</kbd>/<kbd>S</kbd> brake, <kbd>Space</kbd> next points ahead, <kbd>1</kbd>-<kbd>4</kbd> points, <kbd>A</kbd>-<kbd>D</kbd> gates, <kbd>R</kbd> reverse, <kbd>P</kbd> pause, <kbd>M</kbd> mute.</p>
+            <p style="margin-top:8px">Keyboard: <kbd>Up</kbd>/<kbd>W</kbd> power, <kbd>Down</kbd>/<kbd>S</kbd> brake, <kbd>Space</kbd> next points ahead, <kbd>1</kbd>-<kbd>4</kbd> points, <kbd>A</kbd>-<kbd>D</kbd> gates, <kbd>R</kbd> reverse, <kbd>P</kbd>/<kbd>Esc</kbd> pause, <kbd>M</kbd> mute. <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Space</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd>, and buttons stay active when shortcuts are off.</p>
             <p class="touch-note" style="margin-top:6px">Touch: tap a gate or set of points on the map, or use the buttons.</p>
         </section>
     </main>
 </div>
+<div id="a11y-live-polite" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="a11y-live-assertive" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+<script src="js/a11y-announcer.js"></script>
 <script src="js/input-guard.js"></script>
 <script src="js/shared/a11y-controls.js"></script>
 <script src="js/shared/motion-safety.js"></script>
