@@ -282,6 +282,14 @@ test('runaway.html CSS enforces >=44px utility targets, safe-area padding, and t
         assert.ok(css.includes('env(' + inset + ')'), 'CSS must include env(' + inset + ') safe-area padding');
     }
 
+    // Narrow-viewport reflow (WCAG 2.2 SC 1.4.10): no overflow-x: hidden on body, and portrait <=720px collapses .panel to 3 columns.
+    const bodyMatch = css.match(/(?:^|\n)\s*body\s*\{([^}]*)\}/);
+    assert.ok(bodyMatch, 'CSS must define body rule');
+    assert.doesNotMatch(bodyMatch[1], /overflow-x\s*:\s*hidden/, 'body must not clip horizontal overflow with overflow-x: hidden');
+    const portraitBlock = extractBalancedAtRule(css, '@media (max-width: 720px)');
+    assert.ok(portraitBlock, 'CSS must define @media (max-width: 720px)');
+    assert.match(portraitBlock, /\.panel\s*\{[^}]*grid-template-columns\s*:\s*repeat\(\s*3\s*,\s*minmax\(\s*44px\s*,\s*1fr\s*\)\s*\)/, 'portrait <=720px .panel must use a 3-column grid with >=44px tracks');
+
     // Landscape mobile media query fits active play area inside 100dvh with two-column console and 20 / 12 canvas.
     const landscapeBlock = extractBalancedAtRule(css, '@media (orientation: landscape) and (max-height: 520px)');
     assert.ok(landscapeBlock, 'CSS must define @media (orientation: landscape) and (max-height: 520px)');

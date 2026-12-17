@@ -23,7 +23,6 @@
 html { min-height: 100%; background: var(--night); }
 
 body {
-    min-width: 320px;
     min-height: 100vh;
     padding: clamp(14px, 3vw, 42px);
     color: var(--cream);
@@ -32,7 +31,6 @@ body {
         linear-gradient(135deg, transparent 0 47%, rgba(255,255,255,.015) 47% 50%, transparent 50%) 0 0 / 18px 18px,
         linear-gradient(180deg, #10251f, #050b0a 72%);
     font-family: var(--pixel);
-    overflow-x: hidden;
 }
 
 .ambient-grid {
@@ -158,6 +156,8 @@ body {
     letter-spacing: 3px;
     text-transform: uppercase;
 }
+
+.title-lockup { min-width: 0; }
 
 .title-lockup h1 {
     color: var(--cream);
@@ -330,7 +330,7 @@ body {
 .panel-heading small { display: block; color: var(--paper-muted); font-size: 6px; letter-spacing: 1.6px; text-transform: uppercase; }
 .panel-heading h2 { margin-top: 5px; color: var(--deep-green); font-size: 17px; letter-spacing: 1px; }
 
-#save-load-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 15px 0; }
+#save-load-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 15px 0; min-width: 0; }
 
 .save-load-btn, .modal-btn, .traindex-link {
     font-family: var(--pixel);
@@ -380,21 +380,54 @@ body {
 .section-rule { position: relative; margin: 4px 0 12px; color: var(--paper-muted); font-size: 7px; letter-spacing: 1.4px; text-transform: uppercase; overflow: hidden; }
 .section-rule::after { content: ""; position: absolute; top: 50%; width: 100%; height: 1px; margin-left: 9px; background: #9d8d6c; }
 
+#controls-info { padding-top: 8px; border-top: 3px double #725e40; }
+#game-info { margin-top: 0; padding-top: 0; border-top: 1px solid rgba(114, 94, 64, .35); }
+.dispatch-disclosure { min-width: 0; }
+.disclosure-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 2px;
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    list-style: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.disclosure-summary::-webkit-details-marker { display: none; }
+.disclosure-summary::marker { content: ""; }
+.disclosure-chevron {
+    flex: 0 0 auto;
+    color: var(--paper-muted);
+    font-size: 16px;
+    line-height: 1;
+    transition: transform .15s;
+}
+.dispatch-disclosure[open] > .disclosure-summary .disclosure-chevron { transform: rotate(90deg); }
+.disclosure-body { padding: 4px 0 12px; }
+
 .key-guide { display: grid; gap: 7px; }
-.key-guide > div { display: flex; align-items: center; min-height: 26px; gap: 4px; color: #443d30; font-size: 7px; }
+.key-guide > div { display: flex; align-items: center; min-height: 26px; gap: 4px; color: #443d30; font-size: 9px; }
 .key-guide > div span { margin-left: auto; text-align: right; }
-kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; border: 1px solid #17251f; border-bottom-width: 3px; border-radius: 3px; font: 7px var(--pixel); text-align: center; }
+kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; border: 1px solid #17251f; border-bottom-width: 3px; border-radius: 3px; font: 9px var(--pixel); text-align: center; }
 .mobile-controls-info { display: none; }
 
-#game-info { margin-top: 17px; padding-top: 13px; border-top: 3px double #725e40; }
-#game-info p { color: #443d30; font-size: 7px; line-height: 1.8; }
-#game-info p strong { color: #9c2f28; }
+#game-info p { color: #362e23; font-size: 10px; line-height: 1.65; }
+#game-info p strong { color: #8c231c; }
 
-.network-stat { display: flex; align-items: center; gap: 10px; margin: 13px 0; padding: 9px; color: var(--cream); background: var(--deep-green); }
+.network-stat { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; padding: 9px; color: var(--cream); background: var(--deep-green); }
 .network-stat strong { color: var(--brass-light); font-size: 24px; line-height: 1; }
-.network-stat span { font-size: 6px; line-height: 1.6; letter-spacing: .6px; text-transform: uppercase; }
+.network-stat span { font-size: 8px; line-height: 1.5; letter-spacing: .6px; text-transform: uppercase; }
 
-.traindex-link { display: flex; justify-content: space-between; padding: 11px 12px; color: var(--ink); border: 2px solid var(--ink); text-decoration: none; font-size: 8px; box-shadow: 3px 3px 0 #a37836; transition: .15s; }
+.related-nav { margin-top: 4px; padding-top: 12px; border-top: 3px double #725e40; min-width: 0; }
+.related-nav .section-rule { margin: 0 0 10px; font-size: 9px; font-weight: 700; }
+.related-nav-links { display: flex; flex-direction: column; gap: 8px; }
+
+.traindex-link { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 10px 12px; color: var(--ink); background: rgba(248, 241, 213, .65); border: 2px solid var(--ink); border-radius: 2px; text-decoration: none; font-size: 10px; font-weight: 700; box-shadow: 3px 3px 0 #a37836; transition: .15s; }
 .traindex-link:hover { color: var(--cream); background: var(--signal-accessible); transform: translate(-1px,-1px); box-shadow: 5px 5px 0 #6e271e; }
 
 .hardware-detail { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: auto; padding-top: 22px; color: #786a4f; text-align: center; }
@@ -452,12 +485,13 @@ kbd { min-width: 25px; padding: 5px 4px; color: #ede3c5; background: #365047; bo
     .screen-well { padding: 4px; }
     .screen-well::after { inset: 4px; }
     .dispatch-panel { margin-top: 10px; border-radius: 5px 5px 15px 15px; }
-    .panel-heading, #controls-info, #game-info, .hardware-detail { display: none; }
-    #save-load-controls { width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 1px 0; }
-    .save-load-btn { min-width: 0; min-height: 38px; display: flex; justify-content: center; padding: 5px; font-size: 0; text-align: center; }
-    .save-load-btn span:last-child { display: none; }
-    .button-code { width: 27px; flex: 0 0 27px; }
-    #save-status { min-height: 23px; grid-column: 1 / -1; font-size: 6px; }
+    .panel-heading, .hardware-detail { display: none; }
+    #save-load-controls { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 2px 0 12px; }
+    .save-load-btn { min-width: 0; min-height: 48px; grid-template-columns: 26px minmax(0, 1fr); gap: 6px; padding: 6px 7px; font-size: 10px; font-weight: 700; line-height: 1.25; text-align: left; }
+    .save-load-btn span:last-child { min-width: 0; overflow-wrap: break-word; }
+    .button-code { width: 26px; height: 26px; font-size: 9px; font-weight: 700; }
+    #save-status { min-height: 30px; grid-column: 1 / -1; font-size: 10px; font-weight: 700; }
+    .mobile-controls-info { display: grid; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(114, 94, 64, .4); }
 
     #mobile-controls {
         position: relative;

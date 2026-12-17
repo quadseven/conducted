@@ -105,37 +105,57 @@
                     </div>
 
                     <div id="save-load-controls">
-                        <button id="btn-save" class="save-load-btn"><span class="button-code">S1</span><span>Save journey</span></button>
-                        <button id="btn-load" class="save-load-btn"><span class="button-code">L1</span><span>Load journey</span></button>
-                        <button id="btn-export" class="save-load-btn secondary"><span class="button-code">TX</span><span>Export token</span></button>
-                        <button id="btn-import" class="save-load-btn secondary"><span class="button-code">RX</span><span>Import token</span></button>
+                        <button type="button" id="btn-save" class="save-load-btn"><span class="button-code" aria-hidden="true">S1</span><span>Save journey</span></button>
+                        <button type="button" id="btn-load" class="save-load-btn"><span class="button-code" aria-hidden="true">L1</span><span>Load journey</span></button>
+                        <button type="button" id="btn-export" class="save-load-btn secondary"><span class="button-code" aria-hidden="true">TX</span><span>Export token</span></button>
+                        <button type="button" id="btn-import" class="save-load-btn secondary"><span class="button-code" aria-hidden="true">RX</span><span>Import token</span></button>
                         <span id="save-status" role="status" aria-live="polite">Auto-save standing by</span>
                     </div>
 
                     <div id="controls-info">
-                        <div class="section-rule"><span>Control notation</span></div>
-                        <div class="desktop-controls key-guide">
-                            <div><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>Navigate</span></div>
-                            <div><kbd>Z</kbd><kbd>↵</kbd><span>Action / confirm</span></div>
-                            <div><kbd>X</kbd><kbd>⌫</kbd><span>Menu / cancel</span></div>
-                            <div><kbd>Esc</kbd><span>Return to title</span></div>
-                            <div><kbd>U</kbd><span>Mute audio</span></div>
-                        </div>
-                        <div class="mobile-controls-info key-guide">
-                            <div><kbd>+</kbd><span>Navigate</span></div>
-                            <div><kbd>A</kbd><span>Action / confirm</span></div>
-                            <div><kbd>B</kbd><span>Menu / cancel</span></div>
-                        </div>
+                        <details class="dispatch-disclosure">
+                            <summary class="disclosure-summary">
+                                <span>Control notation</span>
+                                <span class="disclosure-chevron" aria-hidden="true">›</span>
+                            </summary>
+                            <div class="disclosure-body">
+                                <div class="desktop-controls key-guide">
+                                    <div><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>Navigate</span></div>
+                                    <div><kbd>Z</kbd><kbd>↵</kbd><span>Action / confirm</span></div>
+                                    <div><kbd>X</kbd><kbd>⌫</kbd><span>Menu / cancel</span></div>
+                                    <div><kbd>Esc</kbd><span>Return to title</span></div>
+                                    <div><kbd>U</kbd><span>Mute audio</span></div>
+                                </div>
+                                <div class="mobile-controls-info key-guide">
+                                    <div><kbd>+</kbd><span>Navigate</span></div>
+                                    <div><kbd>A</kbd><span>Action / confirm</span></div>
+                                    <div><kbd>B</kbd><span>Menu / cancel</span></div>
+                                </div>
+                            </div>
+                        </details>
                     </div>
 
                     <div id="game-info">
-                        <div class="section-rule"><span>Service brief</span></div>
-                        <p>Cross <strong>eight railway districts</strong>, dismantle Team Derail, and challenge the Grand Conductors.</p>
-                        <div class="network-stat"><strong>151</strong><span>Train species<br>in the Aurum Traindex</span></div>
-                        <a href="traindex.html" class="traindex-link"><span>Open Traindex</span><span aria-hidden="true">→</span></a>
-                        <a href="./" class="traindex-link"><span>Play Copper Version</span><span aria-hidden="true">→</span></a>
-                        <a href="runaway.html" class="traindex-link"><span>Play Runaway Junction</span><span aria-hidden="true">→</span></a>
+                        <details class="dispatch-disclosure">
+                            <summary class="disclosure-summary">
+                                <span>Service brief</span>
+                                <span class="disclosure-chevron" aria-hidden="true">›</span>
+                            </summary>
+                            <div class="disclosure-body">
+                                <p>Cross <strong>eight railway districts</strong>, dismantle Team Derail, and challenge the Grand Conductors.</p>
+                                <div class="network-stat"><strong>151</strong><span>Train species<br>in the Aurum Traindex</span></div>
+                            </div>
+                        </details>
                     </div>
+
+                    <nav class="related-nav" aria-label="Related games and guides">
+                        <h3 class="section-rule"><span>Related games and guides</span></h3>
+                        <div class="related-nav-links">
+                            <a href="traindex.html" class="traindex-link"><span>Open Traindex</span><span aria-hidden="true">→</span></a>
+                            <a href="./" class="traindex-link"><span>Play Copper Version</span><span aria-hidden="true">→</span></a>
+                            <a href="runaway.html" class="traindex-link"><span>Play Runaway Junction</span><span aria-hidden="true">→</span></a>
+                        </div>
+                    </nav>
 
                     <div class="hardware-detail" aria-hidden="true">
                         <span class="screw"></span>
