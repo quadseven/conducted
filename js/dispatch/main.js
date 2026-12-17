@@ -427,9 +427,13 @@
 
     // ------------------------------------------------------------------
     // Per-yard endless best score storage (rj-yard-best-v1 + legacy rj-best)
+    // and per-yard medal storage (rj-yard-medals-v1)
 
     const YARD_BEST_KEY = 'rj-yard-best-v1';
     const LEGACY_BEST_KEY = 'rj-best';
+    const YARD_MEDALS_KEY = 'rj-yard-medals-v1';
+    const MEDAL_RANK = { none: 0, bronze: 1, silver: 2, gold: 3 };
+    const MEDAL_LABELS = { none: '', bronze: 'Bronze', silver: 'Silver', gold: 'Gold' };
 
     function defaultYardIdOf(yards) {
         if (L && L.YARD && L.YARD.id) return L.YARD.id;
@@ -440,6 +444,12 @@
     function normalizeScore(v) {
         const n = Number(v);
         return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    }
+
+    function normalizeMedal(v) {
+        if (typeof v !== 'string') return 'none';
+        const clean = v.trim().toLowerCase();
+        return Object.prototype.hasOwnProperty.call(MEDAL_RANK, clean) ? clean : 'none';
     }
 
     function loadYardBests(storage, yards) {
@@ -483,15 +493,53 @@
         return true;
     }
 
+    function loadYardMedals(storage, yards) {
+        const list = Array.isArray(yards) && yards.length ? yards : [L.YARD];
+        const medals = {};
+        for (const y of list) {
+            if (y && y.id) medals[y.id] = 'none';
+        }
+        if (storage && typeof storage.get === 'function') {
+            const raw = storage.get(YARD_MEDALS_KEY, '');
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                        for (const k of Object.keys(parsed)) {
+                            medals[k] = normalizeMedal(parsed[k]);
+                        }
+                    }
+                } catch (err) {
+                    warn('Failed to parse ' + YARD_MEDALS_KEY + ':', err);
+                }
+            }
+        }
+        return medals;
+    }
+
+    function saveYardMedal(storage, medals, yardId, medal) {
+        const clean = normalizeMedal(medal);
+        const current = normalizeMedal(medals[yardId]);
+        if (MEDAL_RANK[clean] <= MEDAL_RANK[current]) return false;
+        medals[yardId] = clean;
+        if (storage && typeof storage.set === 'function') {
+            storage.set(YARD_MEDALS_KEY, JSON.stringify(medals));
+        }
+        return true;
+    }
+
     // ------------------------------------------------------------------
     // Browser shell (runs only when the Runaway Junction DOM is present)
 
     const api = {
         JUICE_CONFIG,
         YARD_BEST_KEY,
+        YARD_MEDALS_KEY,
         roundTonic,
         loadYardBests,
         saveYardBest,
+        loadYardMedals,
+        saveYardMedal,
         detectReducedMotion,
         prefersReducedMotion,
         createJuice,
@@ -506,7 +554,7 @@
     const hud = {
         round: $('rj-round'), score: $('rj-score'), best: $('rj-best'), onTime: $('rj-ontime'),
         engine: $('rj-engine'), engineBar: $('rj-engine-bar'), runaway: $('rj-runaway'), runawayBar: $('rj-runaway-bar'),
-        msg: $('rj-msg'), mute: $('rj-mute'), pause: document.querySelector('[data-act="pause"]')
+        msg: $('rj-msg'), shift: $('rj-shift'), mute: $('rj-mute'), pause: document.querySelector('[data-act="pause"]')
     };
 
     const store = {
@@ -523,6 +571,7 @@
     const defaultYardId = defaultYardIdOf(yards);
     let selectedYard = yards[0];
     const yardBests = loadYardBests(store, yards);
+    const yardMedals = loadYardMedals(store, yards);
 
     let mode = 'title';
     let titlePaused = false;
@@ -640,7 +689,30 @@
             }
             const bestEl = typeof btn.querySelector === 'function' ? btn.querySelector('[data-yard-best]') : null;
             if (bestEl) bestEl.textContent = 'Best ' + (yardBests[id] || 0);
+            const medalEl = typeof btn.querySelector === 'function' ? btn.querySelector('[data-yard-medal]') : null;
+            if (medalEl) {
+                const tier = normalizeMedal(yardMedals[id]);
+                medalEl.textContent = MEDAL_LABELS[tier];
+                if (typeof medalEl.setAttribute === 'function') {
+                    medalEl.setAttribute('data-medal', tier);
+                    medalEl.setAttribute('aria-label', tier === 'none' ? 'No medal' : MEDAL_LABELS[tier] + ' medal');
+                }
+            }
         }
+    }
+
+    function evaluateAndSaveCurrentMedal() {
+        if (!world || typeof L.evaluateYardMedal !== 'function') return null;
+        const tier = L.evaluateYardMedal(selectedYard.id, world.score, {
+            round: world.round,
+            onTime: world.onTime,
+            late: world.late
+        });
+        if (saveYardMedal(store, yardMedals, selectedYard.id, tier)) {
+            syncYardTabs();
+            return tier;
+        }
+        return null;
     }
 
     function selectYard(yardId) {
@@ -698,8 +770,15 @@
         mode = 'play';
         titlePaused = false;
         syncPauseButton();
-        banner = { title: 'ROUND ' + round, sub: 'CATCH THE RUNAWAY!', until: 2.6 };
-        setMessage('Chase the red wagons. Match speed to couple, then brake to a stop.');
+        const modMeta = world.shiftModifier && L.SHIFT_MODIFIERS ? L.SHIFT_MODIFIERS[world.shiftModifier] : null;
+        banner = {
+            title: 'ROUND ' + round,
+            sub: modMeta ? modMeta.shortLabel + '  -  CATCH THE RUNAWAY!' : 'CATCH THE RUNAWAY!',
+            until: modMeta ? 2.8 : 2.6
+        };
+        setMessage(modMeta
+            ? modMeta.name + ': ' + modMeta.summary + '.'
+            : 'Chase the red wagons. Match speed to couple, then brake to a stop.');
         sound.play(seed, roundTonic(round));
         sound.fx('horn');
     }
@@ -1098,12 +1177,34 @@
                     break;
                 }
                 case 'locked': setMessage('Those points are locked: a train is standing on them.'); break;
+                case 'shift-start': {
+                    const modMeta = ev.modifier && L.SHIFT_MODIFIERS ? L.SHIFT_MODIFIERS[ev.modifier] : null;
+                    if (modMeta) setMessage(modMeta.name + ': ' + modMeta.summary + '.');
+                    break;
+                }
+                case 'jammed': {
+                    const num = ev.id ? String(ev.id).slice(1) : '';
+                    const label = num ? 'Points ' + num : 'Points';
+                    if (ev.reason === 'toggle') {
+                        setMessage(label + ' jammed: wait for clearance.');
+                    } else {
+                        setMessage(label + ' jammed briefly on stiff points.');
+                    }
+                    break;
+                }
+                case 'jam-clear': {
+                    const num = ev.id ? String(ev.id).slice(1) : '';
+                    const label = num ? 'Points ' + num : 'Points';
+                    setMessage(label + ' cleared and ready to throw.');
+                    break;
+                }
                 case 'gate': sound.fx(ev.red ? 'gateRed' : 'gateGreen'); setMessage('Gate ' + ev.id + (ev.red ? ' closed: passenger trains will wait.' : ' open: passenger trains may cross.')); break;
                 case 'station': sound.fx('station'); break;
                 case 'arrive': {
                     const p = world.layout.portals.find(q => q.line === ev.line && q.role === 'out');
                     if (p && mode === 'play') {
-                        const label = ev.onTime ? (res.streak >= 2 ? '+100 X' + res.streak : '+100') : '+40 LATE';
+                        const pts = typeof ev.points === 'number' ? ev.points : (ev.onTime ? 100 : 40);
+                        const label = ev.onTime ? (res.streak >= 2 ? '+' + pts + ' X' + res.streak : '+' + pts) : '+' + pts + ' LATE';
                         popup(p.x + (p.side === 1 ? -0.5 : 1), p.y + 0.5, label, ev.onTime ? A.P.gold : A.P.amber);
                     }
                     break;
@@ -1128,8 +1229,10 @@
                     }, 500);
                     mode = 'clear';
                     modeTimer = 3.2;
+                    const newMedal = evaluateAndSaveCurrentMedal();
                     banner = { title: ev.type === 'caught' ? 'CAUGHT!' : 'SECURED!', sub: 'SCORE ' + world.score + '  -  NEXT ROUND', color: A.P.gold };
-                    setMessage(ev.type === 'caught' ? 'Runaway brought to a stand. Bonus awarded.' : 'The sand drag held her. Smaller bonus.');
+                    const baseClearMsg = ev.type === 'caught' ? 'Runaway brought to a stand. Bonus awarded.' : 'The sand drag held her. Smaller bonus.';
+                    setMessage(newMedal ? baseClearMsg + ' ' + MEDAL_LABELS[newMedal] + ' medal earned!' : baseClearMsg);
                     break;
                 case 'crash':
                     releaseAllHolds();
@@ -1144,6 +1247,7 @@
                         best = yardBests[selectedYard.id];
                         syncYardTabs();
                     }
+                    evaluateAndSaveCurrentMedal();
                     banner = null;
                     setMessage(ev.why === 'buffer' ? 'Hit the buffers too fast.' : 'Collision on the line.');
                     setTimeout(() => sound.fx('over'), 900);
@@ -1273,14 +1377,22 @@
         const p = world.player, r = world.runaway;
         const pv = p ? p.speed : 0, rv = r ? r.speed : 0;
         const gateKey = world.layout.gates.map(g => (g.red ? '1' : '0')).join('');
-        const switchKey = world.layout.switches.map(t => (t.sw.diverge ? '1' : '0')).join('');
-        const key = [selectedYard.id, mode, titlePaused ? '1' : '0', round, world.score, best, world.onTime, pv.toFixed(1), rv.toFixed(1), warn ? [...warn].join('') : '', gateKey, switchKey].join('|');
+        const switchKey = world.layout.switches.map(t => (t.sw.jammed ? 'J' : (t.sw.diverge ? '1' : '0'))).join('');
+        const shiftId = mode === 'title' ? 'none' : (world.shiftModifier || 'none');
+        const key = [selectedYard.id, mode, titlePaused ? '1' : '0', round, shiftId, world.score, best, world.onTime, pv.toFixed(1), rv.toFixed(1), warn ? [...warn].join('') : '', gateKey, switchKey].join('|');
         if (key === lastHud) return;
         lastHud = key;
         if (hud.round) hud.round.textContent = mode === 'title' ? '-' : String(round);
         if (hud.score) hud.score.textContent = String(world.score);
         if (hud.best) hud.best.textContent = String(Math.max(best, world.score));
         if (hud.onTime) hud.onTime.textContent = world.onTime + ' / ' + (world.onTime + world.late);
+        if (hud.shift) {
+            const modMeta = shiftId !== 'none' && L.SHIFT_MODIFIERS ? L.SHIFT_MODIFIERS[shiftId] : null;
+            hud.shift.textContent = modMeta ? 'Shift: ' + modMeta.name : 'Shift: Standard';
+            if (typeof hud.shift.setAttribute === 'function') {
+                hud.shift.setAttribute('data-shift-modifier', shiftId);
+            }
+        }
         if (hud.engine) hud.engine.textContent = (pv * 12).toFixed(0) + ' km/h';
         if (hud.runaway) hud.runaway.textContent = r ? (r.coupled ? 'coupled' : r.stopped ? 'stopped' : (rv * 12).toFixed(0) + ' km/h') : '-';
         if (hud.engineBar && hud.engineBar.style) hud.engineBar.style.width = Math.min(100, pv / 5.5 * 100) + '%';
@@ -1305,12 +1417,16 @@
         for (const t of world.layout.switches) {
             const b = findPanelButton('points-' + t.sw.id.slice(1));
             if (b) {
-                if (b.classList) b.classList.toggle('diverge', t.sw.diverge);
+                const isJammed = Boolean(t.sw.jammed);
+                if (b.classList) {
+                    b.classList.toggle('diverge', t.sw.diverge);
+                    b.classList.toggle('jammed', isJammed);
+                }
                 if (typeof b.setAttribute === 'function') {
                     b.setAttribute('aria-pressed', t.sw.diverge ? 'true' : 'false');
                 }
                 const stateEl = typeof b.querySelector === 'function' ? b.querySelector('[data-state]') : null;
-                if (stateEl) stateEl.textContent = t.sw.diverge ? 'DIV' : 'STR';
+                if (stateEl) stateEl.textContent = isJammed ? 'JAM' : (t.sw.diverge ? 'DIV' : 'STR');
             }
         }
     }
@@ -1341,8 +1457,9 @@
         togglePause,
         selectYard,
         getYardBests: () => Object.assign({}, yardBests),
+        getYardMedals: () => Object.assign({}, yardMedals),
         getWorld: () => world,
-        getState: () => ({ mode, titlePaused, clock, yardId: selectedYard.id, best })
+        getState: () => ({ mode, titlePaused, clock, yardId: selectedYard.id, best, round, shiftModifier: world ? world.shiftModifier : null })
     };
     return api;
 });

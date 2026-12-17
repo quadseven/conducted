@@ -61,6 +61,94 @@
         };
     }
 
+    const SHIFT_MODIFIER_IDS = ['wet-rails', 'stiff-points', 'rush-hour', 'heavy-consist'];
+    const SHIFT_MODIFIERS = {
+        'wet-rails': {
+            id: 'wet-rails',
+            name: 'Wet Rails',
+            shortLabel: 'WET RAILS',
+            summary: 'Slick braking & sand drag; +150 clear bonus',
+            brakeScale: 0.72,
+            dragScale: 0.8,
+            clearBonus: 150
+        },
+        'stiff-points': {
+            id: 'stiff-points',
+            name: 'Stiff Points',
+            shortLabel: 'STIFF POINTS',
+            summary: 'One unoccupied switch jams briefly on a timer',
+            firstJamDelay: 3.0,
+            jamInterval: 11.0,
+            jamDuration: 4.5,
+            clearBonus: 100
+        },
+        'rush-hour': {
+            id: 'rush-hour',
+            name: 'Rush Hour',
+            shortLabel: 'RUSH HOUR',
+            summary: 'Tighter service gaps & express runs (+160 on time)',
+            gapScale: 0.78,
+            minGap: 3.4,
+            expressChance: 0.45,
+            expressSlack: 2.8,
+            expressSpeedBonus: 0.45,
+            expressOnTimeScore: 160,
+            expressLateScore: 50
+        },
+        'heavy-consist': {
+            id: 'heavy-consist',
+            name: 'Heavy Consist',
+            shortLabel: 'HEAVY CONSIST',
+            summary: '3-car runaway with stronger accel; +200 bonus',
+            runawayCars: 3,
+            accelScale: 1.35,
+            catchBonus: 200,
+            secureBonus: 125
+        }
+    };
+
+    const MEDAL_TIERS = ['none', 'bronze', 'silver', 'gold'];
+    const DEFAULT_MEDAL_THRESHOLDS = { bronze: 800, silver: 1800, gold: 3200 };
+    const YARD_MEDAL_THRESHOLDS = {
+        'copper-junction': { bronze: 800, silver: 1800, gold: 3200 },
+        'ironbridge-crossing': { bronze: 900, silver: 2000, gold: 3600 },
+        'harbor-causeway': { bronze: 1000, silver: 2200, gold: 4000 }
+    };
+
+    function hashString(str) {
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < str.length; i++) {
+            h ^= str.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
+        }
+        return h >>> 0;
+    }
+
+    function selectShiftModifier(round, seed, layout) {
+        const r = Math.floor(Number(round) || 1);
+        if (r <= 1) return null;
+        const s = Math.floor(Number(seed) || 1);
+        const layoutKey = typeof layout === 'string'
+            ? layout
+            : (layout && (layout.id || layout.name)) || '';
+        const mix = (Math.imul(s, 7919) ^ Math.imul(r, 104729) ^ hashString(String(layoutKey))) >>> 0;
+        const rand = rng(mix || 1);
+        return SHIFT_MODIFIER_IDS[Math.floor(rand() * SHIFT_MODIFIER_IDS.length)];
+    }
+
+    function evaluateYardMedal(yardId, score, stats) {
+        let raw = Number(score);
+        if (!Number.isFinite(raw) && stats && typeof stats === 'object') {
+            raw = Number(stats.score);
+        }
+        const clean = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+        const t = (yardId && YARD_MEDAL_THRESHOLDS[yardId]) || DEFAULT_MEDAL_THRESHOLDS;
+        if (clean >= t.gold) return 'gold';
+        if (clean >= t.silver) return 'silver';
+        if (clean >= t.bronze) return 'bronze';
+        return 'none';
+    }
+
     // ------------------------------------------------------------------
     // Layout
 
@@ -230,7 +318,7 @@
         for (const s of def.switches || []) {
             const t = tiles.get(key(s.x, s.y));
             if (!t) throw new Error('switch off track at ' + key(s.x, s.y));
-            t.sw = { id: s.id, trunk: s.trunk, diverge: false };
+            t.sw = { id: s.id, trunk: s.trunk, diverge: false, jammed: false, jamTimer: 0 };
             switches.push(t);
         }
         for (const t of tiles.values()) {
@@ -392,6 +480,7 @@
             throttle: 0,
             line: props.line || null,
             due: props.due || 0,
+            express: Boolean(props.express),
             dwell: 0,
             served: {},
             coupled: false,
@@ -420,21 +509,37 @@
         };
     }
 
-    // Service departures for one round, as [{ at, line, cars, speed }].
-    function buildSchedule(round, seed, horizon) {
+    // Service departures for one round, as [{ at, line, cars, speed, express? }].
+    function buildSchedule(round, seed, horizon, modifier) {
         const r = rng(seed * 7919 + round * 104729);
         const cfg = roundSettings(round);
+        const isRush = modifier === 'rush-hour';
+        const rushCfg = SHIFT_MODIFIERS['rush-hour'];
+        const gap = isRush
+            ? Math.max(rushCfg.minGap, cfg.serviceGap * rushCfg.gapScale)
+            : cfg.serviceGap;
         const out = [];
         let t = 2 + r() * 2;
         const end = horizon || 600;
         while (t < end) {
-            out.push({
+            const line = r() < 0.5 ? 'east' : 'west';
+            const cars = r() < 0.3 ? 3 : 2;
+            let speed = cfg.serviceSpeed + r() * 0.8;
+            let express = false;
+            if (isRush && r() < rushCfg.expressChance) {
+                express = true;
+                speed += rushCfg.expressSpeedBonus;
+            }
+            speed = Math.min(TUNING.playerMax - 0.5, speed);
+            const item = {
                 at: Math.round(t * 10) / 10,
-                line: r() < 0.5 ? 'east' : 'west',
-                cars: r() < 0.3 ? 3 : 2,
-                speed: Math.round((cfg.serviceSpeed + r() * 0.8) * 100) / 100
-            });
-            t += cfg.serviceGap + r() * 4;
+                line,
+                cars,
+                speed: Math.round(speed * 100) / 100
+            };
+            if (express) item.express = true;
+            out.push(item);
+            t += gap + r() * (isRush ? 2.5 : 4);
         }
         return out;
     }
@@ -448,8 +553,24 @@
         const round = opts.round || 1;
         const seed = opts.seed || 1;
         const cfg = roundSettings(round);
+        let shiftModifier;
+        if (opts.shiftModifier !== undefined) {
+            shiftModifier = (opts.shiftModifier && SHIFT_MODIFIERS[opts.shiftModifier]) ? opts.shiftModifier : null;
+        } else {
+            shiftModifier = selectShiftModifier(round, seed, layout);
+        }
+        const shiftState = shiftModifier === 'stiff-points'
+            ? {
+                jamRng: rng((Math.imul(seed, 31337) ^ Math.imul(round, 65537) ^ hashString(String(layout.id || layout.name || ''))) >>> 0 || 1),
+                nextJamAt: SHIFT_MODIFIERS['stiff-points'].firstJamDelay,
+                jammedSwitchId: null,
+                jamTimer: 0
+            }
+            : null;
         const world = {
             layout, round, seed, cfg,
+            shiftModifier,
+            shiftState,
             time: 0,
             score: opts.score || 0,
             onTime: 0,
@@ -457,7 +578,7 @@
             status: 'running',
             trains: [],
             events: [],
-            schedule: opts.schedule || buildSchedule(round, seed),
+            schedule: opts.schedule || buildSchedule(round, seed, undefined, shiftModifier),
             nextService: 0,
             player: null,
             runaway: null,
@@ -471,8 +592,16 @@
         }
         if (opts.runaway !== false && layout.runawayStart) {
             const r = layout.runawayStart;
-            world.runaway = placeTrain(layout, { kind: 'runaway', x: r.x, y: r.y, dir: r.dir, cars: 2, speed: cfg.runawayStart, maxSpeed: cfg.runawayCap, accel: cfg.runawayAccel });
+            const isHeavy = shiftModifier === 'heavy-consist';
+            const heavyCfg = SHIFT_MODIFIERS['heavy-consist'];
+            const runawayCars = isHeavy ? heavyCfg.runawayCars : 2;
+            const runawayAccel = isHeavy ? cfg.runawayAccel * heavyCfg.accelScale : cfg.runawayAccel;
+            world.runaway = placeTrain(layout, { kind: 'runaway', x: r.x, y: r.y, dir: r.dir, cars: runawayCars, speed: cfg.runawayStart, maxSpeed: cfg.runawayCap, accel: runawayAccel });
             world.trains.push(world.runaway);
+        }
+        if (shiftModifier) {
+            const meta = SHIFT_MODIFIERS[shiftModifier];
+            world.events.push({ type: 'shift-start', round, modifier: shiftModifier, label: meta ? meta.name : shiftModifier });
         }
         return world;
     }
@@ -492,10 +621,14 @@
         return set;
     }
 
-    // Throw the points at (x, y). Refused while a train stands on them.
+    // Throw the points at (x, y). Refused while jammed or while a train stands on them.
     function toggleSwitch(world, x, y) {
         const t = world.layout.tiles.get(key(x, y));
         if (!t || !t.sw) return false;
+        if (t.sw.jammed || t.sw.jamTimer > 0) {
+            world.events.push({ type: 'jammed', id: t.sw.id, x, y, remaining: t.sw.jamTimer || 0, reason: 'toggle' });
+            return false;
+        }
         if (occupiedTiles(world).has(key(x, y))) {
             world.events.push({ type: 'locked', x, y });
             return false;
@@ -640,28 +773,76 @@
             }
             if (!clear) return; // hold the departure until the line clears
             const run = world.layout.width + svc.cars;
-            const due = world.time + run / svc.speed + TUNING.stationDwell + TUNING.lateSlack;
-            addTrain(world, { kind: 'service', line: svc.line, x: portal.x, y: portal.y, dir: opp(portal.side), cars: svc.cars, speed: svc.speed, maxSpeed: svc.speed, due });
-            world.events.push({ type: 'depart', line: svc.line });
+            const slack = svc.express ? SHIFT_MODIFIERS['rush-hour'].expressSlack : TUNING.lateSlack;
+            const due = world.time + run / svc.speed + TUNING.stationDwell + slack;
+            addTrain(world, { kind: 'service', line: svc.line, x: portal.x, y: portal.y, dir: opp(portal.side), cars: svc.cars, speed: svc.speed, maxSpeed: svc.speed, due, express: Boolean(svc.express) });
+            world.events.push({ type: 'depart', line: svc.line, express: Boolean(svc.express) });
             world.nextService++;
         }
     }
 
+    function updateShiftModifier(world, dt) {
+        if (world.shiftModifier !== 'stiff-points' || !world.shiftState || world.status !== 'running') return;
+        const st = world.shiftState;
+        const cfg = SHIFT_MODIFIERS['stiff-points'];
+        if (st.jammedSwitchId) {
+            const swTile = world.layout.switches.find(t => t.sw && t.sw.id === st.jammedSwitchId);
+            st.jamTimer = Math.max(0, st.jamTimer - dt);
+            if (swTile && swTile.sw) swTile.sw.jamTimer = st.jamTimer;
+            if (st.jamTimer <= 0) {
+                if (swTile && swTile.sw) {
+                    swTile.sw.jammed = false;
+                    swTile.sw.jamTimer = 0;
+                    world.events.push({ type: 'jam-clear', id: swTile.sw.id, x: swTile.x, y: swTile.y });
+                }
+                st.jammedSwitchId = null;
+                st.nextJamAt = world.time + cfg.jamInterval;
+            }
+            return;
+        }
+        if (world.time >= st.nextJamAt && world.layout.switches.length > 0) {
+            const occ = occupiedTiles(world);
+            const candidates = world.layout.switches.filter(t => t.sw && !t.sw.jammed && !occ.has(key(t.x, t.y)));
+            if (candidates.length > 0) {
+                const chosen = candidates[Math.floor(st.jamRng() * candidates.length)];
+                chosen.sw.jammed = true;
+                chosen.sw.jamTimer = cfg.jamDuration;
+                st.jammedSwitchId = chosen.sw.id;
+                st.jamTimer = cfg.jamDuration;
+                world.events.push({ type: 'jammed', id: chosen.sw.id, x: chosen.x, y: chosen.y, duration: cfg.jamDuration, reason: 'shift' });
+            } else {
+                st.nextJamAt = world.time + 1.0;
+            }
+        }
+    }
+
+    function roundClearBonus(world, kind) {
+        const mod = world.shiftModifier;
+        if (!mod || !SHIFT_MODIFIERS[mod]) return 0;
+        const meta = SHIFT_MODIFIERS[mod];
+        if (mod === 'heavy-consist') return kind === 'caught' ? meta.catchBonus : meta.secureBonus;
+        return meta.clearBonus || 0;
+    }
+
     function updatePlayer(world, p, dt) {
-        const brake = p.coupled ? TUNING.coupledBrake : TUNING.playerBrake;
+        const wet = world.shiftModifier === 'wet-rails' ? SHIFT_MODIFIERS['wet-rails'] : null;
+        const brake = (p.coupled ? TUNING.coupledBrake : TUNING.playerBrake) * (wet ? wet.brakeScale : 1);
+        const dragDecel = TUNING.dragDecel * (wet ? wet.dragScale : 1);
         if (p.throttle > 0) p.speed = Math.min(p.maxSpeed, p.speed + TUNING.playerAccel * dt);
         else if (p.throttle < 0) p.speed = Math.max(0, p.speed - brake * dt);
         else p.speed = Math.max(0, p.speed - TUNING.friction * dt);
-        if (onDrag(world, p)) p.speed = Math.max(0, p.speed - TUNING.dragDecel * dt);
+        if (onDrag(world, p)) p.speed = Math.max(0, p.speed - dragDecel * dt);
     }
 
     function updateRunaway(world, r, dt) {
         if (r.coupled) return;
+        const wet = world.shiftModifier === 'wet-rails' ? SHIFT_MODIFIERS['wet-rails'] : null;
+        const dragDecel = TUNING.dragDecel * (wet ? wet.dragScale : 1);
         if (onDrag(world, r)) {
-            r.speed = Math.max(0, r.speed - TUNING.dragDecel * dt);
+            r.speed = Math.max(0, r.speed - dragDecel * dt);
             if (r.speed === 0 && world.status === 'running') {
                 world.status = 'secured';
-                world.score += 250 + 25 * world.round;
+                world.score += 250 + 25 * world.round + roundClearBonus(world, 'secured');
                 world.events.push({ type: 'secured' });
             }
         } else if (!r.stopped) {
@@ -740,6 +921,7 @@
     function step(world, dt) {
         if (world.status === 'crashed') return world;
         world.time += dt;
+        updateShiftModifier(world, dt);
         spawnDue(world);
         const p = world.player, r = world.runaway;
         if (p) updatePlayer(world, p, dt);
@@ -748,7 +930,7 @@
             r.speed = p.speed;
             if (p.speed === 0 && world.status === 'running') {
                 world.status = 'caught';
-                world.score += 500 + 50 * world.round;
+                world.score += 500 + 50 * world.round + roundClearBonus(world, 'caught');
                 world.events.push({ type: 'caught' });
             }
         }
@@ -795,9 +977,13 @@
                 if (h.x < 0 || h.x >= L.width) {
                     t.gone = true;
                     const onTime = world.time <= t.due;
-                    world.score += onTime ? 100 : 40;
+                    const rushCfg = SHIFT_MODIFIERS['rush-hour'];
+                    const points = t.express
+                        ? (onTime ? rushCfg.expressOnTimeScore : rushCfg.expressLateScore)
+                        : (onTime ? 100 : 40);
+                    world.score += points;
                     if (onTime) world.onTime++; else world.late++;
-                    world.events.push({ type: 'arrive', line: t.line, onTime });
+                    world.events.push({ type: 'arrive', line: t.line, onTime, express: Boolean(t.express), points });
                 }
             }
         }
@@ -831,6 +1017,8 @@
     return {
         N, E, S, W, DX, DY, opp, key,
         TUNING, YARD, YARDS, rng,
+        SHIFT_MODIFIER_IDS, SHIFT_MODIFIERS, MEDAL_TIERS, YARD_MEDAL_THRESHOLDS,
+        selectShiftModifier, evaluateYardMedal,
         buildLayout, validateLayout, exitFor, switchLegs,
         segmentPoint, pointBack, trainPoints, carPoses,
         placeTrain, addTrain, nextTile,

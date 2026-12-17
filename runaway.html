@@ -41,6 +41,15 @@
             box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 0 #0b1a16; color: var(--paper);
         }
         .yard-tab .yard-name { max-width: 100%; font-weight: 700; letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .yard-tab .yard-meta { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; max-width: 100%; }
+        .yard-tab .yard-medal {
+            display: inline-block; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: 700;
+            letter-spacing: .04em; text-transform: uppercase; line-height: 1.2; border: 1px solid transparent; white-space: nowrap;
+        }
+        .yard-tab .yard-medal[data-medal="none"] { display: none; }
+        .yard-tab .yard-medal[data-medal="bronze"] { background: #5c3317; border-color: #d48c54; color: #f8e5cf; }
+        .yard-tab .yard-medal[data-medal="silver"] { background: #33434a; border-color: #b8c9d1; color: #eef5f8; }
+        .yard-tab .yard-medal[data-medal="gold"] { background: #5c430d; border-color: #f4c95d; color: #fff4cc; }
         .yard-tab .yard-best { display: inline; font-size: 10px; color: var(--mint); opacity: .95; white-space: nowrap; flex-shrink: 0; }
         .yard-tab[aria-pressed="true"], .yard-tab.active {
             background: linear-gradient(180deg, #2d594c, #1c3d34); border-color: var(--brass);
@@ -58,6 +67,9 @@
         .meter.hot i { background: var(--signal); }
         .bezel-status { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
         #rj-msg { min-height: 1.4em; color: var(--brass-light); font-size: 13px; }
+        .status-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+        .shift-mod { font-size: 11px; color: var(--mint); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+        .shift-mod[data-shift-modifier]:not([data-shift-modifier="none"]) { color: var(--brass-light); }
         .ontime { font-size: 11px; color: var(--paper); }
         .controls { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; min-width: 0; }
         .drive, .panel { display: grid; gap: 8px; min-width: 0; }
@@ -77,6 +89,7 @@
         .panel button.red { background: linear-gradient(180deg, var(--red-btn-top), var(--red-btn-bottom)); }
         .panel button.warn { animation: warn .5s steps(2) infinite; }
         .panel button.diverge { color: var(--ink); background: linear-gradient(180deg, var(--brass), var(--brass-deep)); }
+        .panel button.jammed { color: var(--cream); background: linear-gradient(180deg, #5c2824, #3d1816); border-color: var(--amber); }
         @keyframes warn { 50% { background: var(--amber); color: #10151c; } }
         @media (prefers-reduced-motion: reduce) {
             html:not([data-reduced-motion="false"]) .panel button.warn {
@@ -114,7 +127,9 @@
             .drive { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .panel { grid-template-columns: repeat(3, minmax(44px, 1fr)); }
             .yard-tabs { gap: 4px; margin-bottom: 6px; }
-            .yard-tab { flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 7px; font-size: 11px; }
+            .yard-tab { flex-direction: column; align-items: flex-start; gap: 2px; padding: 5px 7px; font-size: 11px; }
+            .yard-tab .yard-meta { gap: 3px; }
+            .yard-tab .yard-medal { font-size: 8px; padding: 0 3px; }
             .hud { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
             .bezel { padding: 6px; }
         }
@@ -148,6 +163,7 @@
             }
             .yard-tabs { flex: 0 0 auto; gap: 4px; margin-bottom: 0; }
             .yard-tab { min-height: 28px; padding: 3px 6px; font-size: 10px; border-radius: 5px; flex-direction: row; align-items: baseline; }
+            .yard-tab .yard-medal { font-size: 8px; padding: 0 3px; }
             .yard-tab .yard-best { font-size: 9px; }
             .screen {
                 flex: 1 1 0;
@@ -190,6 +206,8 @@
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
+            .status-meta { flex-wrap: nowrap; gap: 8px; flex-shrink: 0; }
+            .shift-mod { font-size: 10px; }
             .ontime { font-size: 10px; white-space: nowrap; flex-shrink: 0; }
             .controls {
                 background: linear-gradient(180deg, var(--cabinet-light), var(--cabinet));
@@ -247,9 +265,9 @@
         <div class="console">
             <section class="bezel" aria-label="Runaway Junction game">
                 <div class="yard-tabs" id="rj-yards" role="group" aria-label="Select rail yard">
-                    <button type="button" class="yard-tab active" data-yard="copper-junction" aria-pressed="true"><span class="yard-name">Copper Junction</span><small class="yard-best" data-yard-best="copper-junction">Best 0</small></button>
-                    <button type="button" class="yard-tab" data-yard="ironbridge-crossing" aria-pressed="false"><span class="yard-name">Ironbridge</span><small class="yard-best" data-yard-best="ironbridge-crossing">Best 0</small></button>
-                    <button type="button" class="yard-tab" data-yard="harbor-causeway" aria-pressed="false"><span class="yard-name">Harbor Causeway</span><small class="yard-best" data-yard-best="harbor-causeway">Best 0</small></button>
+                    <button type="button" class="yard-tab active" data-yard="copper-junction" aria-pressed="true"><span class="yard-name">Copper Junction</span><span class="yard-meta"><span class="yard-medal" data-yard-medal="copper-junction" data-medal="none" aria-label="No medal"></span><small class="yard-best" data-yard-best="copper-junction">Best 0</small></span></button>
+                    <button type="button" class="yard-tab" data-yard="ironbridge-crossing" aria-pressed="false"><span class="yard-name">Ironbridge</span><span class="yard-meta"><span class="yard-medal" data-yard-medal="ironbridge-crossing" data-medal="none" aria-label="No medal"></span><small class="yard-best" data-yard-best="ironbridge-crossing">Best 0</small></span></button>
+                    <button type="button" class="yard-tab" data-yard="harbor-causeway" aria-pressed="false"><span class="yard-name">Harbor Causeway</span><span class="yard-meta"><span class="yard-medal" data-yard-medal="harbor-causeway" data-medal="none" aria-label="No medal"></span><small class="yard-best" data-yard-best="harbor-causeway">Best 0</small></span></button>
                 </div>
                 <div class="screen"><canvas id="rj-canvas" width="320" height="192" role="img" aria-label="Rail yard. Tap points or gates to operate them.">Runaway Junction rail yard game canvas. Use Up or W for power, Down or S for brake, Space for next points, 1 to 4 for points, A to D for gates, R to reverse, P to pause, and M to mute.</canvas></div>
                 <div class="hud" aria-live="off">
@@ -260,7 +278,10 @@
                 </div>
                 <div class="bezel-status">
                     <p id="rj-msg" role="status" aria-live="polite"></p>
-                    <p class="ontime">Passenger trains on time: <span id="rj-ontime">0 / 0</span></p>
+                    <div class="status-meta">
+                        <p class="shift-mod" id="rj-shift" data-shift-modifier="none">Shift: Standard</p>
+                        <p class="ontime">Passenger trains on time: <span id="rj-ontime">0 / 0</span></p>
+                    </div>
                 </div>
             </section>
 
