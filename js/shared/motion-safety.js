@@ -7,6 +7,8 @@
   const STORAGE_KEY = 'conducted.motionSafety.mode';
   const MEDIA_QUERY = '(prefers-reduced-motion: reduce)';
   const MODES = Object.freeze(['auto', 'reduce', 'full']);
+  // WCAG 2.2 SC 2.3.1 / G19: cap pulsing indicators at <= 2 Hz (strictly under 3 Hz).
+  const MAX_FLASH_SAFE_HZ = 2;
 
   function isValidMode(value) {
     return value === 'auto' || value === 'reduce' || value === 'full';
@@ -184,6 +186,22 @@
       return computeReduced();
     }
 
+    function ambientClock(value) {
+      if (computeReduced()) return 0;
+      return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+    }
+
+    function flashSafePulse(elapsedSeconds, hz) {
+      if (computeReduced()) return 0;
+      const requestedHz = typeof hz === 'number' && Number.isFinite(hz) ? hz : MAX_FLASH_SAFE_HZ;
+      if (requestedHz <= 0) return 0;
+      const safeHz = Math.min(requestedHz, MAX_FLASH_SAFE_HZ);
+      const t = typeof elapsedSeconds === 'number' && Number.isFinite(elapsedSeconds) && elapsedSeconds > 0
+        ? elapsedSeconds
+        : 0;
+      return Math.floor(t * safeHz * 2) % 2;
+    }
+
     function setMode(nextMode, setOpts) {
       if (!isValidMode(nextMode)) return false;
       const cfg = setOpts || {};
@@ -351,9 +369,12 @@
     return {
       STORAGE_KEY: storageKey,
       MODES,
+      MAX_FLASH_SAFE_HZ,
       getMode,
       setMode,
       prefersReducedMotion,
+      ambientClock,
+      flashSafePulse,
       toggleReducedMotion,
       subscribe,
       syncToggleButton,
@@ -367,10 +388,13 @@
   const api = {
     STORAGE_KEY,
     MODES,
+    MAX_FLASH_SAFE_HZ,
     createMotionSafety,
     getMode: defaultController.getMode,
     setMode: defaultController.setMode,
     prefersReducedMotion: defaultController.prefersReducedMotion,
+    ambientClock: defaultController.ambientClock,
+    flashSafePulse: defaultController.flashSafePulse,
     toggleReducedMotion: defaultController.toggleReducedMotion,
     subscribe: defaultController.subscribe,
     syncToggleButton: defaultController.syncToggleButton,

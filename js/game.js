@@ -276,6 +276,36 @@ function isReducedMotionActive() {
     return false;
 }
 
+function getAmbientClock(clock) {
+    const target = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
+    if (target && target.ConductedMotionSafety && typeof target.ConductedMotionSafety.ambientClock === 'function') {
+        try {
+            return target.ConductedMotionSafety.ambientClock(clock);
+        } catch (_) {
+            // Fall back to local reduced-motion check below
+        }
+    }
+    if (isReducedMotionActive()) return 0;
+    return typeof clock === 'number' && Number.isFinite(clock) ? clock : 0;
+}
+
+function getFlashSafePulse(elapsedSeconds, hz) {
+    const target = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
+    if (target && target.ConductedMotionSafety && typeof target.ConductedMotionSafety.flashSafePulse === 'function') {
+        try {
+            return target.ConductedMotionSafety.flashSafePulse(elapsedSeconds, hz);
+        } catch (_) {
+            // Fall back to local flash-safe calculation below
+        }
+    }
+    if (isReducedMotionActive()) return 0;
+    const requestedHz = typeof hz === 'number' && Number.isFinite(hz) ? hz : 2;
+    if (requestedHz <= 0) return 0;
+    const safeHz = Math.min(requestedHz, 2);
+    const t = typeof elapsedSeconds === 'number' && Number.isFinite(elapsedSeconds) && elapsedSeconds > 0 ? elapsedSeconds : 0;
+    return Math.floor(t * safeHz * 2) % 2;
+}
+
 Game.prototype.playSound = function (name) {
     playGameSound(this, name);
 };
@@ -934,7 +964,7 @@ Game.prototype.renderFastTravel = function (ctx, transitioning) {
     ctx.fillStyle = transitioning ? '#101820' : '#17232e';
     ctx.fillRect(0, 0, w, h);
     if (transitioning) {
-        const pulse = Math.floor((this.fastTravelTransitionTime || 0) * 18) % 2;
+        const pulse = getFlashSafePulse(this.fastTravelTransitionTime || 0, 2);
         ctx.fillStyle = pulse ? '#e9bf57' : '#f8f4e8';
         ctx.font = 'bold 24px monospace';
         ctx.textAlign = 'center';
@@ -1660,7 +1690,7 @@ Game.prototype.renderTitle = function (ctx) {
     ctx.fillStyle = '#e9d6a1'; this.roundRect(ctx, 238, 580, 292, 46, 5); ctx.fill();
     ctx.fillStyle = '#a9792d';
     for (const [rx, ry] of [[247,589],[515,589],[247,614],[515,614]]) ctx.fillRect(rx, ry, px, px);
-    if (Math.floor(this.animClock * 2) % 2 === 0) {
+    if (isReducedMotionActive() || Math.floor(this.animClock * 2) % 2 === 0) {
         ctx.fillStyle = '#182739'; ctx.font = 'bold 20px monospace'; ctx.fillText('PRESS ENTER', tx, 610);
     }
     ctx.fillStyle = '#d9e5d2'; ctx.font = '12px monospace'; ctx.fillText('A GRAND TRANSIT ADVENTURE', tx, 654);
@@ -1693,7 +1723,7 @@ Game.prototype.drawTitleTrain = function (ctx, x, y, s) {
         r('#08111a', wx - 7, 17, 15, 15); r('#5f7180', wx - 4, 20, 9, 9); r('#d09a3f', wx - 1, 23, 3, 3);
     }
     // Pixel steam puffs drift in discrete steps.
-    const drift = Math.floor((this.animClock * 8) % 10);
+    const drift = Math.floor((getAmbientClock(this.animClock) * 8) % 10);
     r('#d9e7df', 10 - drift, -25, 10, 8); r('#edf4df', 0 - drift, -34, 14, 10); r('#b8d3d0', -13 - drift, -42, 18, 12);
 };
 
@@ -1882,6 +1912,7 @@ Game.prototype.renderOverworld = function (ctx) {
 
     // Semantic renderer: every map shares a deliberate material vocabulary.
     // This avoids the original prototype's stretched per-map atlas textures.
+    const ambientClock = getAmbientClock(this.animClock);
     for (let y = startTileY; y < endTileY; y++) {
         for (let x = startTileX; x < endTileX; x++) {
             const tile = this.currentMap.getTile(x, y);
@@ -1890,7 +1921,7 @@ Game.prototype.renderOverworld = function (ctx) {
             if (typeof drawWorldTile === 'function') {
                 drawWorldTile(ctx, tile, screenX, screenY, tileSize, x, y, {
                     map: this.currentMap,
-                    clock: this.animClock
+                    clock: ambientClock
                 });
             } else {
                 this.drawFallbackTile(ctx, tile, screenX, screenY, tileSize, x, y);
@@ -1903,7 +1934,7 @@ Game.prototype.renderOverworld = function (ctx) {
         for (const decoration of this.currentMap.decorations) {
             drawWorldDecoration(ctx, decoration, clampedCameraX, clampedCameraY, tileSize, {
                 map: this.currentMap,
-                clock: this.animClock
+                clock: ambientClock
             });
         }
     }
@@ -2080,7 +2111,7 @@ Game.prototype.drawFallbackTile = function (ctx, tile, sx, sy, size, tx, ty) {
         ctx.fillStyle = C.WATER_BASE;
         ctx.fillRect(sx, sy, size, size);
         ctx.fillStyle = C.WATER_ALT;
-        const wob = Math.sin((this.animClock * 2) + tx + ty) > 0 ? 0 : 3;
+        const wob = Math.sin((getAmbientClock(this.animClock) * 2) + tx + ty) > 0 ? 0 : 3;
         ctx.fillRect(sx + 3 + wob, sy + size * 0.4, size * 0.4, 2);
         ctx.fillRect(sx + size * 0.5 - wob, sy + size * 0.7, size * 0.3, 2);
     } else if (tile === 6) { // rails

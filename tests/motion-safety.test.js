@@ -465,4 +465,57 @@ for (const page of pages) {
   assert.ok(labelSpan.tag.indexOf('data-motion-label') !== -1, `${page.label} #motion-toggle-label has data-motion-label`);
 }
 
+// 8. Shared ambientClock and flashSafePulse helpers (WCAG 2.2 SC 2.2.2 & SC 2.3.1)
+{
+  const mql = makeModernMql(false);
+  const ctrl = MotionSafety.createMotionSafety({
+    window: { matchMedia: () => mql },
+    document: makeMockDocument(),
+    storage: makeStorage(),
+  });
+
+  assert.equal(MotionSafety.MAX_FLASH_SAFE_HZ, 2, 'MAX_FLASH_SAFE_HZ is 2 Hz (< 3 Hz WCAG limit)');
+  assert.equal(typeof MotionSafety.ambientClock, 'function', 'default export exposes ambientClock');
+  assert.equal(typeof MotionSafety.flashSafePulse, 'function', 'default export exposes flashSafePulse');
+
+  // ambientClock: passes through finite values in full motion, returns 0 in reduced motion
+  assert.equal(ctrl.ambientClock(42), 42);
+  assert.equal(ctrl.ambientClock(1.75), 1.75);
+  assert.equal(ctrl.ambientClock(NaN), 0);
+  assert.equal(ctrl.ambientClock(undefined), 0);
+
+  ctrl.setMode('reduce');
+  assert.equal(ctrl.ambientClock(42), 0);
+  assert.equal(ctrl.ambientClock(1.75), 0);
+
+  // Live OS matchMedia change updates ambientClock immediately in auto mode
+  ctrl.setMode('auto');
+  assert.equal(ctrl.ambientClock(120), 120);
+  mql.emitChange(true);
+  assert.equal(ctrl.ambientClock(120), 0);
+  mql.emitChange(false);
+  assert.equal(ctrl.ambientClock(120), 120);
+
+  // flashSafePulse: static 0 under reduced motion; capped at <= 2 Hz under full motion
+  ctrl.setMode('reduce');
+  for (let f = 0; f <= 60; f++) {
+    assert.equal(ctrl.flashSafePulse(f / 60, 9), 0, 'reduced motion flashSafePulse stays static at 0');
+  }
+
+  ctrl.setMode('full');
+  let transitions = 0;
+  let prev = ctrl.flashSafePulse(0, 9);
+  for (let f = 1; f < 60; f++) {
+    const cur = ctrl.flashSafePulse(f / 60, 9);
+    assert.ok(cur === 0 || cur === 1, 'flashSafePulse returns binary 0/1');
+    if (cur !== prev) transitions++;
+    prev = cur;
+  }
+  const flashHz = transitions / 2;
+  assert.ok(flashHz > 0 && flashHz <= 2, `flashSafePulse caps 9 Hz request to <= 2 Hz (got ${flashHz} Hz)`);
+  assert.equal(ctrl.flashSafePulse(0.3, 0), 0, 'hz <= 0 returns static 0');
+  assert.equal(ctrl.flashSafePulse(-1, 2), 0, 'negative elapsed time clamps to 0');
+  ctrl.destroy();
+}
+
 console.log('motion-safety.test: ok');
