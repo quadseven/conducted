@@ -57,7 +57,7 @@ function Game(canvas) {
         { label: 'Overworld (Piston Town)', state: CONSTANTS.STATES.OVERWORLD },
         { label: 'Wild Battle', action: 'wildBattle' },
         { label: 'Gym Leader Battle', action: 'gymBattle' },
-        { label: 'Victory Road (High Lv)', action: 'victoryRoad' },
+        { label: 'Summit Switchbacks (High Lv)', action: 'victoryRoad' },
         { label: 'Heal Party', action: 'heal' },
         { label: 'Close Debug Menu', action: 'close' }
     ];
@@ -1052,7 +1052,7 @@ Game.prototype.checkWarpTransition = function () {
 Game.prototype.transitionToMap = function (to) {
     if (to.mapId === 'GrandTerminus' && !this.player.storyFlags.steamPunkDefeated) {
         this.state = CONSTANTS.STATES.DIALOGUE;
-        this.dialogueBox.show([{ speaker: 'Conductor', text: 'The power plant is in danger. Stop Team Steam Punk before reaching the Elite Four.' }], () => {
+        this.dialogueBox.show([{ speaker: 'Conductor', text: 'The power plant is in danger. Stop Team Steam Punk before reaching the Grand Conductors.' }], () => {
             this.state = CONSTANTS.STATES.OVERWORLD;
         });
         return false;

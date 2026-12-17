@@ -190,7 +190,7 @@ function createGameContext(sharedStore = null) {
 
   const trainerNPC = {
     id: 'route1_youngster_joey',
-    name: 'Youngster Joey',
+    name: 'Junior Conductor Toby',
     type: 'trainer',
     party: [{ speciesId: 1, level: 5 }]
   };

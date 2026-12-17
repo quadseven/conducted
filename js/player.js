@@ -327,6 +327,15 @@ class Player {
         // Merge saved items OVER the constructor defaults so keys added in a
         // newer build (future items) are still present after loading an old save.
         player.items = { ...player.items, ...(data.items || {}) };
+        if (Object.prototype.hasOwnProperty.call(player.items, 'pokeball')) {
+            const legacyBalls = Number(player.items.pokeball);
+            if (Number.isFinite(legacyBalls) && legacyBalls > 0) {
+                const existingTrainballs = Number(player.items.trainball);
+                const base = (Number.isFinite(existingTrainballs) && existingTrainballs > 0) ? existingTrainballs : 0;
+                player.items.trainball = base + legacyBalls;
+            }
+            delete player.items.pokeball;
+        }
 
         player.money = typeof data.money === 'number' ? data.money : player.money;
         player.badges = data.badges || [];
