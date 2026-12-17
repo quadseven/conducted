@@ -14,8 +14,9 @@
     <link rel="stylesheet" href="focus-tokens.css">
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="ambient-grid" aria-hidden="true"></div>
-    <main id="game-container">
+    <div id="game-container">
         <header id="game-header">
             <div class="authority-seal" aria-hidden="true">
                 <span class="seal-wing seal-wing-left"></span>
@@ -54,6 +55,7 @@
             </div>
         </header>
 
+        <main id="main-content" tabindex="-1">
         <section class="cabinet" aria-label="Grand Transit game console">
             <div class="cabinet-topline" aria-hidden="true">
                 <span>GTA–03</span>
@@ -69,7 +71,7 @@
                             <span class="live-indicator"><i></i> Live</span>
                         </div>
                         <div class="screen-well">
-                            <canvas id="gameCanvas" width="768" height="672" aria-label="Grand Transit game screen"></canvas>
+                            <canvas id="gameCanvas" width="768" height="672" role="img" aria-label="Grand Transit game screen">Grand Transit railway adventure game canvas. Use arrow keys to move, Z or Enter to confirm, X or Backspace to cancel or open the menu, Escape to return to the title screen, and U to mute audio.</canvas>
                         </div>
                         <div class="screen-footer" aria-hidden="true">
                             <span>Liquid crystal route display</span>
@@ -165,7 +167,8 @@
                 </aside>
             </div>
         </section>
-    </main>
+        </main>
+    </div>
 
     <div id="token-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="export-title">
         <div class="modal-content">

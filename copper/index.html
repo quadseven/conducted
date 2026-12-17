@@ -81,6 +81,7 @@
 <link rel="stylesheet" href="../focus-tokens.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <header id="top-bar">
   <button id="motion-toggle" type="button" data-motion-toggle aria-pressed="false" title="Toggle reduced motion">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -99,8 +100,9 @@
     <span id="mute-toggle-label">Mute audio</span>
   </button>
 </header>
-<main id="game-main">
-<canvas id="screen" width="240" height="160" aria-label="Conducted: Copper Version game screen"></canvas>
+<main id="main-content" tabindex="-1">
+<h1 class="sr-only">Conducted: Copper Version</h1>
+<canvas id="screen" width="240" height="160" role="img" aria-label="Conducted: Copper Version game screen">Conducted: Copper Version game canvas. Use arrow keys or WASD to move, Z to confirm, X to cancel or hold to run, Enter for Start, and M to toggle sound.</canvas>
 <p id="help"><kbd>&#8593;&#8595;&#8592;&#8594;</kbd>/<kbd>WASD</kbd> move &nbsp; <kbd>Z</kbd> A &nbsp; <kbd>X</kbd> B (hold to run) &nbsp; <kbd>Enter</kbd> START &nbsp; <kbd>M</kbd> sound &nbsp;&middot;&nbsp; every pixel and note is made in code</p>
 </main>
 <nav id="pad" aria-label="Touch game controls" hidden>
