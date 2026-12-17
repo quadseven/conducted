@@ -125,13 +125,18 @@ function reachableTiles(W, map, sx, sy, blockedSet) {
     'OrbitalRailport', 'SignalSpire', 'SunsetDesert', 'TurbinePowerhouse',
     'RadioactiveCaves', 'FrozenTundra', 'SummitSwitchbacks', 'TerminusTunnel',
   ];
+  const POST_HARBOR_TOWNS = [
+    'VoltageCity', 'SteamspringVillage', 'DieselDen', 'MaglevHeights',
+    'GhostRailGraveyard', 'NuclearStation', 'MonorailMountaintop',
+  ];
   const EXPECTED_PICKUP_MAPS = [
     'PistonTown', 'CoalHarbor',
+    ...POST_HARBOR_TOWNS,
     'Route1', 'Route2', 'Route3', 'Route4', 'Route5', 'Route6', 'Route7', 'Route8',
     ...SPECIAL_AND_TERMINUS_MAPS,
   ];
-  assert(allPickups.length >= 42, 'at least 1 pickup per town and 2 per route, special area, and TerminusTunnel');
-  assert.strictEqual(mapsWithPickups.size, EXPECTED_PICKUP_MAPS.length, 'pickups span all 22 expected outdoor maps');
+  assert(allPickups.length >= 56, 'at least 1 pickup per town and 2 per route, special area, and TerminusTunnel');
+  assert.strictEqual(mapsWithPickups.size, EXPECTED_PICKUP_MAPS.length, 'pickups span all 29 expected outdoor maps');
   for (const mapId of EXPECTED_PICKUP_MAPS) {
     assert(mapsWithPickups.has(mapId), mapId + ' has at least 1 supply pickup');
   }
