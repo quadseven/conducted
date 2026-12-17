@@ -29,6 +29,17 @@
                 <p class="tagline">Every line leads to a legend.</p>
             </div>
             <div class="header-controls">
+                <button id="shortcut-toggle" class="mute-toggle-btn shortcut-toggle-btn" type="button" data-shortcut-toggle aria-pressed="true" title="Toggle single-character keyboard shortcuts">
+                    <svg class="mute-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                        <line x1="6" y1="10" x2="6.01" y2="10"></line>
+                        <line x1="10" y1="10" x2="10.01" y2="10"></line>
+                        <line x1="14" y1="10" x2="14.01" y2="10"></line>
+                        <line x1="18" y1="10" x2="18.01" y2="10"></line>
+                        <line x1="7" y1="15" x2="17" y2="15"></line>
+                    </svg>
+                    <span id="shortcut-toggle-label" data-shortcut-label>Shortcuts: On</span>
+                </button>
                 <button id="motion-toggle" class="mute-toggle-btn motion-toggle-btn" type="button" data-motion-toggle aria-pressed="false" title="Toggle reduced motion">
                     <svg class="mute-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="12" cy="12" r="9"></circle>
@@ -127,6 +138,7 @@
                                     <div><kbd>X</kbd><kbd>⌫</kbd><span>Menu / cancel</span></div>
                                     <div><kbd>Esc</kbd><span>Return to title</span></div>
                                     <div><kbd>U</kbd><span>Mute audio</span></div>
+                                    <p class="shortcut-hint">Arrows, Enter, Backspace, and Esc stay active when character shortcuts are off.</p>
                                 </div>
                                 <div class="mobile-controls-info key-guide">
                                     <div><kbd>+</kbd><span>Navigate</span></div>

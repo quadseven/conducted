@@ -66,16 +66,16 @@
   #pad-toggle svg { width: 16px; height: 16px; display: block; }
 
   /* persistent utility bar */
-  #top-bar { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 12; display: flex; align-items: center; gap: 8px; }
+  #top-bar { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 12; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
   body.landscape #top-bar { top: auto; right: auto; left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); }
-  #mute-toggle, #motion-toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 32px; min-height: 32px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--copper);
+  #mute-toggle, #motion-toggle, #shortcut-toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 32px; min-height: 32px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--copper);
     background: rgba(35, 26, 46, 0.94); color: var(--ink); font: 600 11px/1 ui-monospace, monospace; letter-spacing: .04em; cursor: pointer;
     box-shadow: 0 3px 10px rgba(0,0,0,.45); -webkit-tap-highlight-color: transparent; transition: background .15s, border-color .15s, transform .1s; }
-  #mute-toggle:hover, #motion-toggle:hover { background: #332542; border-color: #e09a6c; }
-  #mute-toggle[aria-pressed="true"], #motion-toggle[aria-pressed="true"] { border-color: #9b90b8; color: #d8cee8; }
-  #mute-toggle:active, #motion-toggle:active { transform: scale(0.96); }
-  #mute-toggle svg, #motion-toggle svg { width: 14px; height: 14px; color: #e09a6c; flex: 0 0 auto; display: block; }
-  #mute-toggle[aria-pressed="true"] svg, #motion-toggle[aria-pressed="true"] svg { color: #b8afd4; }
+  #mute-toggle:hover, #motion-toggle:hover, #shortcut-toggle:hover { background: #332542; border-color: #e09a6c; }
+  #mute-toggle[aria-pressed="true"], #motion-toggle[aria-pressed="true"], #shortcut-toggle[aria-pressed="false"] { border-color: #9b90b8; color: #d8cee8; }
+  #mute-toggle:active, #motion-toggle:active, #shortcut-toggle:active { transform: scale(0.96); }
+  #mute-toggle svg, #motion-toggle svg, #shortcut-toggle svg { width: 14px; height: 14px; color: #e09a6c; flex: 0 0 auto; display: block; }
+  #mute-toggle[aria-pressed="true"] svg, #motion-toggle[aria-pressed="true"] svg, #shortcut-toggle[aria-pressed="false"] svg { color: #b8afd4; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 </style>
 <link rel="stylesheet" href="focus-tokens.css">
@@ -83,6 +83,17 @@
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
 <header id="top-bar">
+  <button id="shortcut-toggle" type="button" data-shortcut-toggle aria-pressed="true" title="Toggle single-character keyboard shortcuts">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2" y="5" width="20" height="14" rx="2"/>
+      <line x1="6" y1="10" x2="6.01" y2="10"/>
+      <line x1="10" y1="10" x2="10.01" y2="10"/>
+      <line x1="14" y1="10" x2="14.01" y2="10"/>
+      <line x1="18" y1="10" x2="18.01" y2="10"/>
+      <line x1="7" y1="15" x2="17" y2="15"/>
+    </svg>
+    <span id="shortcut-toggle-label" data-shortcut-label>Shortcuts: On</span>
+  </button>
   <button id="motion-toggle" type="button" data-motion-toggle aria-pressed="false" title="Toggle reduced motion">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="9"/>
@@ -103,7 +114,7 @@
 <main id="main-content" tabindex="-1">
 <h1 class="sr-only">Conducted: Copper Version</h1>
 <canvas id="screen" width="240" height="160" role="img" aria-label="Conducted: Copper Version game screen">Conducted: Copper Version game canvas. Use arrow keys or WASD to move, Z to confirm, X to cancel or hold to run, Enter for Start, and M to toggle sound.</canvas>
-<p id="help"><kbd>&#8593;&#8595;&#8592;&#8594;</kbd>/<kbd>WASD</kbd> move &nbsp; <kbd>Z</kbd> A &nbsp; <kbd>X</kbd> B (hold to run) &nbsp; <kbd>Enter</kbd> START &nbsp; <kbd>M</kbd> sound &nbsp;&middot;&nbsp; every pixel and note is made in code</p>
+<p id="help"><kbd>&#8593;&#8595;&#8592;&#8594;</kbd>/<kbd>WASD</kbd> move &nbsp; <kbd>Z</kbd>/<kbd>Space</kbd> A &nbsp; <kbd>X</kbd>/<kbd>Esc</kbd> B (hold to run) &nbsp; <kbd>Enter</kbd> START &nbsp; <kbd>M</kbd> sound &nbsp;&middot;&nbsp; Arrows, Space, Esc, and Enter stay active when shortcuts are off</p>
 </main>
 <nav id="pad" aria-label="Touch game controls" hidden>
   <div id="dpad" role="group" aria-label="Directional pad">

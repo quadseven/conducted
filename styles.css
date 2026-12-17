@@ -116,6 +116,33 @@ body {
     color: #91ad9f;
 }
 
+.shortcut-toggle-btn[aria-pressed="true"] {
+    background: #0f241f;
+    border-color: var(--brass);
+    color: var(--cream);
+}
+
+.shortcut-toggle-btn[aria-pressed="true"] .mute-icon {
+    color: var(--brass);
+}
+
+.shortcut-toggle-btn[aria-pressed="false"] {
+    background: #172724;
+    border-color: #91ad9f;
+    color: #d7e4dc;
+}
+
+.shortcut-toggle-btn[aria-pressed="false"] .mute-icon {
+    color: #91ad9f;
+}
+
+.shortcut-hint {
+    margin: 6px 0 0;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted, #b8c9bf);
+}
+
 .sr-only {
     position: absolute;
     width: 1px;
