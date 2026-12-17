@@ -13,6 +13,146 @@ const BattleGraphics = {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
+  },
+
+  drawParticles(ctx, cx, cy, kind, color, progress, reducedMotion = false) {
+    const p = Math.max(0, Math.min(1, progress));
+    const alpha = Math.sin(p * Math.PI);
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = reducedMotion ? Math.min(0.65, alpha) : alpha;
+    const accent = color || '#fff4b5';
+
+    if (reducedMotion) {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        ctx.fillRect(Math.round(cx + Math.cos(a) * 34) - 3, Math.round(cy + Math.sin(a) * 34) - 3, 6, 6);
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'statUp' || kind === 'statDown') {
+      const dir = kind === 'statUp' ? -1 : 1;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 5; i++) {
+        const ox = (i - 2) * 22;
+        const oy = dir * (p * 42 - 14) + ((i % 2) * 10 - 5);
+        const x = Math.round(cx + ox);
+        const y = Math.round(cy + oy);
+        ctx.beginPath();
+        ctx.moveTo(x - 6, y - dir * 5);
+        ctx.lineTo(x, y + dir * 5);
+        ctx.lineTo(x + 6, y - dir * 5);
+        ctx.stroke();
+      }
+    } else if (kind === 'heal' || kind === 'cure' || kind === 'pp') {
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        const x = Math.round(cx + Math.cos(angle) * (24 + (i % 2) * 14));
+        const y = Math.round(cy + 18 - p * 54 + Math.sin(angle) * 12);
+        ctx.fillStyle = i % 2 === 0 ? accent : '#fff8dc';
+        ctx.fillRect(x - 4, y - 1, 9, 3);
+        ctx.fillRect(x - 1, y - 4, 3, 9);
+      }
+    } else if (kind === 'breakout') {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const r0 = 10 + p * 18;
+        const r1 = 20 + p * 34;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+        ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        ctx.stroke();
+      }
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + p * 2.4;
+        const r = 22 + p * 18;
+        const x = Math.round(cx + Math.cos(a) * r);
+        const y = Math.round(cy + Math.sin(a) * r * 0.65 - p * 10);
+        ctx.fillStyle = i % 2 === 0 ? accent : '#fff4cf';
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  },
+
+  drawTrainball(ctx, ballState, reducedMotion = false) {
+    if (!ballState || !ballState.phase) return;
+    const startX = 210;
+    const startY = 385;
+    const endX = 574;
+    const endY = 235;
+    let x = endX;
+    let y = endY;
+    let angle = 0;
+
+    if (ballState.phase === 'throw') {
+      const t = Math.max(0, Math.min(1, ballState.timer / Math.max(0.01, ballState.duration || 0.45)));
+      if (reducedMotion) {
+        x = endX;
+        y = endY;
+      } else {
+        x = startX + (endX - startX) * t;
+        y = startY + (endY - startY) * t - Math.sin(t * Math.PI) * 135;
+        angle = t * Math.PI * 2;
+      }
+    } else if (ballState.phase === 'wobble') {
+      const wt = Math.max(0, ballState.wobbleTimer || 0);
+      if (!reducedMotion && wt > 0) {
+        angle = Math.sin(wt * 18) * 0.38 * (ballState.wobbleDir || 1);
+      }
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    if (angle !== 0 && typeof ctx.rotate === 'function') ctx.rotate(angle);
+
+    // Outer casing
+    ctx.fillStyle = '#0c161b';
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Top crimson half
+    ctx.fillStyle = '#c43e34';
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bottom cream half
+    ctx.fillStyle = '#f0e2be';
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+
+    // Coupler band and brass clasp
+    ctx.fillStyle = '#182428';
+    ctx.fillRect(-15, -2, 30, 5);
+    ctx.fillStyle = ballState.phase === 'caught' ? '#f6d15c' : '#d6a443';
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff5cf';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   }
 };
 
