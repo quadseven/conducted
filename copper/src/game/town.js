@@ -5,6 +5,23 @@
   const E = CD.engine, I = CD.input, U = CD.ui, F = CD.font, T = CD.train;
   const P = CD.pal;
 
+  function cleanText(v) {
+    if (typeof v !== 'string') return '';
+    return v.replace(/[\x00-\x1f\x7f]/g, '').trim();
+  }
+  function announcePolite(msg) {
+    if (CD.ui && typeof CD.ui.announcePolite === 'function') CD.ui.announcePolite(msg);
+  }
+  function safeTrainName(tr, fallback) {
+    if (!tr || typeof tr !== 'object') return fallback || 'Unknown train';
+    const nick = cleanText(tr.nick);
+    if (nick) return nick;
+    const sp = CD.species && typeof CD.species.get === 'function' ? CD.species.get(tr.id) : null;
+    const spName = sp ? cleanText(sp.name) : '';
+    if (spName) return spName;
+    return fallback || 'Unknown train';
+  }
+
   function spend(n) {
     if (n < 0 || CD.state.money < n) return false;
     CD.state.money -= n;
@@ -178,7 +195,22 @@
       this.cursor = new U.CursorTrack(0);
     }
     get opaque() { return this.motion.settled(this.bornAt); }
-    enter() { this.motion.start(this.bornAt); }
+    enter() { this.motion.start(this.bornAt); this.announceCurrent(true); }
+    announceCurrent(isEntry) {
+      const box = (CD.state && Array.isArray(CD.state.box)) ? CD.state.box : [];
+      const title = cleanText(this.title) || 'Storage';
+      const header = `${title}, ${box.length} stored.`;
+      if (this.i >= box.length) {
+        const cancelText = 'CANCEL. Close the storage list.';
+        announcePolite(isEntry ? `${header} ${cancelText}` : cancelText);
+        return;
+      }
+      const tr = box[this.i];
+      const name = safeTrainName(tr, 'Unknown train');
+      const lvl = (tr && Number.isFinite(tr.level)) ? `, Level ${tr.level}` : '';
+      const row = `${name}${lvl}`;
+      announcePolite(isEntry ? `${header} ${row}` : row);
+    }
     tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
       if (this.motion.closing) {
@@ -187,7 +219,8 @@
       }
       if (!a) return;
       this.cursor.update();
-      const n = CD.state.box.length + 1;
+      const box = (CD.state && Array.isArray(CD.state.box)) ? CD.state.box : [];
+      const n = box.length + 1;
       const prev = this.i;
       if (I.repeat.up) { this.i = (this.i + n - 1) % n; CD.audio.sfx('cursor'); }
       if (I.repeat.down) { this.i = (this.i + 1) % n; CD.audio.sfx('cursor'); }
@@ -196,8 +229,9 @@
         if (this.i > this.top + 7) this.top = this.i - 7;
         if (Math.abs(this.i - prev) > 1) this.cursor.snap(this.i - this.top);
         else this.cursor.aim(this.i - this.top);
+        this.announceCurrent(false);
       }
-      if (I.pressed.a) { CD.audio.sfx('select'); this.result = this.i < CD.state.box.length ? this.i : -1; this.motion.close(); }
+      if (I.pressed.a) { CD.audio.sfx('select'); this.result = this.i < box.length ? this.i : -1; this.motion.close(); }
       else if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = -1; this.motion.close(); }
     }
     draw(s) {
@@ -248,7 +282,7 @@
   class ShopList {
     constructor(ids, mode, opts) {
       this.opts = opts || {};
-      this.ids = ids;
+      this.ids = Array.isArray(ids) ? ids : [];
       this.mode = mode;
       this.i = 0;
       this._opened = false;
@@ -266,7 +300,36 @@
       } else {
         this._opened = true;
         this.motion.start(this.bornAt);
+        this.announceCurrent(true);
       }
+    }
+    announceCurrent(isEntry) {
+      const ids = Array.isArray(this.ids) ? this.ids : [];
+      const modeLabel = this.mode === 'sell' ? 'Sell' : 'Buy';
+      const rawMoney = CD.state && CD.state.money;
+      const moneyPart = Number.isFinite(rawMoney) ? `, Money ${rawMoney}` : '';
+      const prefix = `${modeLabel}${moneyPart}. `;
+      if (this.i >= ids.length) {
+        const cancelText = 'CANCEL. Leave the counter.';
+        announcePolite(isEntry ? `${prefix}${cancelText}` : cancelText);
+        return;
+      }
+      const id = ids[this.i];
+      const item = (CD.items && typeof CD.items.get === 'function') ? CD.items.get(id) : null;
+      const rawName = (typeof id === 'string' && CD.items && typeof CD.items.name === 'function') ? CD.items.name(id) : (item && item.name);
+      const name = cleanText(rawName) || cleanText(id) || 'Item';
+      const parts = [name];
+      if (this.mode === 'sell') {
+        const rawOwned = (CD.state && CD.state.bag) ? CD.state.bag[id] : undefined;
+        if (Number.isFinite(rawOwned)) parts.push('owned ' + rawOwned);
+      }
+      if (item && Number.isFinite(item.price)) {
+        const price = this.mode === 'sell' ? Math.floor(item.price / 2) : item.price;
+        parts.push('price ' + price);
+      }
+      const desc = cleanText(item && item.desc);
+      const body = desc ? `${parts.join(', ')}. ${desc}` : parts.join(', ');
+      announcePolite(isEntry ? `${prefix}${body}` : body);
     }
     tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     price(id) { const p = CD.items.get(id).price; return this.mode === 'sell' ? Math.floor(p / 2) : p; }
@@ -285,6 +348,7 @@
         const visRow = this.i - this.topRow();
         if (Math.abs(this.i - prev) > 1) this.cursor.snap(visRow);
         else this.cursor.aim(visRow);
+        this.announceCurrent(false);
       }
       if (I.pressed.a) {
         CD.audio.sfx('select');
@@ -324,12 +388,20 @@
     constructor(max, unit, opts) {
       this.opts = opts || {};
       this.n = 1;
-      this.max = Math.max(1, max);
+      this.max = Number.isFinite(max) ? Math.max(1, max) : 1;
       this.unit = unit;
       this.motion = new U.WindowMotion({ mode: 'fadeSlide', animate: this.opts.animate !== false });
       this.cursor = new U.CursorTrack(0);
     }
-    enter() { this.motion.start(this.bornAt); }
+    enter() { this.motion.start(this.bornAt); this.announceCurrent(true); }
+    announceCurrent(isEntry) {
+      const n = Number.isFinite(this.n) ? this.n : 1;
+      const max = Number.isFinite(this.max) ? this.max : 1;
+      const total = Number.isFinite(this.unit) ? this.unit * n : null;
+      const qtyPart = `Quantity ${n} of ${max}`;
+      const totalPart = total !== null ? `, total ${total}` : '';
+      announcePolite(isEntry ? `Choose quantity. ${qtyPart}${totalPart}.` : `${qtyPart}${totalPart}.`);
+    }
     tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(a) {
       if (this.motion.closing) {
@@ -338,10 +410,12 @@
       }
       if (!a) return;
       this.cursor.update();
+      const prev = this.n;
       if (I.repeat.up) { this.n = this.n >= this.max ? 1 : this.n + 1; this.cursor.snap(-1); this.cursor.aim(0); CD.audio.sfx('cursor'); }
       if (I.repeat.down) { this.n = this.n <= 1 ? this.max : this.n - 1; this.cursor.snap(1); this.cursor.aim(0); CD.audio.sfx('cursor'); }
       if (I.repeat.right) { this.n = Math.min(this.max, this.n + 10); this.cursor.snap(-1); this.cursor.aim(0); CD.audio.sfx('cursor'); }
       if (I.repeat.left) { this.n = Math.max(1, this.n - 10); this.cursor.snap(1); this.cursor.aim(0); CD.audio.sfx('cursor'); }
+      if (this.n !== prev) this.announceCurrent(false);
       if (I.pressed.a) { CD.audio.sfx('select'); this.result = this.n; this.motion.close(); }
       if (I.pressed.b) { CD.audio.sfx('cancel'); this.result = 0; this.motion.close(); }
     }

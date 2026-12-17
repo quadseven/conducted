@@ -52,7 +52,13 @@
     const m = map();
     if (!opts.keepNpcs) loadNpcs(m);
     if (m.music) CD.audio.playMusic(typeof m.music === 'function' ? m.music(CD.state) : m.music);
-    if (m.name && (!opts.quiet) && (W.get(prev).name !== m.name)) ow.banner = { text: m.name, t: 150 };
+    const prevMap = prev ? W.get(prev) : null;
+    const prevName = prevMap ? prevMap.name : undefined;
+    if (m && m.name && (!opts.quiet) && (prevName !== m.name)) {
+      ow.banner = { text: m.name, t: 150 };
+      const bannerText = typeof m.name === 'string' ? m.name.replace(/[\x00-\x1f\x7f]/g, '').trim() : '';
+      if (bannerText && CD.ui && typeof CD.ui.announcePolite === 'function') CD.ui.announcePolite(bannerText);
+    }
     ow.trainState = m.ambientTrain ? { t: m.ambientTrain.every * 0.4, x: null } : null;
     if (m.onEnter) script(m.onEnter(CD.state), 'enter:' + id);
   }

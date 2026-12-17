@@ -60,10 +60,26 @@
     s.blit(logoCache, x0 - 1, y - 1);
   }
 
+  function cleanText(v) {
+    if (typeof v !== 'string') return '';
+    return v.replace(/[\x00-\x1f\x7f]/g, '').trim();
+  }
+  function announcePolite(msg) {
+    if (CD.ui && typeof CD.ui.announcePolite === 'function') CD.ui.announcePolite(msg);
+  }
+  function announceAssertive(msg) {
+    if (CD.ui && typeof CD.ui.announceAssertive === 'function') CD.ui.announceAssertive(msg);
+  }
+
   const title = {
     opaque: true,
     t: 0,
-    enter() { CD.audio.music('title'); this.t = 0; this.state = 'press'; },
+    enter() {
+      CD.audio.music('title');
+      this.t = 0;
+      this.state = 'press';
+      announcePolite('Conducted: Copper Version. Press Start or A to begin.');
+    },
     tick() { if (!U.prefersReducedMotion()) this.t++; },
     update(active) {
       if (!U.prefersReducedMotion()) this.t++;
@@ -107,7 +123,21 @@
       this.cursor = new U.CursorTrack(0, 0);
     }
     get opaque() { return this.motion.settled(this.bornAt); }
-    enter() { this.motion.start(this.bornAt); }
+    focusedKey() {
+      if (this.cy === this.rows.length) return 'END';
+      const row = this.rows[this.cy];
+      const ch = row ? row[this.cx] : '';
+      return cleanText(ch);
+    }
+    announceEntry() {
+      const rawPrompt = cleanText(this.prompt) || 'Enter name';
+      const promptPart = /[.!?]$/.test(rawPrompt) ? rawPrompt : rawPrompt + '.';
+      const current = cleanText(this.name) || 'empty';
+      const key = this.focusedKey();
+      const keyPart = key ? ` Selected: ${key}.` : '';
+      announcePolite(`${promptPart} Current: ${current}.${keyPart} B to erase, Start when done.`);
+    }
+    enter() { this.motion.start(this.bornAt); this.announceEntry(); }
     tick() { if (this.motion.closing && this.motion.stepClose()) this.done = true; }
     update(active) {
       if (this.motion.closing) {
@@ -117,13 +147,13 @@
       if (!active) return;
       this.cursor.update();
       const R = this.rows.length + 1;
+      const endRow = this.rows.length;
       const prevX = this.cx, prevY = this.cy;
       if (I.repeat.up) { this.cy = (this.cy + R - 1) % R; CD.audio.sfx('cursor'); }
       if (I.repeat.down) { this.cy = (this.cy + 1) % R; CD.audio.sfx('cursor'); }
       if (I.repeat.left) { this.cx = (this.cx + 8) % 9; CD.audio.sfx('cursor'); }
       if (I.repeat.right) { this.cx = (this.cx + 1) % 9; CD.audio.sfx('cursor'); }
       if (this.cx !== prevX || this.cy !== prevY) {
-        const endRow = this.rows.length;
         if (this.cy === endRow) {
           this.cursor.snap(0, endRow);
         } else if (prevY === endRow || Math.abs(this.cx - prevX) > 1 || Math.abs(this.cy - prevY) > 1) {
@@ -131,22 +161,56 @@
         } else {
           this.cursor.aim(this.cx, this.cy);
         }
+        const stayedOnEnd = prevY === endRow && this.cy === endRow;
+        if (!stayedOnEnd && !I.pressed.b && !I.pressed.start && !I.pressed.a) {
+          const key = this.focusedKey();
+          if (key) announcePolite(key);
+        }
       }
-      if (I.pressed.b) { this.name = this.name.slice(0, -1); CD.audio.sfx('cancel'); }
+      if (I.pressed.b) {
+        const had = typeof this.name === 'string' && this.name.length > 0;
+        const erased = had ? cleanText(this.name.slice(-1)) : '';
+        this.name = had ? this.name.slice(0, -1) : '';
+        CD.audio.sfx('cancel');
+        if (had) {
+          const current = cleanText(this.name) || 'empty';
+          announcePolite(erased ? `Erased ${erased}. Current: ${current}.` : `Erased. Current: ${current}.`);
+        } else {
+          announcePolite('Name is empty.');
+        }
+      }
       if (I.pressed.start) { this.finish(); return; }
       if (I.pressed.a) {
-        if (this.cy === this.rows.length) { this.finish(); return; }
-        if (this.name.length < this.max) {
-          this.name += this.rows[this.cy][this.cx];
-          CD.audio.sfx('select');
-          if (this.name.length === this.max) {
-            this.cy = this.rows.length;
-            this.cursor.snap(0, this.rows.length);
+        if (this.cy === endRow) { this.finish(); return; }
+        const maxLen = Number.isFinite(this.max) ? this.max : 8;
+        if (this.name.length < maxLen) {
+          const ch = this.rows[this.cy] ? this.rows[this.cy][this.cx] : '';
+          if (ch) {
+            this.name += ch;
+            CD.audio.sfx('select');
+            const cleanCh = cleanText(ch);
+            const current = cleanText(this.name) || 'empty';
+            if (this.name.length === maxLen) {
+              this.cy = endRow;
+              this.cursor.snap(0, endRow);
+              announcePolite(`Added ${cleanCh}. Current: ${current}. Maximum length reached. Selected: END.`);
+            } else {
+              announcePolite(`Added ${cleanCh}. Current: ${current}.`);
+            }
           }
+        } else {
+          announceAssertive(`Maximum length of ${maxLen} characters reached.`);
         }
       }
     }
-    finish() { CD.audio.sfx('select'); this.result = this.name.trim() || this.def; this.done = true; }
+    finish() {
+      CD.audio.sfx('select');
+      const typed = typeof this.name === 'string' ? this.name.trim() : '';
+      this.result = typed || this.def;
+      const finalName = cleanText(this.result);
+      announcePolite(finalName ? `Name confirmed: ${finalName}.` : 'Name confirmed.');
+      this.done = true;
+    }
     draw(s) {
       this.motion.draw(s, 0, 0, SW, SH, t => {
         t.clear(P.paper2);
