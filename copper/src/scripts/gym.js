@@ -26,6 +26,37 @@
     return function* (n) {
       const st = CD.state;
       if (st.badges.includes(g.badge)) {
+        const flags = safeFlags(st);
+        const rm = g.rematch;
+        if (flags.champion && rm) {
+          const choice = yield* U.ask(rm.prompt, { speaker: SP });
+          if (choice !== 0) {
+            yield* say(rm.decline, SP);
+            return;
+          }
+          for (const line of rm.pre) yield* say(line, SP);
+          n.trainer = {
+            id: g.leader.id, cls: 'STATIONMASTER', name: g.leader.name,
+            prize: rm.prize, party: rm.party, items: rm.items, ai: 'ace',
+            music: 'leader', victory: 'victoryTrainer', terrain: 'gym', defeat: rm.defeat,
+          };
+          const res = yield* CD.encounters.fightTrainer(n);
+          n.trainer = null;
+          if (res !== 'win') return;
+          const rematchFlag = 'rematch_' + g.badge;
+          const firstWin = !flags[rematchFlag];
+          flags[rematchFlag] = true;
+          yield* say(rm.win, SP);
+          if (firstWin && rm.gift) {
+            if (!st.bag || typeof st.bag !== 'object' || Array.isArray(st.bag)) st.bag = {};
+            st.bag[rm.gift.item] = (st.bag[rm.gift.item] || 0) + rm.gift.count;
+            CD.audio.jingle('item');
+            const it = CD.items && CD.items.get ? CD.items.get(rm.gift.item) : null;
+            yield* say(`{PLAYER} received ${rm.gift.count} ${it ? it.name : rm.gift.item.toUpperCase()}${rm.gift.count > 1 ? 'S' : ''} for the rematch victory!`);
+          }
+          O.resume();
+          return;
+        }
         for (const line of d.post) yield* say(line, SP);
         return;
       }
