@@ -220,9 +220,9 @@ class StarterSelection {
             if (!this.game.player.items) {
                 this.game.player.items = {};
             }
-            this.game.player.items.boxcar = 5;  // Boxcars
-            this.game.player.items.pokeball = 5; // Legacy save/test alias
-            this.game.player.items.potion = 2;     // Potions
+            this.game.player.items.boxcar = 5;    // Boxcars
+            this.game.player.items.trainball = 5; // Starter capture balls
+            this.game.player.items.potion = 2;    // Potions
             this.game.player.hasStarterTrain = true;
         }
 

@@ -64,7 +64,8 @@ function testConfirmationFlow() {
     selection.confirm();
     assert.strictEqual(selection.phase, 'post-selection');
     assert.strictEqual(gameStub.player.party.length, 1);
-    assert.strictEqual(gameStub.player.items.pokeball, 5);
+    assert.strictEqual(gameStub.player.items.trainball, 5);
+    assert.strictEqual(gameStub.player.items.pokeball, undefined);
     assert.strictEqual(gameStub.player.items.potion, 2);
 }
 

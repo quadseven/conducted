@@ -264,7 +264,7 @@ const WORLD_MAPS = {
     npcs: [
       {
         id: 'route1_youngster_joey',
-        name: 'Youngster Joey',
+        name: 'Junior Conductor Toby',
         x: 10,
         y: 7,
         type: 'trainer',
@@ -276,12 +276,12 @@ const WORLD_MAPS = {
           { speciesId: 1, level: 5 } // Steamini
         ],
         dialogue: [
-          { speaker: 'Youngster Joey', text: 'Hey! You look like a new conductor!' },
-          { speaker: 'Youngster Joey', text: 'Let me show you how it\'s done!' }
+          { speaker: 'Junior Conductor Toby', text: 'Hey! You look like a new conductor!' },
+          { speaker: 'Junior Conductor Toby', text: 'Let me show you how it\'s done!' }
         ],
         defeatDialogue: [
-          { speaker: 'Youngster Joey', text: 'Wow! You\'re really good!' },
-          { speaker: 'Youngster Joey', text: 'I need to train more...' }
+          { speaker: 'Junior Conductor Toby', text: 'Wow! You\'re really good!' },
+          { speaker: 'Junior Conductor Toby', text: 'I need to train more...' }
         ]
       }
     ],
@@ -567,7 +567,7 @@ function createRivalBlakeNPC(stage, x, y, direction) {
         { speaker: 'Blake', text: "Now the Grand Conductors and the Champion are waiting just ahead. But first, let's settle who the true number one is!" }
       ],
       retryDialogue: [
-        { speaker: 'Blake', text: "No backing down before the Elite Four! Let's go all out, Alex!" }
+        { speaker: 'Blake', text: "No backing down before the Grand Conductors! Let's go all out, Alex!" }
       ],
       defeatDialogue: [
         { speaker: 'Blake', text: "What an incredible battle! You really are the greatest conductor on these rails." },
@@ -784,10 +784,10 @@ function createRivalBlakeNPC(stage, x, y, direction) {
     ]
   };
   WORLD_MAPS.RivalHouse = makeInterior('RivalHouse', 'Rival House', 'PistonTown', 14, 4, 'Rival Parent');
-  WORLD_MAPS.HealingDepot = makeInterior('HealingDepot', 'Piston Healing Depot', 'PistonTown', 15, 10, 'Depot Nurse Joyner');
+  WORLD_MAPS.HealingDepot = makeInterior('HealingDepot', 'Piston Healing Depot', 'PistonTown', 15, 10, 'Depot Medic Clara');
   WORLD_MAPS.TrainMart = makeInterior('TrainMart', 'Piston Train Mart', 'PistonTown', 8, 12, 'Quartermaster Cole');
   WORLD_MAPS.CoalHouse = makeInterior('CoalHouse', 'Coal Harbor House', 'CoalHarbor', 2, 8, 'Dockworker Finn');
-  WORLD_MAPS.CoalDepot = makeCoalHarborInterior('CoalDepot', 'depot', 'Depot Nurse Joyner',
+  WORLD_MAPS.CoalDepot = makeCoalHarborInterior('CoalDepot', 'depot', 'Depot Medic Clara',
     'Welcome to the Coal Harbor Depot. Your whole crew is back at full pressure!');
   WORLD_MAPS.CoalMart = makeCoalHarborInterior('CoalMart', 'mart', 'Quartermaster Cole',
     'Boxcars, Potions, and Tickets keep a conductor moving.');
@@ -888,7 +888,7 @@ function createRivalBlakeNPC(stage, x, y, direction) {
     trainer('road_guard_2', 'Signal Keeper', 13, 12, [109, 110], 52, 'Only a steady hand can pass these signals.', ['Crown Badge']),
     trainer('road_guard_3', 'Rail Marshal', 6, 18, [147, 150], 56, 'The final platform is close. Prove you are ready.', ['Crown Badge'])
   ];
-  const victoryRoad = runtimeMap('VictoryRoad', 'Victory Road', victoryRoadTiles, roadTrainers, [
+  const victoryRoad = runtimeMap('VictoryRoad', 'Summit Switchbacks', victoryRoadTiles, roadTrainers, [
     { from: rect(10, 0), to: { mapId: 'Route8', ...pos(10, 22, 'up') } },
     { from: rect(10, 23), to: { mapId: 'GrandTerminus', ...pos(6, 29, 'up') } }
   ], [124, 151]);
@@ -910,19 +910,19 @@ function createRivalBlakeNPC(stage, x, y, direction) {
   victoryRoad.warps[0] = { from: rect(10, 0), to: { mapId: 'MonorailMountaintop', ...pos(10, 16, 'up') } };
   victoryRoad.warps.push(door(15, 8, 'VictoryRoadPowerPlant', 5, 8, 'up'));
   victoryRoad.tiles[8][15] = 12;
-  WORLD_MAPS.VictoryRoadPowerPlant = interior('VictoryRoadPowerPlant', 'Victory Road Power Plant',
+  WORLD_MAPS.VictoryRoadPowerPlant = interior('VictoryRoadPowerPlant', 'Summit Switchbacks Power Plant',
     'VictoryRoad', 15, 8, 12, 10, [areaNPC('boss_grease', 'Boss Grease', 6, 3, 'trainer', {
       canBattle: true, baseReward: 400, requires: ['steamPunkAct2Complete'],
       storyFlag: 'steamPunkDefeated',
       party: [{ speciesId: 115, level: 52 }, { speciesId: 143, level: 54 }, { speciesId: 145, level: 55 }],
       blockedDialogue: dialogue('Boss Grease', 'The graveyard siphon still holds. You cannot stop the power plant now.'),
       dialogue: [
-        { speaker: 'Boss Grease', text: 'The Victory Road power plant will overload. Every train will answer to me!' },
-        { speaker: 'Conductor', text: 'Shut down the overload and protect the road to the Elite Four!' }
+        { speaker: 'Boss Grease', text: 'The Summit Switchbacks power plant will overload. Every train will answer to me!' },
+        { speaker: 'Conductor', text: 'Shut down the overload and protect the road to the Grand Conductors!' }
       ],
       defeatDialogue: [
         { speaker: 'Boss Grease', text: 'My control circuit is broken. Team Steam Punk is finished.' },
-        { speaker: 'Conductor', text: 'The power plant is safe. The Elite Four await beyond Victory Road.' }
+        { speaker: 'Conductor', text: 'The power plant is safe. The Grand Conductors await beyond Summit Switchbacks.' }
       ]
     })], [124, 151]);
 
@@ -1003,7 +1003,7 @@ function createRivalBlakeNPC(stage, x, y, direction) {
     t[14][9] = 6; t[14][10] = 6;
     map.tiles = t; map.width = 20; map.height = 15;
     map.decorations = [
-      decorateBuilding(2, 2, 5, 4, 'home', 'ASH HOUSE', 4),
+      decorateBuilding(2, 2, 5, 4, 'home', 'ALEX HOUSE', 4),
       decorateBuilding(8, 1, 5, 5, 'lab', 'CYPRESS LAB', 10),
       decorateBuilding(13, 1, 4, 3, 'home', 'RIVAL HOUSE', 15),
       decorateBuilding(14, 3, 4, 4, 'depot', 'DEPOT', 16),
@@ -1270,7 +1270,7 @@ console.log('🗺️ World maps loaded:', Object.keys(WORLD_MAPS));
   // --- Maglev Heights: "Touching the Sky" ---
   WORLD_MAPS.MaglevHeights = townMap('MaglevHeights', 'Maglev Heights', 'sky', [
     { x: 2, y: 2, w: 4, hh: 3, kind: 'station', label: 'SPACE STATION', door: [3, 4] },
-    { x: 13, y: 2, w: 4, hh: 3, kind: 'lab', label: 'WEATHER RESEARCH INSTITUTE', door: [15, 4] },
+    { x: 13, y: 2, w: 4, hh: 3, kind: 'lab', label: 'MAGLEV INSTITUTE', door: [15, 4] },
     { x: 2, y: 9, w: 4, hh: 3, kind: 'dock', label: 'SKY DOCK' },
     { x: 13, y: 9, w: 4, hh: 3, kind: 'gym', label: 'MAGLEV GYM', door: [15, 11] }
   ], [
@@ -1296,7 +1296,7 @@ console.log('🗺️ World maps loaded:', Object.keys(WORLD_MAPS));
   WORLD_MAPS.MaglevHeights.decorations.push({ type: 'sign', x: 11, y: 8 });
   WORLD_MAPS.SpaceStation = stubInterior('SpaceStation', 'Space Station', 'MaglevHeights', 3, 5,
     'Station Chief Nova', 'Rare trains pass through the orbital dock. Keep your tickets ready.');
-  WORLD_MAPS.WeatherInstitute = stubInterior('WeatherInstitute', 'Weather Research Institute', 'MaglevHeights', 15, 5,
+  WORLD_MAPS.WeatherInstitute = stubInterior('WeatherInstitute', 'Maglev Institute', 'MaglevHeights', 15, 5,
     'Researcher Gale', 'We seed clouds so your rails never flood.');
 
   // City5/City6 slots now resolve to the handcrafted towns.

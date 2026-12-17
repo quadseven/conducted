@@ -39,6 +39,12 @@ const ITEMS = {
         catchMultiplier: 1,
         usableInField: false, usableInBattle: true, sold: true
     },
+    trainball: {
+        id: 'trainball', name: 'Trainball', price: 200,
+        description: 'Catches wild trains', kind: 'capture',
+        catchMultiplier: 1,
+        usableInField: false, usableInBattle: true, sold: false
+    },
     antidote: {
         id: 'antidote', name: 'Antidote', price: 100,
         description: 'Cures poison', kind: 'status', cures: 'poison',
