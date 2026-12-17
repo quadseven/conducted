@@ -1,5 +1,5 @@
 // Unit and integration tests for js/shared/motion-safety.js, Copper's
-// options menu Reduced Motion wiring, and index.html / copper/index.html
+// options menu Reduced Motion wiring, and index.html
 // script load order and toggle button markup (indexOf scanning, no HTML regexes).
 'use strict';
 const assert = require('node:assert/strict');
@@ -428,13 +428,6 @@ const pages = [
     motionScript: 'js/shared/motion-safety.js',
     firstCopperScript: 'copper/src/core/gfx.js',
     focusCss: 'focus-tokens.css',
-  },
-  {
-    file: path.join(ROOT, 'copper', 'index.html'),
-    label: 'copper/index.html',
-    motionScript: '../js/shared/motion-safety.js',
-    firstCopperScript: 'src/core/gfx.js',
-    focusCss: '../focus-tokens.css',
   },
 ];
 

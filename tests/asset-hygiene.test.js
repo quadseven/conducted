@@ -86,8 +86,6 @@ function collectStaticAssetRefs() {
             runtimeFiles.push(path.join(ROOT, entry.name));
         }
     }
-    const copperIndex = path.join(ROOT, 'copper', 'index.html');
-    if (fs.existsSync(copperIndex)) runtimeFiles.push(copperIndex);
 
     runtimeFiles.push(...walkFiles(path.join(ROOT, 'copper', 'src'), f => f.endsWith('.js')));
     runtimeFiles.push(...walkFiles(path.join(ROOT, 'js'), f => f.endsWith('.js')));

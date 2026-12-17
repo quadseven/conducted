@@ -1,6 +1,6 @@
 // Guards WCAG 2.2 SC 2.4.1 (Bypass Blocks), SC 1.3.1 (Info and Relationships),
 // SC 1.1.1 (Non-text Content), SC 1.4.1 (Use of Color), and SC 1.4.11
-// (Non-text Contrast) across index.html, copper/index.html, grand-transit.html,
+// (Non-text Contrast) across index.html, grand-transit.html,
 // runaway.html, traindex.html, and focus-tokens.css.
 //
 // Plain Node only; uses indexOf-based HTML/CSS scanning (no HTML tag regexes).
@@ -382,7 +382,7 @@ function assertCanvasRoleAndFallback(html, canvasId, label) {
 }
 
 // 2. Skip links and top-level <header> / <main> landmarks across all pages
-const ALL_PAGES = ['index.html', 'copper/index.html', 'grand-transit.html', 'runaway.html', 'traindex.html'];
+const ALL_PAGES = ['index.html', 'grand-transit.html', 'runaway.html', 'traindex.html'];
 for (const page of ALL_PAGES) {
   const html = read(page);
   assertPageLandmarksAndSkipLink(html, page);
@@ -391,8 +391,8 @@ for (const page of ALL_PAGES) {
   assert.ok(h1s[0].inner.trim().length > 0, page + ': <h1> must have non-empty text');
 }
 
-// 3. index.html and copper/index.html: sr-only <h1> inside <main>, canvas#screen role + fallback
-for (const page of ['index.html', 'copper/index.html']) {
+// 3. index.html: sr-only <h1> inside <main>, canvas#screen role + fallback
+for (const page of ['index.html']) {
   const html = read(page);
   const body = stripScripts(extractBodyContent(html));
   const mainEl = findElements(body, 'main')[0];

@@ -1,5 +1,5 @@
 // Unit and integration tests for js/shared/a11y-controls.js, Copper's
-// focus-guarded keyboard/pad input bindings, and index.html / copper/index.html
+// focus-guarded keyboard/pad input bindings, and index.html
 // accessible controller markup (indexOf scanning, no HTML tag regexes).
 'use strict';
 const assert = require('node:assert/strict');
@@ -212,7 +212,7 @@ function makeEl(o = {}) {
   assert.equal(CD.input.held.b, false);
 }
 
-// 4. index.html & copper/index.html markup and parity verification (indexOf only)
+// 4. index.html markup verification (indexOf only)
 function readAttr(tag, name) {
   const lower = tag.toLowerCase(), needle = name.toLowerCase() + '=';
   for (let pos = 0; (pos = lower.indexOf(needle, pos)) !== -1; pos += needle.length) {
@@ -242,7 +242,6 @@ function extractTags(html, tagName) {
 
 for (const entry of [
   { file: 'index.html', a11y: 'js/shared/a11y-controls.js', input: 'copper/src/core/input.js' },
-  { file: 'copper/index.html', a11y: '../js/shared/a11y-controls.js', input: 'src/core/input.js' },
 ]) {
   const html = fs.readFileSync(path.join(ROOT, entry.file), 'utf8');
   const srcs = extractTags(html, 'script').map(t => readAttr(t, 'src')).filter(Boolean);

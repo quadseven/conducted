@@ -1,5 +1,5 @@
 // Guards WCAG 2.2 AA color contrast tokens and component palettes across
-// Grand Transit (styles.css), Conducted (index.html, copper/index.html),
+// Grand Transit (styles.css), Conducted (index.html),
 // Runaway Junction (runaway.html), and Traindex (traindex.html).
 //
 // Thresholds follow WCAG 2.2 SC 1.4.3 (>= 4.5:1 normal text) and
@@ -267,19 +267,14 @@ function extractHexColors(val) {
   );
 }
 
-// --- 2. Conducted (index.html and copper/index.html) ---
+// --- 2. Conducted (index.html) ---
 {
   const rootHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const copperHtml = fs.readFileSync(path.join(ROOT, 'copper', 'index.html'), 'utf8');
 
   const rootStyles = extractInlineStyles(rootHtml).join('\n');
-  const copperStyles = extractInlineStyles(copperHtml).join('\n');
-  assert.equal(rootStyles, copperStyles, 'index.html and copper/index.html inline styles must stay identical');
 
   const rootDpad = extractElementBlock(rootHtml, '<div id="dpad"', '</div>');
-  const copperDpad = extractElementBlock(copperHtml, '<div id="dpad"', '</div>');
   assert.ok(rootDpad, 'index.html must contain #dpad markup');
-  assert.equal(rootDpad, copperDpad, 'index.html and copper/index.html #dpad markup must stay identical');
 
   const vars = parseRootVars(rootStyles);
   assert.equal(normalizeHex(vars['--dim']), '#a99bb0', 'Conducted must update --dim to #a99bb0');
