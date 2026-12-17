@@ -32,11 +32,7 @@ const SUITE_DIRS = ['copper/tests', 'tests'];
 
 // Suites that cannot join the headless run, each with the reason it is out, so
 // that excluding them stays visible instead of quietly dropping coverage.
-const NOT_HEADLESS = {
-  'tests/menu-navigation.test.js': 'drives a real browser through Playwright, which this repo does not depend on',
-  'tests/rival.test.js': 'instantiates the browser build in js/, which needs window and a DOM',
-  'tests/rail-mart.test.js': 'drives the shop path inside Game.updateMenu, which the menu overlays replaced',
-};
+const NOT_HEADLESS = {};
 
 // Every suite in the repo, as repo-relative paths, in a stable order.
 function discover() {

@@ -5,8 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-function createGameContext() {
-  const store = new Map();
+function createGameContext(store = new Map()) {
   const ctx = {
     console, Math, Date, JSON, Object, Array, String, Number, Map, Set,
     Uint32Array, Uint8Array, Int16Array, Float32Array, Error, RangeError,
@@ -231,7 +230,7 @@ function createGameContext() {
 
 // 5. Save data persistence and progression gating
 {
-  const { ctx, game } = createGameContext();
+  const { ctx, game, store } = createGameContext();
   game.player.party = [new ctx.Train(1, 15)];
   const blake1 = ctx.WORLD_MAPS.PistonTown.npcs.find(n => n.id === 'rival_blake_1');
 
@@ -245,7 +244,7 @@ function createGameContext() {
   assert.strictEqual(game.save(), true, 'Save succeeds');
 
   // Create a fresh game and load
-  const fresh = createGameContext().game;
+  const fresh = createGameContext(store).game;
   assert.strictEqual(fresh.load(), true, 'Load succeeds');
   assert.strictEqual(fresh.player.storyFlags.defeated_rival_blake_1, true, 'Story flag restored');
 

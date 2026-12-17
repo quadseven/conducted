@@ -78,7 +78,3 @@ fails if a suite fails or exceeds its two-minute limit. Use `npm test -- smoke`
 to select suites by name. `node tests/dispatch-logic.test.js` runs the
 Runaway Junction logic tests. The Copper smoke suite covers movement, battles
 and save/load; the other suites check the rules and data behind those loops.
-
-Three suites are skipped: `tests/menu-navigation.test.js` needs Playwright;
-`tests/rival.test.js` needs a browser DOM; and `tests/rail-mart.test.js` targets
-a shop path replaced by menu overlays.

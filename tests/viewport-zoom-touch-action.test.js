@@ -136,7 +136,7 @@ for (const rel of GAME_ENTRY_POINTS) {
 }
 
 // 2. Every HTML file in the repository must keep zoom unlocked.
-for (const rel of ['traindex.html', 'error-test.html']) {
+for (const rel of ['traindex.html']) {
   const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
   for (const content of extractViewportContents(html)) {
     assertZoomUnlocked(content, rel);

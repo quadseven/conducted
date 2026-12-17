@@ -126,12 +126,14 @@ function testDiscovery() {
 }
 
 // A suite is only left out of the headless run with a stated reason, so the
-// gap stays visible instead of quietly costing coverage.
+// gap stays visible instead of quietly costing coverage. An empty NOT_HEADLESS
+// map is allowed when every discovered suite runs headlessly.
 function testSkippedSuitesAreExplained() {
-    const skipped = discover().filter(suite => NOT_HEADLESS[suite]);
-    assert.ok(skipped.length < discover().length, 'some suites still cannot run headlessly, and say so');
-    for (const suite of skipped) {
-        assert.ok(typeof NOT_HEADLESS[suite] === 'string' && NOT_HEADLESS[suite].length > 20,
+    const discovered = discover();
+    const skipped = discovered.filter(suite => NOT_HEADLESS[suite]);
+    assert.ok(skipped.length < discovered.length, 'skipped suites, if any, must not hide the whole test suite');
+    for (const [suite, reason] of Object.entries(NOT_HEADLESS)) {
+        assert.ok(typeof reason === 'string' && reason.length > 20,
             suite + ' is skipped with a reason worth reading');
     }
 }
