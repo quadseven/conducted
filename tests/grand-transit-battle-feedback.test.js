@@ -459,7 +459,7 @@ test('statuses, stat stages, endOfTurn ticks, items, switches, and captures trig
             battle.playerActive.currentHP = Math.max(1, battle.playerActive.maxHP - 10);
             battle.usePotion('potion');
             assert.ok(sounds.includes('heal'), 'usePotion emits heal SFX');
-            assert.ok(battle.feedback.particles.length > 0, 'usePotion spawns heal sparkles');
+            assert.ok(battle.feedback.particles.length > 0, 'usePotion spawns heal glints');
 
             // Status item
             sounds.length = 0;
@@ -467,7 +467,7 @@ test('statuses, stat stages, endOfTurn ticks, items, switches, and captures trig
             battle.playerActive.status = 'poison';
             battle.useStatusItem(Items.get('antidote'));
             assert.ok(sounds.includes('item_cure'), 'useStatusItem emits item_cure SFX');
-            assert.ok(battle.feedback.particles.length > 0, 'useStatusItem spawns cure sparkles');
+            assert.ok(battle.feedback.particles.length > 0, 'useStatusItem spawns cure glints');
 
             // PP item
             sounds.length = 0;
@@ -475,7 +475,7 @@ test('statuses, stat stages, endOfTurn ticks, items, switches, and captures trig
             battle.playerActive.movePP.Ram = 1;
             battle.usePPItem(Items.get('ether'));
             assert.ok(sounds.includes('pp_restore'), 'usePPItem emits pp_restore SFX');
-            assert.ok(battle.feedback.particles.length > 0, 'usePPItem spawns PP sparkles');
+            assert.ok(battle.feedback.particles.length > 0, 'usePPItem spawns PP glints');
 
             // Switch-in
             sounds.length = 0;
