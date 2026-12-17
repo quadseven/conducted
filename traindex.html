@@ -146,9 +146,25 @@
         }
 
         .current-stage {
-            background: rgba(255, 215, 0, 0.2);
+            background: var(--current-stage-bg);
+            border: 2px solid var(--current-stage-border);
             border-radius: 8px;
             padding: 5px;
+        }
+
+        .current-stage-badge {
+            display: inline-block;
+            margin-left: 4px;
+            margin-bottom: 5px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: var(--current-stage-badge-bg);
+            color: var(--current-stage-badge-ink);
+            font-size: 10px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            vertical-align: middle;
         }
 
         .evolution-form-name {
@@ -281,6 +297,7 @@
     <link rel="stylesheet" href="focus-tokens.css">
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <nav aria-label="Breadcrumb">
         <a href="grand-transit.html" class="back-button">← Back to Game</a>
     </nav>
@@ -293,7 +310,7 @@
         </p>
     </header>
 
-    <main>
+    <main id="main-content" tabindex="-1">
         <div class="controls" role="search">
             <div class="control-group">
                 <label for="searchBox">Search trains</label>
@@ -584,19 +601,22 @@
             // Evolution chain - show complete line with correct labels
             const evolutionChain = getEvolutionChain(species);
             const currentSpeciesId = Number(species.id);
-            const stagesHTML = evolutionChain.map(form => `
-                <div class="evolution-stage ${Number(form.id) === currentSpeciesId ? 'current-stage' : ''}">
-                    <div class="evolution-stage-label">${form.stage}</div>
+            const stagesHTML = evolutionChain.map(form => {
+                const isCurrent = Number(form.id) === currentSpeciesId;
+                return `
+                <div class="evolution-stage${isCurrent ? ' current-stage' : ''}"${isCurrent ? ' aria-current="true"' : ''}>
+                    <div class="evolution-stage-label">${form.stage}</div>${isCurrent ? '<span class="current-stage-badge">Current</span>' : ''}
                     <div class="train-sprite">
                         <img src="${renderTrainSprite(form.id, form.level)}" alt="${form.name}">
                     </div>
                     <div class="evolution-form-name">${form.name}</div>
                 </div>
-            `).join('');
+            `;
+            }).join('');
 
             card.innerHTML = `
                 <div class="train-number">#${String(species.id).padStart(3, '0')}</div>
-                <div class="train-name">${species.name}</div>
+                <h2 class="train-name">${species.name}</h2>
                 <div class="train-types">${typeBadges}</div>
                 <div class="evolution-stages">
                     ${stagesHTML}
