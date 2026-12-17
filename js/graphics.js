@@ -264,7 +264,31 @@ const WorldArt = (() => {
   const TILE_VARIANTS = 128;
   function variantAt(tx, ty) { return hash(tx, ty) % TILE_VARIANTS; }
   function seedAt(tx, ty, salt = 0) { return hash(variantAt(tx, ty), 0, salt); }
-  function waterPhase(clock, tx, ty) { return (Math.floor((clock || 0) * 4) + tx * 3 + ty * 5) & 7; }
+  function resolveAmbientClock(clock) {
+    const target = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
+    if (target) {
+      try {
+        const ms = target.ConductedMotionSafety;
+        if (ms) {
+          if (typeof ms.ambientClock === 'function') return ms.ambientClock(clock);
+          if (typeof ms.prefersReducedMotion === 'function' && ms.prefersReducedMotion()) return 0;
+        }
+      } catch (_) {
+        // Fall through to matchMedia check.
+      }
+      try {
+        if (typeof target.matchMedia === 'function') {
+          const mql = target.matchMedia('(prefers-reduced-motion: reduce)');
+          if (mql && mql.matches) return 0;
+        }
+      } catch (_) {
+        // Ignore matchMedia errors in headless environments.
+      }
+    }
+    return typeof clock === 'number' && Number.isFinite(clock) ? clock : 0;
+  }
+
+  function waterPhase(clock, tx, ty) { return (Math.floor(resolveAmbientClock(clock) * 4) + tx * 3 + ty * 5) & 7; }
 
   function mapId(map) {
     if (typeof map === 'string') return map;
@@ -687,7 +711,7 @@ const WorldArt = (() => {
     p.r(c.shadow, 1, 11, 15, 4); p.r(c.stoneDark, 0, 8, 16, 6);
     p.r(c.stoneLight, 1, 7, 14, 5); p.r(c.waterDark, 3, 8, 10, 3); p.r(c.water, 4, 8, 8, 2);
     p.r(c.stoneDark, 7, 3, 3, 7); p.r(c.stoneLight, 7, 2, 2, 6); p.r(c.brass, 6, 1, 5, 2);
-    const phase = Math.floor((clock || 0) * 4) & 1;
+    const phase = Math.floor(resolveAmbientClock(clock) * 4) & 1;
     p.r(c.waterLight, 4 + phase, 3, 2, 1); p.r(c.waterLight, 11 - phase, 4, 2, 1);
   }
 

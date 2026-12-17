@@ -34,6 +34,21 @@
 
   function map() { return W.get(CD.state.map); }
 
+  function reducedMotion() {
+    return !!(U && typeof U.prefersReducedMotion === 'function' && U.prefersReducedMotion());
+  }
+  function ambientFrame() {
+    if (reducedMotion()) return 0;
+    try {
+      if (typeof window !== 'undefined' && window.ConductedMotionSafety && typeof window.ConductedMotionSafety.ambientClock === 'function') {
+        return window.ConductedMotionSafety.ambientClock(CD.frame);
+      }
+    } catch (_) {
+      // Fall back to raw CD.frame if helper throws.
+    }
+    return CD.frame;
+  }
+
   // ---------- loading ----------
   function loadNpcs(m) {
     ow.npcs = (m.npcs || []).filter(n => !n.cond || n.cond(CD.state)).map(n => walker(Object.assign({}, n, {
@@ -361,6 +376,10 @@
   function updateTrain() {
     const at = map().ambientTrain, ts = ow.trainState;
     if (!at || !ts) return;
+    if (reducedMotion()) {
+      ts.x = null;
+      return;
+    }
     if (ts.x === null) {
       if (--ts.t > 0) return;
       // do not start a train while the player stands on the line
@@ -452,7 +471,7 @@
     const camX = Math.round(pp.px - (SW / 2 - 8));
     const camY = Math.round(pp.py - (SH / 2 - 8));
     ow.cam = { x: camX, y: camY };
-    const frame = CD.frame;
+    const frame = ambientFrame();
     const x0 = Math.floor(camX / TS), y0 = Math.floor(camY / TS);
     const cols = Math.ceil(SW / TS) + 1, rows = Math.ceil(SH / TS) + 1;
     s.clear(m.indoor ? '#16121e' : P.grass);
@@ -547,7 +566,7 @@
     const m = map();
     const cx = w.moving && w.prog > 8 ? w.tx : w.x, cy = w.moving && w.prog > 8 ? w.ty : w.y;
     const c = W.cellAt(m, cx, cy);
-    if (c && c.cell.g === 'tall' && !w.jump) s.blit(T.tallFront(Math.floor(CD.frame / 24)), Math.round(cx * TS - camX), Math.round(cy * TS - camY) + 8);
+    if (c && c.cell.g === 'tall' && !w.jump) s.blit(T.tallFront(Math.floor(ambientFrame() / 24)), Math.round(cx * TS - camX), Math.round(cy * TS - camY) + 8);
   }
   function drawAmbientTrain(s, at, x, y) {
     // a little freight train: engine plus boxcars, drawn along the rail row
@@ -562,13 +581,15 @@
     if (loco) s.blit(loco, x, y - 14);
     else { s.fill(x, y - 8, 30, 18, '#3a3a48'); s.fill(x + (at.dir > 0 ? 20 : 2), y - 14, 6, 7, '#2a2230'); }
     // smoke puffs trail behind the chimney
-    for (let i = 0; i < 4; i++) {
-      const age = (CD.frame + i * 12) % 48;
-      s.ellipseA(x + (at.dir > 0 ? 22 : 6) - at.dir * age * 0.8, y - 18 - age * 0.35, 3 + age * 0.08, 2.5 + age * 0.06, '#f0ece4', 0.75 - age / 64);
+    if (!reducedMotion()) {
+      for (let i = 0; i < 4; i++) {
+        const age = (CD.frame + i * 12) % 48;
+        s.ellipseA(x + (at.dir > 0 ? 22 : 6) - at.dir * age * 0.8, y - 18 - age * 0.35, 3 + age * 0.08, 2.5 + age * 0.06, '#f0ece4', 0.75 - age / 64);
+      }
     }
   }
   function drawBanner(s, b) {
-    const slide = Math.min(1, (150 - b.t) / 12, b.t / 12);
+    const slide = reducedMotion() ? 1 : Math.min(1, (150 - b.t) / 12, b.t / 12);
     const w = CD.font.measure(b.text) + 22;
     const y = Math.round(-22 + slide * 26);
     CD.ui.frame(s, 4, y, w, 19, { paper: P.paper });

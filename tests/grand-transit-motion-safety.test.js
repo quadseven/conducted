@@ -530,4 +530,205 @@ function makeBattle() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 7. Grand Transit title, overworld, fast-travel, and graphics.js motion safety
+// ---------------------------------------------------------------------------
+{
+  const Game = require(path.join(ROOT, 'js', 'game.js'));
+  const Graphics = require(path.join(ROOT, 'js', 'graphics.js'));
+
+  const prevWin = globalThis.window;
+  const prevDrawTile = globalThis.drawWorldTile;
+  const prevDrawDeco = globalThis.drawWorldDecoration;
+  const prevDrawChar = globalThis.drawWorldCharacter;
+  const prevSpriteAtlas = globalThis.spriteAtlas;
+
+  try {
+    const ctrl = MotionSafety.createMotionSafety({ window: null, document: null, storage: null });
+    globalThis.window = { ConductedMotionSafety: ctrl };
+
+    const game = Object.create(Game.prototype);
+    game.canvas = { width: CONSTANTS.CANVAS_WIDTH, height: CONSTANTS.CANVAS_HEIGHT };
+    game.animClock = 0;
+    game.fastTravelTransitionTime = 0;
+    game.fastTravelTarget = 'CoalHarbor';
+    game.fastTravelDestinations = ['PistonTown', 'CoalHarbor'];
+    game.maps = {
+      PistonTown: { id: 'PistonTown', name: 'Piston Town' },
+      CoalHarbor: { id: 'CoalHarbor', name: 'Coal Harbor' },
+    };
+    game.player = {
+      x: 2,
+      y: 2,
+      isMoving: true,
+      direction: CONSTANTS.DIRECTIONS.DOWN,
+      currentMap: 'PistonTown',
+      visitedMaps: ['PistonTown', 'CoalHarbor'],
+      getDisplayPosition() { return { x: 2, y: 2 }; },
+    };
+    game.currentMap = {
+      id: 'PistonTown',
+      name: 'Piston Town',
+      width: 4,
+      height: 4,
+      getTile(x, y) { return (x === 1 && y === 1) ? 4 : 1; },
+      decorations: [{ type: 'fountain', x: 2, y: 1 }],
+      npcs: [{ id: 'npc1', x: 1, y: 2, direction: CONSTANTS.DIRECTIONS.DOWN }],
+    };
+    game.save = () => {};
+    game.setState = s => { game.state = s; };
+
+    // 7a. renderTitle: steady PRESS ENTER and static drawTitleTrain steam under reduced motion
+    ctrl.setMode('reduce');
+    game.animClock = 0.0;
+    const titleRed0 = makeMockCtx();
+    game.renderTitle(titleRed0.ctx);
+    game.animClock = 0.6; // Math.floor(0.6 * 2) % 2 === 1 (blink-off phase in full motion)
+    const titleRed1 = makeMockCtx();
+    game.renderTitle(titleRed1.ctx);
+
+    assert.ok(titleRed0.fillTexts.some(t => t.text === 'PRESS ENTER'), 'reduced motion shows PRESS ENTER at t=0.0');
+    assert.ok(titleRed1.fillTexts.some(t => t.text === 'PRESS ENTER'), 'reduced motion keeps PRESS ENTER visible at t=0.6');
+    const steamRed0 = titleRed0.fillRects.filter(r => r.fillStyle === '#d9e7df').map(r => r.x);
+    const steamRed1 = titleRed1.fillRects.filter(r => r.fillStyle === '#d9e7df').map(r => r.x);
+    assert.equal(steamRed0[0], steamRed1[0], 'reduced motion holds drawTitleTrain steam static');
+
+    ctrl.setMode('full');
+    game.animClock = 0.6;
+    const titleFullOff = makeMockCtx();
+    game.renderTitle(titleFullOff.ctx);
+    assert.equal(titleFullOff.fillTexts.some(t => t.text === 'PRESS ENTER'), false, 'full motion blinks PRESS ENTER off at t=0.6');
+    game.animClock = 0.0;
+    const titleFull0 = makeMockCtx();
+    game.renderTitle(titleFull0.ctx);
+    const steamFull0 = titleFull0.fillRects.filter(r => r.fillStyle === '#d9e7df').map(r => r.x);
+    const steamFull1 = titleFullOff.fillRects.filter(r => r.fillStyle === '#d9e7df').map(r => r.x);
+    assert.notEqual(steamFull0[0], steamFull1[0], 'full motion drifts drawTitleTrain steam');
+
+    // 7b. renderFastTravel: <= 2 Hz under full motion, steady high-contrast color under reduced motion, 0.6s timing preserved
+    ctrl.setMode('full');
+    const fullColors = [];
+    for (let f = 0; f < 60; f++) {
+      game.fastTravelTransitionTime = f / 60;
+      const m = makeMockCtx();
+      m.ctx.fillText = function (text) {
+        if (text === 'ALL ABOARD...') fullColors.push(this.fillStyle);
+      };
+      game.renderFastTravel(m.ctx, true);
+    }
+    let colorTransitions = 0;
+    for (let i = 1; i < fullColors.length; i++) {
+      if (fullColors[i] !== fullColors[i - 1]) colorTransitions++;
+    }
+    assert.ok(colorTransitions / 2 < 3, `full-motion fast-travel pulse must be < 3 Hz (got ${colorTransitions / 2} Hz)`);
+
+    ctrl.setMode('reduce');
+    const redColors = new Set();
+    for (let f = 0; f <= 36; f++) {
+      game.fastTravelTransitionTime = f / 60;
+      const m = makeMockCtx();
+      m.ctx.fillText = function (text) {
+        if (text === 'ALL ABOARD...') redColors.add(this.fillStyle);
+      };
+      game.renderFastTravel(m.ctx, true);
+    }
+    assert.equal(redColors.size, 1, 'reduced-motion fast-travel renders a single steady color');
+    assert.ok(redColors.has('#f8f4e8'), 'reduced-motion fast-travel uses high-contrast #f8f4e8');
+
+    game.fastTravelTransitionTime = 0;
+    game.state = CONSTANTS.STATES.FAST_TRAVEL_TRANSITION;
+    game.updateFastTravelTransition(0.5);
+    assert.equal(game.state, CONSTANTS.STATES.FAST_TRAVEL_TRANSITION, 'fast travel stays in transition before 0.6s');
+    game.updateFastTravelTransition(0.15);
+    assert.equal(game.state, CONSTANTS.STATES.OVERWORLD, 'fast travel completes at 0.6s');
+    assert.equal(game.player.currentMap, 'CoalHarbor', 'fast travel arrives at target map');
+
+    // 7c. renderOverworld & drawFallbackTile gate ambient clock while keeping drawWorldCharacter advancing
+    game.currentMap = {
+      id: 'PistonTown',
+      name: 'Piston Town',
+      width: 4,
+      height: 4,
+      getTile(x, y) { return (x === 1 && y === 1) ? 4 : 1; },
+      decorations: [{ type: 'fountain', x: 2, y: 1 }],
+      npcs: [{ id: 'npc1', x: 1, y: 2, direction: CONSTANTS.DIRECTIONS.DOWN }],
+    };
+    const tileClocks = [];
+    const decoClocks = [];
+    const charClocks = [];
+    globalThis.drawWorldTile = (_c, _t, _sx, _sy, _sz, _x, _y, opts) => { tileClocks.push(opts.clock); };
+    globalThis.drawWorldDecoration = (_c, _d, _cx, _cy, _sz, opts) => { decoClocks.push(opts.clock); };
+    globalThis.drawWorldCharacter = (_c, _ch, _sx, _sy, _sz, opts) => { charClocks.push(opts.clock); };
+
+    game.animClock = 2.5;
+    ctrl.setMode('reduce');
+    game.renderOverworld(makeMockCtx().ctx);
+    assert.ok(tileClocks.length > 0 && tileClocks.every(c => c === 0), 'reduced motion passes clock 0 to drawWorldTile');
+    assert.ok(decoClocks.length > 0 && decoClocks.every(c => c === 0), 'reduced motion passes clock 0 to drawWorldDecoration');
+    assert.ok(charClocks.length > 0 && charClocks.every(c => c === 2.5), 'drawWorldCharacter keeps advancing animClock');
+
+    tileClocks.length = 0;
+    decoClocks.length = 0;
+    ctrl.setMode('full');
+    game.renderOverworld(makeMockCtx().ctx);
+    assert.ok(tileClocks.length > 0 && tileClocks.every(c => c === 2.5), 'toggling back to full motion restores tile clock immediately');
+    assert.ok(decoClocks.length > 0 && decoClocks.every(c => c === 2.5), 'toggling back to full motion restores decoration clock immediately');
+
+    // drawFallbackTile water stays static under reduced motion
+    ctrl.setMode('reduce');
+    game.animClock = 0.0;
+    const fb0 = makeMockCtx();
+    game.drawFallbackTile(fb0.ctx, 4, 0, 0, 32, 0, 0);
+    game.animClock = 1.5;
+    const fb1 = makeMockCtx();
+    game.drawFallbackTile(fb1.ctx, 4, 0, 0, 32, 0, 0);
+    assert.equal(fb0.fillRects[2].x, fb1.fillRects[2].x, 'reduced motion keeps drawFallbackTile water ripples static');
+
+    // 7d. Direct js/graphics.js calls: drawWater & drawFountain gate defensively, drawWorldCharacter still steps
+    const charKeys = [];
+    globalThis.spriteAtlas = {
+      draw(_ctx, key) { charKeys.push(key); },
+    };
+
+    ctrl.setMode('reduce');
+    const water0 = makeMockCtx();
+    const water1 = makeMockCtx();
+    Graphics.WorldArt.drawWater(water0.ctx, 0, 0, 32, 1, 1, game.currentMap, 0);
+    Graphics.WorldArt.drawWater(water1.ctx, 0, 0, 32, 1, 1, game.currentMap, 0.75);
+    assert.equal(water0.fillRects[2].x, water1.fillRects[2].x, 'direct drawWater holds static phase under reduced motion');
+
+    const fnt0 = makeMockCtx();
+    const fnt1 = makeMockCtx();
+    Graphics.WorldArt.drawWorldDecoration(fnt0.ctx, { type: 'fountain', x: 0, y: 0 }, 0, 0, 32, { map: game.currentMap, clock: 0 });
+    Graphics.WorldArt.drawWorldDecoration(fnt1.ctx, { type: 'fountain', x: 0, y: 0 }, 0, 0, 32, { map: game.currentMap, clock: 0.25 });
+    assert.equal(
+      fnt0.fillRects[fnt0.fillRects.length - 1].x,
+      fnt1.fillRects[fnt1.fillRects.length - 1].x,
+      'direct drawFountain holds static phase under reduced motion'
+    );
+
+    charKeys.length = 0;
+    Graphics.WorldArt.drawWorldCharacter(makeMockCtx().ctx, { isPlayer: true }, 0, 0, 32, {
+      map: game.currentMap, moving: true, clock: 0, direction: 'down',
+    });
+    Graphics.WorldArt.drawWorldCharacter(makeMockCtx().ctx, { isPlayer: true }, 0, 0, 32, {
+      map: game.currentMap, moving: true, clock: 0.2, direction: 'down',
+    });
+    assert.notEqual(charKeys[0], charKeys[1], 'drawWorldCharacter continues animating walk-step frames under reduced motion');
+
+    ctrl.destroy();
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    if (prevDrawTile === undefined) delete globalThis.drawWorldTile;
+    else globalThis.drawWorldTile = prevDrawTile;
+    if (prevDrawDeco === undefined) delete globalThis.drawWorldDecoration;
+    else globalThis.drawWorldDecoration = prevDrawDeco;
+    if (prevDrawChar === undefined) delete globalThis.drawWorldCharacter;
+    else globalThis.drawWorldCharacter = prevDrawChar;
+    if (prevSpriteAtlas === undefined) delete globalThis.spriteAtlas;
+    else globalThis.spriteAtlas = prevSpriteAtlas;
+  }
+}
+
 console.log('grand-transit-motion-safety tests passed');

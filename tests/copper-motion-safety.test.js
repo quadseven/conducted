@@ -481,4 +481,111 @@ function runGen(gen, onFrame) {
   assert.equal(ctLive.t, 1, 'toggling reduced motion mid-travel finishes CursorTrack t=1');
 }
 
+// 8. overworld.js gates tile frames, tall grass, ambient train/sparks/smoke, and banners under reduced motion
+{
+  const h = H.load({ seed: 109 });
+  const { CD, ctx } = h;
+  const { Surface, W, H: SH } = CD.gfx;
+  CD.newState();
+  // Route1 has ambientTrain (row 13), tall grass, and flowers
+  CD.overworld.enterMap('Route1', 3, 18, 'down', { quiet: true });
+  CD.engine.push(CD.overworld.scene);
+
+  // 8a. T.drawCell and T.tallFront receive frame 0 under reduced motion, live CD.frame under full motion
+  const cellFrames = [];
+  const tallFrames = [];
+  const origDrawCell = CD.tiles.drawCell;
+  const origTallFront = CD.tiles.tallFront;
+  CD.tiles.drawCell = function (...args) {
+    cellFrames.push(args[7]);
+    return origDrawCell.apply(this, args);
+  };
+  CD.tiles.tallFront = function (fr) {
+    tallFrames.push(fr);
+    return origTallFront.call(this, fr);
+  };
+  try {
+    // Place player on a tall-grass tile in Route1 (row 18 col 3 is '"')
+    CD.ow.player.x = 3;
+    CD.ow.player.y = 18;
+    CD.frame = 72;
+
+    ctx.ConductedMotionSafety.setMode('reduce');
+    const redSurf = new Surface(W, SH);
+    CD.overworld.drawWorld(redSurf);
+    assert.ok(cellFrames.length > 0 && cellFrames.every(f => f === 0), 'reduced motion passes frame 0 to T.drawCell');
+    assert.ok(tallFrames.length > 0 && tallFrames.every(f => f === 0), 'reduced motion passes frame 0 to T.tallFront');
+
+    cellFrames.length = 0;
+    tallFrames.length = 0;
+    ctx.ConductedMotionSafety.setMode('full');
+    const fullSurf = new Surface(W, SH);
+    CD.overworld.drawWorld(fullSurf);
+    assert.ok(cellFrames.length > 0 && cellFrames.every(f => f === 72), 'full motion passes CD.frame to T.drawCell');
+    assert.ok(tallFrames.length > 0 && tallFrames.every(f => f === Math.floor(72 / 24)), 'full motion passes animated frame to T.tallFront');
+  } finally {
+    CD.tiles.drawCell = origDrawCell;
+    CD.tiles.tallFront = origTallFront;
+  }
+
+  // 8b. Ambient train: suppressed under reduced motion, trainState.x stays null, no sparks, rails unblocked
+  ctx.ConductedMotionSafety.setMode('reduce');
+  CD.ow.particles.length = 0;
+  CD.ow.trainState.t = 1;
+  CD.ow.trainState.x = null;
+  for (let i = 0; i < 30; i++) {
+    CD.frame++;
+    CD.overworld.scene.update(false);
+  }
+  assert.equal(CD.ow.trainState.x, null, 'reduced motion keeps ow.trainState.x === null');
+  assert.equal(CD.ow.particles.length, 0, 'reduced motion emits no train spark particles');
+
+  // Start train mid-pass in full motion, then toggle reduced motion live -> clears trainState.x and unblocks rails
+  ctx.ConductedMotionSafety.setMode('full');
+  CD.ow.player.x = 9;
+  CD.ow.player.y = 12;
+  CD.ow.trainState.x = 9 * 16;
+  const blockedFull = CD.overworld.startStep(CD.ow.player, 'down', 'player');
+  assert.equal(blockedFull.ok, false, 'full-motion passing train blocks player stepping onto rails');
+
+  // Verify drawAmbientTrain omits chimney smoke when reduced motion is active before updateTrain runs
+  ctx.ConductedMotionSafety.setMode('reduce');
+  CD.frame = 0;
+  const trainRed0 = new Surface(W, SH);
+  CD.overworld.drawWorld(trainRed0);
+  CD.frame = 24;
+  const trainRed24 = new Surface(W, SH);
+  CD.overworld.drawWorld(trainRed24);
+  assert.deepEqual(trainRed0.data, trainRed24.data, 'reduced motion omits animated chimney smoke on ambient train');
+
+  CD.overworld.scene.update(false);
+  assert.equal(CD.ow.trainState.x, null, 'toggling reduced motion mid-pass resets ow.trainState.x to null');
+  const unblockedReduced = CD.overworld.startStep(CD.ow.player, 'down', 'player');
+  assert.equal(unblockedReduced.ok, true, 'reduced motion never blocks player on rails via blockedByTrain');
+
+  // 8c. Area banner renders at resting position (slide = 1) under reduced motion without sliding
+  CD.ow.player.moving = false;
+  CD.ow.player.x = 5;
+  CD.ow.player.y = 12;
+  ctx.ConductedMotionSafety.setMode('reduce');
+  CD.ow.banner = { text: 'ROUTE 1', t: 149 };
+  const bRedStart = new Surface(W, SH);
+  CD.overworld.drawWorld(bRedStart);
+  CD.ow.banner = { text: 'ROUTE 1', t: 80 };
+  const bRedRest = new Surface(W, SH);
+  CD.overworld.drawWorld(bRedRest);
+  assert.deepEqual(bRedStart.data, bRedRest.data, 'reduced motion draws area banner immediately at resting position');
+
+  ctx.ConductedMotionSafety.setMode('full');
+  CD.ow.banner = { text: 'ROUTE 1', t: 149 };
+  const bFullStart = new Surface(W, SH);
+  CD.overworld.drawWorld(bFullStart);
+  CD.ow.banner = { text: 'ROUTE 1', t: 80 };
+  const bFullRest = new Surface(W, SH);
+  CD.overworld.drawWorld(bFullRest);
+  let bannerDiff = 0;
+  for (let i = 0; i < bFullStart.data.length; i++) if (bFullStart.data[i] !== bFullRest.data[i]) bannerDiff++;
+  assert.ok(bannerDiff > 0, 'full motion still slides area banner in');
+}
+
 console.log('copper-motion-safety.test: ok');
