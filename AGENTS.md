@@ -268,7 +268,7 @@ Required on `main`: a PR, `node-tests` and `Grug - Chief`. The leak scan, `Grug 
 
 ## Traps
 
-- The dated reports at the root and in `DOCS/` describe an earlier build. Trust the code, `README.md` and this file.
+- Superseded reports from earlier builds were pruned from HEAD (archived in git history). Trust the code, `README.md` and this file.
 - The current game lives in `copper/src`. A fix in `js/` reaches Grand Transit and the old test pages, not Conducted.
 - `index.html` is the sole canonical game shell and lists scripts by hand (`copper/index.html` redirects to `../index.html`). Add any new module to `index.html`.
 - Saves live in browser local storage. `deserialize` in `copper/src/game/save.js` upgrades old saves field by field, so a new state field needs a default there or existing saves break.
